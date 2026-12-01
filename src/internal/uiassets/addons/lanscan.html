@@ -205,8 +205,10 @@ function render(){
   }).join('');
   $('list').querySelectorAll('[data-ssh]').forEach(b => b.onclick = () => goApp('ssh', {add: b.dataset.ssh, name: b.dataset.nm || b.dataset.ssh}));
   $('list').querySelectorAll('[data-web]').forEach(b => b.onclick = () => openExternal(b.dataset.web));
-  $('note').textContent = r.hosts.length ? L('Ничего не запоминается: каждый раз свежий список. Тип устройства угадывается по открытым портам.' + (ANDROID ? ' MAC-адреса чужих устройств Android приложениям не даёт (с Android 10) — их покажет Tarnegis на компьютере.' : ''),
-    'Nothing is remembered: a fresh list every time. The device type is guessed from open ports.' + (ANDROID ? ' Android does not give apps the MAC addresses of other devices (since Android 10) — Tarnegis on a computer shows them.' : '')) : '';
+  $('note').hidden = !r.hosts.length;
+  setTip($('note'), L('Тип устройства угадывается по открытым портам.', 'The device type is guessed from open ports.'),
+    L('Ничего не запоминается: каждый раз свежий список.', 'Nothing is remembered: a fresh list every time.') +
+    (ANDROID ? L(' MAC-адреса чужих устройств Android приложениям не даёт (с Android 10) — их покажет Tarnegis на компьютере.', ' Android does not give apps the MAC addresses of other devices (since Android 10) — Tarnegis on a computer shows them.') : ''));
   clearTimeout(timer);
   if(r.running) timer = setTimeout(poll, 700);
 }
@@ -250,11 +252,11 @@ function permCard(r){
   if(r.available){ box.hidden = true; return false; }
   box.hidden = false;
   if(r.need === 'permission'){
-    box.innerHTML = `<p style="margin:0 0 8px">${esc(L('Android показывает сети Wi-Fi только приложениям с доступом к точной геолокации: по адресам точек доступа можно узнать, где ты. Программа никуда это не отправляет.', 'Android shows Wi-Fi networks only to apps with precise location access: access point addresses reveal where you are. Nothing is sent anywhere.'))}</p>
+    box.innerHTML = `<p style="margin:0 0 8px">${tipHTML(L('Чтобы видеть сети Wi-Fi, нужен доступ к точной геолокации.', 'Precise location access is needed to see Wi-Fi networks.'), L('Так требует Android: по адресам точек доступа можно узнать, где ты. Программа никуда это не отправляет.', 'Android requires it: access point addresses reveal where you are. Nothing is sent anywhere.'))}</p>
       <button class="btn primary" id="wpBtn">${esc(L('Разрешить', 'Allow'))}</button>`;
     $('wpBtn').onclick = () => SSHTunnelAndroid.wifiAskPermission();
   } else if(r.need === 'winlocation'){
-    box.innerHTML = `<p style="margin:0 0 8px">${esc(L('Windows показывает сети Wi-Fi только программам с доступом к местоположению. Включи в «Расположении» два переключателя: «Службы определения местоположения» и «Разрешить классическим приложениям доступ к расположению». Программа никуда это не отправляет.', 'Windows shows Wi-Fi networks only to apps with location access. In «Location» turn on «Location services» and «Let desktop apps access your location». Nothing is sent anywhere.'))}</p>
+    box.innerHTML = `<p style="margin:0 0 8px">${tipHTML(L('Чтобы видеть сети Wi-Fi, нужен доступ к местоположению.', 'Location access is needed to see Wi-Fi networks.'), L('Так требует Windows. Включи в «Расположении» два переключателя: «Службы определения местоположения» и «Разрешить классическим приложениям доступ к расположению». Программа никуда это не отправляет.', 'Windows requires it. In «Location» turn on «Location services» and «Let desktop apps access your location». Nothing is sent anywhere.'))}</p>
       <button class="btn primary" id="wpBtn">${esc(L('Открыть настройки', 'Open settings'))}</button>`;
     $('wpBtn').onclick = () => api('/api/lanscan/wifi?open=location');
   } else if(r.need === 'location'){
@@ -382,8 +384,9 @@ function wifiDraw(){
       <span class="db">${n.level} ${L('дБм', 'dBm')}</span>
       <span class="d"><span>${L('канал', 'ch')} ${n.channel}</span><span>${n.width} ${L('МГц', 'MHz')}</span>${stdName(n) ? `<span>${esc(stdName(n))}</span>` : ''}<span>${esc(secName(n.sec))}</span><span class="m">${esc(n.bssid)}</span></span>
     </div>`).join('') : `<div class="empty" style="padding:20px">${esc(L('Сетей не видно.', 'No networks visible.'))}</div>`;
-  $('wnote').textContent = (ANDROID ? L('Список обновляется кнопкой «Сканировать». Android даёт сканировать примерно 4 раза за 2 минуты. ', 'The list refreshes with «Scan». Android allows about 4 scans per 2 minutes. ') : '')
-    + L('Совет по каналу — из непересекающихся (1, 6, 11 для 2,4 ГГц); поменять канал — в настройках роутера.', 'Channel advice is from non-overlapping ones (1, 6, 11 for 2.4 GHz); change it in the router settings.');
+  setTip($('wnote'), L('Канал меняют в настройках роутера.', 'Change the channel in the router settings.'),
+    L('Совет — из непересекающихся каналов (1, 6, 11 для 2,4 ГГц).', 'The advice uses non-overlapping channels (1, 6, 11 for 2.4 GHz).') +
+    (ANDROID ? L(' Список обновляется кнопкой «Сканировать»; Android даёт сканировать примерно 4 раза за 2 минуты.', ' The list refreshes with «Scan»; Android allows about 4 scans per 2 minutes.') : ''));
 }
 
 /* ---------- Сигнал ---------- */
@@ -447,7 +450,8 @@ $('ptAdd').onclick = () => {
   $('ptName').value = ''; savePts(); drawPts();
 };
 $('sReset').onclick = () => { HIST = []; drawSpark(); ['sMin', 'sAvg', 'sMax'].forEach(id => $(id).textContent = '—'); };
-$('snote').textContent = L('Уровень обновляется раз в секунду. −50 и выше — отлично, до −67 — хорошо для видео и звонков, ниже −75 — будут обрывы.', 'Updates every second. −50 and above is excellent, down to −67 is fine for video and calls, below −75 expect drops.');
+setTip($('snote'), L('Уровень обновляется раз в секунду.', 'The level updates every second.'),
+  L('−50 и выше — отлично, до −67 — хорошо для видео и звонков, ниже −75 — будут обрывы.', '−50 and above is excellent, down to −67 is fine for video and calls, below −75 expect drops.'));
 drawPts();
 addEventListener('resize', () => { if(TAB === 'wifi' && WIFI) wifiDraw(); if(TAB === 'sig') drawSpark(); });
 setTab(Q.get('tab') || 'dev');

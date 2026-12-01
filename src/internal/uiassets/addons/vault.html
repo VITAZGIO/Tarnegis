@@ -151,7 +151,7 @@ function draw(){
   $('list').innerHTML = es.length ? es.map(e => `<div class="e" data-id="${esc(e.id)}"><span class="av">${esc(((e.title || e.site || '?')[0] || '?').toUpperCase())}</span>
       <span class="t">${esc(e.title || e.site)}</span><span class="l">${esc(e.login || '')}${e.site && e.site !== e.title ? ' · ' + esc(e.site) : ''}</span>
       <span class="acts"><button class="btn" data-cp="login">${esc(L('логин', 'login'))}</button><button class="btn" data-cp="pass">${esc(L('пароль', 'pass'))}</button></span></div>`).join('')
-    : `<div class="empty" style="padding:20px">${esc(q ? L('Ничего не нашлось.', 'Nothing found.') : L('Паролей пока нет — «Добавить» или просто войди на сайте: расширение и автозаполнение предложат запомнить.', 'No passwords yet.'))}</div>`;
+    : `<div class="empty" style="padding:20px">${esc(q ? L('Ничего не нашлось.', 'Nothing found.') : L('Паролей пока нет.', 'No passwords yet.'))}</div>`;
   $('list').querySelectorAll('.e').forEach(row => {
     row.onclick = ev => { if(!ev.target.closest('[data-cp]')) edit(row.dataset.id); };
     row.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => {
@@ -168,7 +168,7 @@ function drawFill(){
   if(ANDROID){
     const on = window.SSHTunnelAndroid.autofillOn && SSHTunnelAndroid.autofillOn();
     c.innerHTML = `<b>${esc(L('Автозаполнение на телефоне', 'Autofill on the phone'))}</b>
-      <div class="hint" style="margin:6px 0">${esc(L('В поле логина или пароля любого приложения появится подсказка с твоими логинами. Пароли закрыты — подсказка «открыть» спросит главный пароль. Новый пароль программа предложит запомнить.', 'Your logins appear in login and password fields of any app.'))}</div>
+      <div class="hint" style="margin:6px 0">${tipHTML(L('Подставляет логины и пароли в приложениях.', 'Fills in logins and passwords in apps.'), L('Подсказка появится в поле логина или пароля. Если пароли закрыты, она спросит главный пароль. Новый пароль программа предложит запомнить.', 'Suggestions appear in login and password fields. If the vault is locked, they ask for the master password. New passwords can be saved.'))}</div>
       ${on ? `<span class="hint ok">✓ ${esc(L('Включено (если выбрана служба Tarnegis)', 'On (if Tarnegis is the selected service)'))}</span> ` : ''}<button class="btn primary" id="af">${esc(L('Выбрать Tarnegis для автозаполнения', 'Choose Tarnegis for autofill'))}</button>`;
     $('af').onclick = () => SSHTunnelAndroid.openAutofill();
     return;

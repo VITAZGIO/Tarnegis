@@ -180,6 +180,25 @@ if(EMBED){
   ['mousedown', 'mouseup', 'auxclick'].forEach(t => addEventListener(t, mb, true));
 }
 
+// «?» рядом с короткой строкой: длинное пояснение видно по нажатию (мышь,
+// палец, Enter и пробел). tipHTML — для разметки, setTip — для готового
+// элемента. У <button class="q" data-tip="id"> пояснение — элемент с этим id.
+const qButton = attr => `<button type="button" class="q" aria-expanded="false" title="${esc(L('Подробнее', 'Details'))}" ${attr || ''}>?</button>`;
+const tipHTML = (short, long) => `${esc(short)} ${qButton()}<span class="tip" hidden>${esc(long)}</span>`;
+// То же самое ещё раз (страница обновляется сама) — открытое не закрываем.
+const setTip = (el, short, long) => {
+  const html = tipHTML(short, long);
+  if(el.tipWas !== html || !el.querySelector('button.q')) el.innerHTML = el.tipWas = html;
+};
+document.addEventListener('click', e => {
+  const q = e.target.closest && e.target.closest('button.q');
+  const tip = q && (q.dataset.tip ? $(q.dataset.tip) : q.nextElementSibling);
+  if(!tip || !tip.classList.contains('tip')) return;
+  e.preventDefault(); // «?» внутри подписи галочки не должен её переключать
+  tip.hidden = !tip.hidden;
+  q.setAttribute('aria-expanded', String(!tip.hidden));
+});
+
 // flashCopied — «Скопировано» непрозрачной плашкой поверх самого скопированного
 // текста (ТЗ 38); ничего вокруг не сдвигает. Тот же вид, что в главном окне.
 function flashCopied(el){

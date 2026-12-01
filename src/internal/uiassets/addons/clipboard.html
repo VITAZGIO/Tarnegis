@@ -133,11 +133,12 @@ function render(){
 
 function state(r){
   const off = r.mesh === 'off' || r.mesh === 'stopped';
-  $('state').textContent = off ? L('Сеть устройств выключена — буфер не передаётся.', 'The device network is off — nothing is shared.')
-    : ANDROID ? L('Отсюда: «Поделиться → Tarnegis», плитка «Общий буфер» в шторке или кнопка «Отправить буфер» в уведомлении. Сюда — само.', 'From here: Share → Tarnegis, the «Shared clipboard» quick tile or the “Send clipboard” notification button. To here — automatically.')
-    : L('Скопированное на этом устройстве уходит остальным само, полученное — сразу в буфер.', 'What you copy here goes to the others automatically; what arrives goes straight to the clipboard.');
-  $('note').textContent = L('Хранятся последние 20 записей. Участие — выключатель на плитке приложения на каждом устройстве.',
-    'The last 20 entries are kept. Taking part is the switch on the app tile, on each device.');
+  if(off){ $('state').textContent = L('Сеть устройств выключена — буфер не передаётся.', 'The device network is off — nothing is shared.'); }
+  else if(ANDROID) setTip($('state'), L('Полученное сразу попадает в буфер.', 'What arrives goes straight to the clipboard.'),
+    L('Отправить отсюда: «Поделиться → Tarnegis», плитка «Общий буфер» в шторке или кнопка «Отправить буфер» в уведомлении.', 'To send from here: Share → Tarnegis, the «Shared clipboard» quick tile or the “Send clipboard” notification button.'));
+  else { $('state').textContent = L('Скопированное уходит остальным само, полученное — сразу в буфер.', 'What you copy goes to the others; what arrives goes straight to the clipboard.'); }
+  setTip($('note'), L('Хранятся последние 20 записей.', 'The last 20 entries are kept.'),
+    L('Участвует ли устройство — решает выключатель на плитке плагина на этом устройстве.', 'The switch on the plugin tile decides whether that device takes part.'));
 }
 
 async function refresh(){
@@ -192,9 +193,9 @@ async function shotsRender(){
   $('shotsT').textContent = L('Скриншоты сразу в общий буфер', 'Screenshots straight to the shared clipboard');
   $('shotsOn').checked = !!r.screenshots;
   $('shotsS').textContent = !r.screenshots
-    ? L('Выключено. Включи — и новый скриншот на телефоне сразу уйдёт картинкой на остальные устройства: на ПК — Ctrl+V в чат.', 'Off. Turn it on and a new screenshot on the phone goes to the other devices as an image right away: on the PC, Ctrl+V into a chat.')
+    ? L('Новый скриншот сразу уйдёт картинкой на остальные устройства.', 'A new screenshot goes to the other devices as an image right away.')
     : perm ? L('✓ Включено. Работает и в фоне, пока запущен Tarnegis. Старые скриншоты не отправляются.', '✓ On. Works in the background while Tarnegis runs. Older screenshots are not sent.')
-    : L('Нужен доступ к фото: без него новые скриншоты не видны. Выбери «Разрешить все» — с «Только выбранные» новые скриншоты не видны.', 'Photo access is needed to see new screenshots. Choose “Allow all” — with “Selected photos only” new screenshots are not visible.');
+    : L('Нужен доступ ко всем фото: выбери «Разрешить все», а не «Только выбранные».', 'Access to all photos is needed: choose “Allow all”, not “Selected photos only”.');
   $('shotsAsk').hidden = !r.screenshots || perm;
   $('shotsAsk').textContent = L('Разрешить доступ к фото', 'Allow photo access');
   $('shotsAsk').onclick = () => A.askScreenshots();

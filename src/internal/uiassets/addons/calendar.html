@@ -259,10 +259,10 @@ function renderList(){ $('body').innerHTML = dayList(cursor, 60, true); bindEven
 
 // Сервисы календаря: CalDAV с готовым адресом или Home Assistant по токену.
 const SERVICES = {
-  nextcloud: {name: 'Nextcloud', url: '', ph: 'http://ubuntu.mesh:8080', pass: L('Пароль приложения','App password'),
-    hint: L('Адрес Nextcloud лучше брать в сети устройств (например http://ubuntu.mesh:8080): так он доступен и дома, и вне дома. Пароль — «пароль приложения» из настроек безопасности Nextcloud.',
-            'Use the Nextcloud address on the device network (e.g. http://ubuntu.mesh:8080) so it works at home and away. The password is a Nextcloud app password.')},
-  ha: {name: 'Home Assistant', url: '', ph: 'http://homeassistant.local:8123', kind: 'ha', pass: L('Долгоживущий токен','Long-lived token'), noUser: true,
+  nextcloud: {name: 'Nextcloud', url: '', ph: L('http://имя.mesh', 'http://name.mesh'), pass: L('Пароль приложения','App password'),
+    hint: L('Адрес в сети устройств работает и дома, и вне дома. Пароль — «пароль приложения» из настроек безопасности Nextcloud.',
+            'A device network address works at home and away. The password is a Nextcloud app password.')},
+  ha: {name: 'Home Assistant', url: '', ph: L('http://имя.mesh:8123', 'http://name.mesh:8123'), kind: 'ha', pass: L('Долгоживущий токен','Long-lived token'), noUser: true,
     hint: L('Календари Home Assistant — читать и писать. Токен: в HA Профиль → Безопасность → «Долгоживущие токены доступа» → Создать. Адрес лучше в сети устройств.',
             'Home Assistant calendars — read and write. Token: in HA Profile → Security → Long-lived access tokens → Create.')},
   yandex: {name: L('Яндекс Календарь','Yandex Calendar'), url: 'https://caldav.yandex.ru', pass: L('Пароль приложения','App password'),
@@ -293,7 +293,7 @@ function renderSettings(){
   $('body').innerHTML = `<div class="form">
     <label>${L('Сервис','Service')}<select id="fSvc">${Object.entries(SERVICES).map(([k, v]) =>
       `<option value="${k}"${k === svc ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-    <div class="hint">${esc(S.hint)} ${L('Пароль и токен хранятся зашифрованными.', 'Passwords and tokens are stored encrypted.')}</div>
+    <div class="hint">${tipHTML(L('Пароль и токен хранятся зашифрованными.', 'Passwords and tokens are stored encrypted.'), S.hint)}</div>
     <label>${L('Адрес','Address')}<input type="url" id="fUrl" value="${esc(url)}" placeholder="${esc(S.ph || S.url)}"></label>
     ${S.noUser ? '' : `<label>${L('Логин','Login')}<input type="text" id="fUser" value="${esc(same ? acc.user || '' : '')}" autocomplete="username"></label>`}
     <label>${esc(S.pass)}<input type="password" id="fPass" placeholder="${same && st.hasPassword ? L('сохранён — оставь пустым','saved — leave empty') : ''}" autocomplete="new-password"></label>

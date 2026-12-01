@@ -57,23 +57,20 @@
   .f input,.f select,.f textarea{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text);font:inherit}
   .f [hidden]{display:none}
   details summary{cursor:pointer;font-size:13px;color:var(--dim)}
-  .q{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--dim);font-size:11px;cursor:pointer;background:var(--card2);flex:none}
-  .tip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--dim);line-height:1.5}
-  .tip[hidden]{display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="bar"><button class="btn primary" id="add"></button><button class="ico" id="re"></button><span style="flex:1"></span><span class="q" data-tip="tipMain">?</span></div>
+  <div class="bar"><button class="btn primary" id="add"></button><button class="ico" id="re"></button><span style="flex:1"></span><button type="button" class="q" aria-expanded="false" data-tip="tipMain">?</button></div>
   <div class="tip" id="tipMain" hidden></div>
   <div class="grid" id="mine"></div>
   <div id="net"></div>
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
-    <label class="ck"><input type="checkbox" id="share"><span id="lShare"></span><span class="q" data-tip="tipShare">?</span></label>
+    <label class="ck"><input type="checkbox" id="share"><span id="lShare"></span><button type="button" class="q" aria-expanded="false" data-tip="tipShare">?</button></label>
     <div class="tip" id="tipShare" hidden></div>
-    <label class="ck" id="rowOff"><input type="checkbox" id="allowOff"><span id="lOff"></span><span class="q" data-tip="tipOff">?</span></label>
+    <label class="ck" id="rowOff"><input type="checkbox" id="allowOff"><span id="lOff"></span><button type="button" class="q" aria-expanded="false" data-tip="tipOff">?</button></label>
     <div class="tip" id="tipOff" hidden></div>
-    <label class="ck"><input type="checkbox" id="toSrv"><span id="lSrv"></span><span class="q" data-tip="tipSrv">?</span></label>
+    <label class="ck"><input type="checkbox" id="toSrv"><span id="lSrv"></span><button type="button" class="q" aria-expanded="false" data-tip="tipSrv">?</button></label>
     <div class="tip" id="tipSrv" hidden></div>
     <div class="hint" id="srvSt"></div>
   </div>
@@ -248,7 +245,7 @@ $('share').onchange = saveSet; $('allowOff').onchange = saveSet; $('toSrv').onch
 function showFields(){
   const s = $('fSrc').value || 'none';
   document.querySelectorAll('#dlg [data-for]').forEach(el => el.hidden = !el.dataset.for.split(' ').includes(s));
-  $('fUrl').placeholder = s === 'ha' ? 'http://192.168.1.195:8123' : 'http://192.168.1.201:19999';
+  $('fUrl').placeholder = L('http://адрес:', 'http://address:') + (s === 'ha' ? '8123' : '19999');
 }
 function edit(id){
   EDIT = id;
@@ -278,16 +275,16 @@ $('dSave').onclick = async () => {
 $('dDel').onclick = async () => { if(!confirm(L('Убрать машину?', 'Remove?'))) return; await api('/api/machines', {op: 'remove', id: EDIT}); $('dlg').hidden = true; load(); };
 $('dClose').onclick = () => { $('dlg').hidden = true; };
 $('fSrc').onchange = showFields;
-document.querySelectorAll('.q[data-tip]').forEach(q => q.onclick = e => { e.preventDefault(); e.stopPropagation(); const t = $(q.dataset.tip); t.hidden = !t.hidden; });
+document.querySelectorAll('button.q').forEach(q => q.title = L('Подробнее', 'Details'));
 
 $('add').innerHTML = icon('add') + esc(L('Добавить машину', 'Add machine'));
 $('re').innerHTML = icon('refresh'); $('re').title = L('Обновить', 'Refresh');
 $('re').onclick = async () => { await api('/api/machines', {op: 'refresh'}); load(); };
 $('add').onclick = () => edit(null);
-$('tipMain').textContent = L('Показания обновляются раз в 30 секунд на том устройстве, где машина добавлена. SSH — Linux (Ubuntu, Proxmox, Orange Pi): вход ключом программы (плагин SSH → «Установить ключ») или паролем. netdata — адрес вида http://сервер:19999. Home Assistant — адрес, долгоживущий токен и список датчиков (entity_id).',
+$('tipMain').textContent = L('Показания обновляются раз в 30 секунд на том устройстве, где машина добавлена. SSH — для Linux: вход ключом программы (плагин SSH → «Установить ключ») или паролем. netdata — адрес вида http://сервер:19999. Home Assistant — адрес, долгоживущий токен и список датчиков (entity_id).',
   'Readings refresh every 30 s on the device where the machine is added. SSH — Linux, the app key or a password. netdata — http://server:19999. Home Assistant — URL, token and sensor entity_ids.');
 $('lShare').textContent = L('Показывать мои машины всем своим устройствам', 'Show my machines to all my devices');
-$('tipShare').textContent = L('Настрой машины один раз на домашнем сервере, поставь эту галку — и с телефона (даже на работе) в разделе «Из сети» видно всё. Пароли и токены не уходят — только показания.', 'Set up once on a home server and tick this — your phone sees everything under «From the network». Only readings are shared.');
+$('tipShare').textContent = L('Настрой машины один раз на устройстве, которое всегда включено, и поставь эту галку — остальные твои устройства увидят их в разделе «Из сети». Пароли и токены не уходят — только показания.', 'Set up once on an always-on device and tick this — your other devices see everything under «From the network». Only readings are shared, never passwords or tokens.');
 $('lOff').textContent = L('Разрешить своим устройствам выключать это', 'Let my devices shut this one down');
 $('tipOff').textContent = L('Чтобы выключать машину кнопкой: на ней тоже стоит Tarnegis с этим плагином и эта галка; в карточке машины — «Изменить» → «Включение и выключение» → «Выключать как» → её имя в сети устройств.', 'To shut a machine down: it runs Tarnegis with this plugin and this box ticked; then pick it in «Shut down as».');
 $('lSrv').textContent = L('Хранить историю на сервере сети', 'Keep history on the network server');
@@ -297,17 +294,18 @@ $('lPick').textContent = L('Из сети устройств', 'From the device 
 // Выбрал своё устройство — адрес, имя и «выключать как» подставятся.
 $('fPick').onchange = () => { const o = $('fPick').selectedOptions[0]; if(!o || !o.value) return;
   $('fHost').value = o.value; if(!$('fName').value) $('fName').value = o.dataset.n; $('fPeer').value = o.value; };
-$('lName').textContent = L('Имя', 'Name'); $('fName').placeholder = L('например «Ubuntu»', 'e.g. «Ubuntu»');
+$('lName').textContent = L('Имя', 'Name'); $('fName').placeholder = L('любое', 'anything');
 $('lSrc').textContent = L('Как читать показания', 'How to read');
 $('fSrc').innerHTML = Object.entries(SRC).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
-$('lHost').textContent = L('Адрес', 'Address'); $('fHost').placeholder = '192.168.1.201';
+$('lHost').textContent = L('Адрес', 'Address'); $('fHost').placeholder = L('IP или имя', 'IP or name');
 $('lUser').textContent = L('Пользователь', 'User');
 $('lPass').textContent = L('Пароль', 'Password');
 $('lUrl').textContent = L('Адрес', 'URL');
 $('lTok').textContent = L('Токен Home Assistant', 'Home Assistant token');
 $('lSens').textContent = L('Датчики (entity_id, по одному в строке)', 'Sensors (entity_id, one per line)'); $('fSens').placeholder = 'sensor.processor_use\nsensor.memory_use_percent';
 $('pwT').textContent = L('Выключение (по желанию)', 'Shutdown (optional)');
-$('macMoved').textContent = L('Включение по сети (Wake-on-LAN) — в плагине «Удалённый стол»: «Добавить устройство» → «Пробуждение».', 'Wake-on-LAN now lives in the «Remote desktop» plugin: «Add a device» → «Wake-on-LAN».');
+setTip($('macMoved'), L('Включение — в плагине «Удалённый стол».', 'Wake-on-LAN is in the «Remote desktop» plugin.'),
+  L('«Добавить устройство» → «Пробуждение (Wake-on-LAN)».', '«Add a device» → «Wake-on-LAN».'));
 $('lMac').textContent = L('MAC для включения по сети', 'MAC for Wake-on-LAN'); $('fMac').placeholder = 'AA:BB:CC:DD:EE:FF';
 $('lPeer').textContent = L('Выключать как (машина в сети устройств)', 'Shut down as (device network)');
 $('dSave').textContent = L('Сохранить', 'Save'); $('dClose').textContent = L('Закрыть', 'Close'); $('dDel').textContent = L('Убрать', 'Remove');

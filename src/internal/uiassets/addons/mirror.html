@@ -178,8 +178,9 @@ set('tabConf', L('Конфликты', 'Conflicts'));
 set('tabAcc', L('Доступ', 'Access'));
 set('accTitle', L('Доступ к папкам', 'Folder access'));
 $('accReload').innerHTML = icon('refresh') + esc(L('Обновить список устройств', 'Refresh device list'));
-set('accHint', L('Новое устройство сети не видит раздаваемых папок, пока ему их не отметят. Нажми устройство и отметь папки — сохраняется сразу.',
-  'A new device of the network sees no shared folders until they are ticked for it. Tap a device and tick folders — saved at once.'));
+setTip($('accHint'), L('Нажми устройство и отметь папки.', 'Tap a device and tick folders.'),
+  L('Новое устройство сети не видит раздаваемых папок, пока ему их не отметят. Отметка сохраняется сразу.',
+    'A new device of the network sees no shared folders until they are ticked for it. Changes are saved at once.'));
 set('loading', L('Загружаю…', 'Loading…'));
 $('reloadAll').innerHTML = icon('refresh');
 $('reloadAll').title = L('Обновить всё', 'Refresh all');
@@ -191,10 +192,12 @@ function shortPath(p){
   if(!ANDROID || !p) return p || '';
   return p === ROOT ? '/' : p.startsWith(ROOT + '/') ? p.slice(ROOT.length) : p;
 }
-set('serveHint', L('Это устройство — сервер папки: лучше то, что всегда включено. У папки один сервер. Другие устройства найдут её сами на вкладке «Папки».',
-  'This device is the folder server: best an always-on one. A folder has one server. Other devices find it on the «Folders» tab.'));
-set('trashHint', L('Всё, что заменили или удалили, сервер хранит 30 дней. «Вернуть» кладёт версию на место; текущая при этом сама уходит в версии.',
-  'Everything replaced or deleted is kept on the server for 30 days. «Restore» puts the version back; the current one goes to versions itself.'));
+setTip($('serveHint'), L('Это устройство будет сервером папки.', 'This device becomes the folder server.'),
+  L('У папки один сервер — лучше устройство, которое всегда включено. Другие устройства найдут папку сами на вкладке «Папки».',
+    'A folder has one server — best an always-on device. Other devices find the folder on the «Folders» tab.'));
+setTip($('trashHint'), L('Заменённое и удалённое хранится 30 дней.', 'Replaced and deleted files are kept for 30 days.'),
+  L('Хранит сервер папки. «Вернуть» кладёт версию на место; текущая при этом сама уходит в версии.',
+    'The folder server keeps them. «Restore» puts the version back; the current one goes to versions itself.'));
 $('servePath').placeholder = L('полный путь к папке', 'full path to the folder');
 $('serveName').placeholder = L('название', 'name');
 $('serveAdd').innerHTML = icon('add') + L('Раздавать', 'Share');
@@ -340,7 +343,7 @@ function draw(r){
   S = r;
   if(ANDROID && window.SSHTunnelAndroid.hasAllFiles && !window.SSHTunnelAndroid.hasAllFiles()){
     $('perm').hidden = false;
-    $('perm').innerHTML = `<p style="margin:0 0 8px">${esc(L('Чтобы держать папки в памяти телефона (например, хранилище Obsidian), Android должен разрешить программе «Доступ ко всем файлам».', 'To keep folders in phone storage (e.g. an Obsidian vault), Android must give the app «All files access».'))}</p>
+    $('perm').innerHTML = `<p style="margin:0 0 8px">${esc(L('Чтобы держать папки в памяти телефона, нужен «Доступ ко всем файлам».', 'To keep folders in phone storage, «All files access» is needed.'))}</p>
       <button class="btn primary" id="permBtn">${esc(L('Разрешить', 'Allow'))}</button>`;
     $('permBtn').onclick = () => window.SSHTunnelAndroid.requestAllFiles();
   } else $('perm').hidden = true;
@@ -430,7 +433,7 @@ function draw(r){
         <div class="p">${esc(shortPath(f.path))}</div><div class="hint">${esc(whoHas(f))}</div></div>
       <button class="ico" data-a="ign" title="${esc(L('Исключения', 'Exclusions'))}">${icon('settings')}</button>
       <button class="ico" data-a="off" title="${esc(L('Перестать раздавать', 'Stop sharing'))}">${icon('close')}</button></div>
-      <div class="ign" hidden><div class="hint">${esc(L('Свои исключения, шаблон на строку (например *.log или build/). Мусор Obsidian, временные файлы и конфликты Syncthing исключены всегда.', 'Own exclusions, one pattern per line (e.g. *.log or build/). Obsidian workspace, temp files and Syncthing conflicts are always excluded.'))}</div>
+      <div class="ign" hidden><div class="hint">${tipHTML(L('Свои исключения, шаблон на строку.', 'Own exclusions, one pattern per line.'), L('Например *.log или build/. Раскладка окон Obsidian, временные файлы и конфликты Syncthing исключены всегда.', 'For example *.log or build/. Obsidian workspace files, temp files and Syncthing conflicts are always excluded.'))}</div>
         <textarea>${esc((f.ignore || []).join('\n'))}</textarea><button class="btn">${esc(L('Сохранить', 'Save'))}</button></div>`;
     c.querySelector('[data-a=ign]').onclick = () => { const x = c.querySelector('.ign'); x.hidden = !x.hidden; };
     c.querySelector('.ign button').onclick = () => post({op: 'ignore', id: 'hub:' + f.id, list: c.querySelector('textarea').value.split('\n')});
@@ -480,8 +483,8 @@ function snapBlock(f){
   const head = (every ? EVERY_TXT[every]() + L(' в ', ' at ') + sl.config.time : L('по расписанию выключены', 'schedule off')) +
     ' · ' + good.length + ' ' + L('шт.', 'kept') + ', ' + size(sl.total);
   box.innerHTML = `<summary>${esc(L('Снимки', 'Snapshots'))} <span class="d">· ${esc(head)}</span></summary>
-    <div class="hint">${esc(L('Архив всей папки (zip) в папке снимков — не в самой папке, поэтому он никуда не синхронизируется. «Восстановить» возвращает всю папку; один файл можно достать из архива самому.',
-      'A zip of the whole folder in the snapshot folder — not inside the folder, so it never syncs. «Restore» brings back the whole folder; take a single file out of the zip yourself.'))}</div>
+    <div class="hint">${tipHTML(L('Архив всей папки (zip).', 'A zip of the whole folder.'), L('Лежит отдельно от папки, поэтому никуда не синхронизируется. «Восстановить» возвращает всю папку; один файл можно достать из архива самому.',
+      'It is kept outside the folder, so it never syncs. «Restore» brings back the whole folder; take a single file out of the zip yourself.'))}</div>
     <div class="cfg">
       <select data-c="every" aria-label="${esc(L('Как часто', 'How often'))}">${[0, 1, 3, 7].map(n => `<option value="${n}"${n === every ? ' selected' : ''}>${esc(EVERY_OPT[n]())}</option>`).join('')}</select>
       <input type="time" data-c="time" value="${esc(sl.config.time || '03:00')}" aria-label="${esc(L('Время снимка', 'Snapshot time'))}">

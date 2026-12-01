@@ -110,8 +110,9 @@ $('upBtn').innerHTML = icon('upload') + L('Загрузить сюда', 'Upload
 $('mkBtn').innerHTML = icon('create_new_folder') + L('Новая папка', 'New folder');
 $('shareAdd').innerHTML = icon('add') + L('Открыть', 'Share');
 $('manual').placeholder = L('или полный путь к папке', 'or the full path to a folder');
-set('mineHint', L('По умолчанию другим не видно ничего. Отмеченные папки видят все устройства твоей сети устройств — только смотреть и скачивать. «Можно менять» разрешает загружать, переименовывать и удалять.',
-  'By default nothing is visible to others. Every device of your network can see the folders listed here — view and download only. «Can change» allows uploading, renaming and deleting.'));
+setTip($('mineHint'), L('Другим видны только папки из этого списка.', 'Others see only the folders in this list.'),
+  L('Их видят все устройства твоей сети — только смотреть и скачивать. «Можно менять» разрешает загружать, переименовывать и удалять.',
+    'Every device of your network sees them — view and download only. «Can change» allows uploading, renaming and deleting.'));
 $('vClose').innerHTML = icon('close'); $('vDl').innerHTML = icon('download');
 
 function tab(mine){

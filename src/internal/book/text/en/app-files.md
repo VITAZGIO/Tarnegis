@@ -1,7 +1,7 @@
 # Device files
 
-Browse, download and upload files of your other devices — like on
-vitazgio.ru, but without a website: straight through your device network.
+Browse, download and upload files of your other devices
+straight through your device network.
 
 ## Who sees what
 

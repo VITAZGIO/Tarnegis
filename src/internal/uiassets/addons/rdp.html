@@ -35,13 +35,15 @@
   .f label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
   .f .full{grid-column:1/-1}
   .ok{color:var(--ok)}.err{color:var(--err)}
-  .q{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--dim);font-size:11px;cursor:pointer;background:var(--card2);vertical-align:middle}
   .f select{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text);font:inherit}
   /* Сворачиваемые секции: строка-заголовок, галка справа переворачивается. */
   .fold>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;min-height:24px}
   .fold>summary::-webkit-details-marker{display:none}
   .fold>summary>.mi{width:22px;height:22px;color:var(--accent);flex:none}
   .fold>summary>.hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Ошибка видна целиком и в свёрнутой строке. */
+  .fold>summary:has(>.hint.err){flex-wrap:wrap}
+  .fold>summary>.hint.err{order:1;flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
   .fold .chev{flex:none;width:22px;height:22px;color:var(--dim);margin-left:auto;transition:transform .2s}
   .fold[open]>summary>.chev{transform:rotate(180deg)}
   .fold[open]>summary{margin-bottom:10px}
@@ -58,6 +60,10 @@
   #tools button,#tools select{flex:none;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:7px;padding:6px 9px;font:13px inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
   #tools button.on{background:var(--accent-muted);border-color:var(--accent);color:#fff}
   #tools .mi{width:16px;height:16px}
+  #tools .via{flex:none;align-self:center;padding:0 6px;font-size:12px;color:var(--dim);white-space:nowrap}
+  .over{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;justify-content:center}
+  .over>.card{max-width:380px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+  #pickList{display:flex;flex-direction:column;gap:6px}
   #view{flex:1;position:relative;overflow:hidden;touch-action:none}
   #disp{position:absolute;left:0;top:0;transform-origin:0 0}
   #state{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;text-align:center;max-width:80%}
@@ -73,7 +79,11 @@
     <div class="relay" id="relayCard">
       <div style="flex:1;display:flex;flex-direction:column;gap:8px">
         <div class="hint" id="relayH"></div>
-        <div class="bar"><input id="relay" spellcheck="false"><button class="btn" id="relaySave"></button></div>
+        <div class="f">
+          <label><span id="lRelay"></span><input id="relay" spellcheck="false" autocapitalize="off"></label>
+          <label><span id="lRelayNet"></span><input id="relayNet" spellcheck="false" autocapitalize="off"></label>
+        </div>
+        <div class="bar"><button class="btn" id="relaySave"></button></div>
       </div>
     </div>
   </details>
@@ -81,11 +91,14 @@
     <summary><span class="mi" style="--i:url(/icons/add.svg)"></span><b id="addT"></b><span class="mi chev" style="--i:url(/icons/keyboard_arrow_down.svg)"></span></summary>
     <div class="f">
       <label class="full"><span id="lPick"></span><select id="fPick"></select></label>
-      <label><span id="lName"></span><input id="fName"></label>
-      <label><span id="lHost"></span><input id="fHost" spellcheck="false"></label>
+      <label class="full"><span id="lName"></span><input id="fName"></label>
+      <label><span id="lHost"></span><input id="fHost" spellcheck="false" autocapitalize="off"></label>
+      <label><span id="lNet"></span><input id="fNet" spellcheck="false" autocapitalize="off"></label>
+      <div class="hint full" id="addrH"></div>
       <label><span id="lUser"></span><input id="fUser" autocomplete="off" spellcheck="false"></label>
       <label><span id="lPass"></span><input id="fPass" type="password" autocomplete="new-password"></label>
       <label class="full"><span id="lSec"></span><select id="fSec"></select></label>
+      <label class="full"><span id="lPhoto"></span><select id="fPhoto"></select></label>
       <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--text)"><input type="checkbox" id="fRem"><span id="lRem"></span></label>
     </div>
     <details class="fold sub" id="wolFold">
@@ -102,8 +115,16 @@
   <div class="card" id="list"></div>
 </div>
 
-<div class="wrap" id="cred" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;justify-content:center">
-  <div class="card" style="max-width:380px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px">
+<div class="wrap over" id="pick" hidden>
+  <div class="card" role="dialog" aria-labelledby="pickT">
+    <b id="pickT"></b><div class="hint" id="pickH"></div>
+    <div id="pickList"></div>
+    <div class="bar"><button class="btn" id="pickNo"></button></div>
+  </div>
+</div>
+
+<div class="wrap over" id="cred" hidden>
+  <div class="card">
     <b id="cName"></b>
     <div class="f"><label><span id="lcUser"></span><input id="cUser" autocomplete="off" spellcheck="false"></label>
       <label><span id="lcPass"></span><input id="cPass" type="password" autocomplete="off"></label>
@@ -127,11 +148,74 @@
 let CONF = {relay: '', hosts: []}, EDIT = null;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 
+/*<logic> Расчёты без экрана — их проверяет rdp_logic_test.go. */
+const K = {ctrl: 0xffe3, alt: 0xffe9, shift: 0xffe1, win: 0xffeb, esc: 0xff1b, tab: 0xff09, bs: 0xff08, enter: 0xff0d, del: 0xffff,
+  left: 0xff51, up: 0xff52, right: 0xff53, down: 0xff54, home: 0xff50, end: 0xff57, space: 0x20, c: 0x63, v: 0x76};
+// Кириллица → латинская клавиша на том же месте (для сочетаний).
+const CYR = 'йцукенгшщзхъфывапролджэячсмитьбюёіїєґў';
+const LAT = 'qwertyuiop[]asdfghjkl;\'zxcvbnm,.`s]\'\\o';
+const BASE = '`1234567890-=[]\\;\',./', SHIFTED = '~!@#$%^&*()_+{}|:"<>?';
+// keyOf — клавиша для сочетания. guacd ждёт клавишу обычным кодом и сам
+// добавляет или СНИМАЕТ Shift по её виду: для Ctrl+Shift+C нужна «C», а на «c»
+// он Shift отпустит.
+function keyOf(ch, shift){
+  let c = ch.toLowerCase();
+  const i = CYR.indexOf(c);
+  if(i >= 0) c = LAT[i]; else if(c < 'a' || c > 'z') c = ch;
+  if(shift) c = BASE.includes(c) ? SHIFTED[BASE.indexOf(c)] : c.toUpperCase();
+  const cp = c.codePointAt(0);
+  return cp < 0x100 ? cp : 0x01000000 | cp;
+}
+// typeKeys — что нажать, чтобы символ с экранной клавиатуры вышел таким же при
+// любой раскладке Windows. Обычный код (до 0x100) guacd превращает в клавишу
+// американской раскладки, а букву по ней выбирает Windows — поэтому текст, и
+// латиница с точкой тоже, идёт символами Юникода (0x01000000 + код). hold —
+// какие из включённых Ctrl/Alt/Shift/Win зажать: с текстом Shift не зажимаем,
+// он уже учтён в самой букве.
+function typeKeys(ch, mods){
+  const held = Object.keys(mods).filter(m => mods[m]);
+  if(ch === '\n') return {keys: [K.enter], hold: held};
+  if(ch === ' ') return {keys: [K.space], hold: held};
+  if(mods.ctrl || mods.alt || mods.win) return {keys: [keyOf(ch, mods.shift)], hold: held};
+  if(mods.shift && ch.toUpperCase().length === ch.length) ch = ch.toUpperCase();
+  return {keys: ch.split('').map(u => 0x01000000 | u.charCodeAt(0)), hold: []};
+}
+// deskSize — какой рабочий стол просить у Windows для окна w×h (точки CSS).
+// Масштаб Windows через guacd не меняется: dpi он тратит только на пересчёт
+// размера. Поэтому «крупнее» — это меньше рабочий стол, а картинку растягивает
+// страница. 100 % — пиксель в пиксель (до 2 на точку). «Авто»: на ПК — 100 %,
+// на телефоне короткая сторона 480 — программы раскладываются по-телефонному,
+// а текст ещё чёткий; на планшете — точка в точку.
+const MINSIDE = 200, MAXSIDE = 8192, PHONE = 480;
+function deskSize(w, h, dpr, pct, touch){
+  const k = Math.min(dpr || 1, 2), short = Math.min(w, h);
+  const sc = pct ? pct / 100 : touch ? Math.max(1, short * k / Math.max(PHONE, short)) : 1;
+  let W = w * k / sc, H = h * k / sc;
+  const f = Math.max(1, MINSIDE / Math.max(1, Math.min(W, H)));
+  W *= f; H *= f;
+  const g = Math.min(1, MAXSIDE / Math.max(W, H));
+  const side = (v, step) => Math.max(MINSIDE, Math.floor(Math.round(v * g) / step) * step);
+  return {w: side(W, 4), h: side(H, 2), dpi: 96}; // ширину guacd округляет до 4
+}
+// photoTarget — компьютер для фото: выбранный для записи или тот, чей это
+// адрес в сети устройств. Только по id, имя записи ни при чём. Не знаем —
+// спросить; знаем, но его нет среди доступных — другому не отправлять.
+function photoTarget(h, pcs){
+  const id = h.photo || h.dev;
+  if(!id) return {ask: true};
+  const pc = pcs.find(p => p.id === id);
+  return pc ? {pc} : {missing: id};
+}
+const isMesh = a => /^198\.19\.\d+\.\d+(:\d+)?$/.test(a) || /\.mesh(:\d+)?$/i.test(a);
+// splitAddrs — адреса старой записи (один адрес любого вида) по двум полям.
+const splitAddrs = (host, net) => !net && isMesh(host) ? ['', host] : [host || '', net || ''];
+/*</logic>*/
+
 // PollTunnel — Guacamole.Tunnel поверх /api/rdp/{open,read,write,close}.
 function PollTunnel(openBody){
   Guacamole.Tunnel.call(this);
   const self = this;
-  let sid = null, alive = false, out = [], sending = false;
+  let sid = null, alive = false, over = false, out = [], sending = false;
   const parser = new Guacamole.Parser();
   parser.oninstruction = (op, args) => { if(self.oninstruction) self.oninstruction(op, args); };
   const H = {'X-Token': T};
@@ -158,11 +242,17 @@ function PollTunnel(openBody){
   this.connect = async () => {
     setState(Guacamole.Tunnel.State.CONNECTING);
     const r = await api('/api/rdp/open', openBody).catch(e => ({error: String(e)}));
+    // Отключились, пока адреса проверялись, — сеанс сразу закрыть.
+    if(over){
+      if(r.sid) fetch(`/api/rdp/close?sid=${r.sid}&t=${T}`, {method: 'POST', headers: H}).catch(() => {});
+      return;
+    }
     if(r.error || !r.sid){
       if(self.onerror) self.onerror(new Guacamole.Status(Guacamole.Status.Code.UPSTREAM_NOT_FOUND, r.error || L('нет связи', 'no connection')));
       setState(Guacamole.Tunnel.State.CLOSED);
       return;
     }
+    self.route = r;
     sid = r.sid; alive = true; self.lastRecv = performance.now();
     setState(Guacamole.Tunnel.State.OPEN);
     readLoop();
@@ -174,7 +264,7 @@ function PollTunnel(openBody){
   };
   this.disconnect = () => {
     if(sid && alive) fetch(`/api/rdp/close?sid=${sid}&t=${T}`, {method: 'POST', headers: H}).catch(() => {});
-    alive = false;
+    alive = false; over = true;
     setState(Guacamole.Tunnel.State.CLOSED);
   };
 }
@@ -183,29 +273,39 @@ PollTunnel.prototype = Object.create(Guacamole.Tunnel.prototype);
 /* ---------- список машин и ретранслятор ---------- */
 async function load(){
   CONF = await api('/api/rdp').catch(() => CONF);
-  $('relay').value = CONF.relay || '';
+  showRelay();
   // Выбрать из сети устройств — имя и адрес подставятся.
   $('fPick').innerHTML = `<option value="">${esc(L('вручную', 'manually'))}</option>` + (CONF.peers || []).map(p =>
-    `<option value="${esc(p.ip)}" data-n="${esc(p.name || p.host)}">${esc((p.name || p.host) + (p.online ? '' : L(' (не в сети)', ' (offline)')))}</option>`).join('');
+    `<option value="${esc(p.host ? p.host + '.mesh' : p.ip)}" data-id="${esc(p.id || '')}" data-n="${esc(p.name || p.host)}">${esc((p.name || p.host) + (p.online ? '' : L(' (не в сети)', ' (offline)')))}</option>`).join('');
   drawList();
   checkRelay();
   // Пробуждение с других своих устройств — отдельно: опрос сети до 5 с.
   api('/api/rdp', {op: 'net'}).then(r => { NET = (r && r.wol) || []; drawList(); }).catch(() => {});
 }
-let NET = [];
+let NET = [], DEV = ''; // DEV — id устройства в форме: чей адрес в сети устройств
+function showRelay(){ [$('relay').value, $('relayNet').value] = splitAddrs(CONF.relay, CONF.relayNet); }
+// Компьютеры для фото: не телефоны и не серверы; выбранный раньше остаётся в
+// списке, даже если его сейчас не видно.
+function photoOptions(id){
+  const list = (CONF.peers || []).filter(p => p.id && !['android', 'server'].includes(p.platform));
+  if(id && !list.some(p => p.id === id)) list.push({id, name: L('выбранный раньше (его нет в сети)', 'chosen earlier (not in the network)')});
+  $('fPhoto').innerHTML = `<option value="">${esc(L('авто', 'auto'))}</option>` + list.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.host)}</option>`).join('');
+  $('fPhoto').value = id || '';
+}
 async function checkRelay(){
   const c = $('relayFold');
   if(!CONF.relay){ c.classList.remove('ok'); $('relayS').textContent = L('— не задан', '— not set'); return; }
-  $('relayS').textContent = L('проверяю…', 'checking…');
+  $('relayS').className = 'hint'; $('relayS').textContent = L('проверяю…', 'checking…');
   const r = await api('/api/rdp', {op: 'check'}).catch(e => ({error: String(e)}));
   c.classList.toggle('ok', !r.error);
-  $('relayS').textContent = r.error ? '— ' + r.error : L('— на связи', '— online');
+  $('relayS').textContent = r.error ? '— ' + r.error : L('— на связи', '— online') + (CONF.relayNet ? ' · ' + viaName(r.via) : '');
   $('relayS').className = 'hint ' + (r.error ? 'err' : 'ok');
 }
+const viaName = v => v === 'net' ? L('сеть устройств', 'device network') : L('локальный адрес', 'local address');
 const wakeBtn = (attr, id) => `<button class="btn wk" ${attr}="${esc(id)}" title="${esc(L('Разбудить по сети (Wake-on-LAN) со всех своих устройств', 'Wake over the network from all my devices'))}">${icon('power_settings_new')}<span class="t">${esc(L('Разбудить', 'Wake'))}</span></button>`;
 function drawList(){
   const own = CONF.hosts.map(h => `<div class="m">${icon('desktop_windows')}
-      <div><div class="n">${esc(h.name)}</div><div class="a">${esc((h.user ? h.user + ' · ' : '') + h.host)}${h.saved ? ' · 🔑' : ''}</div></div>
+      <div><div class="n">${esc(h.name)}</div><div class="a">${esc((h.user ? h.user + ' · ' : '') + h.host + (h.net ? ' · ' + h.net : ''))}${h.saved ? ' · 🔑' : ''}</div></div>
       <span></span>
       <div class="go"><button class="btn primary" data-go="${esc(h.id)}">${icon('desktop_windows')}${esc(L('Подключиться', 'Connect'))}</button>
         ${h.mac ? wakeBtn('data-wk', h.id) : ''}
@@ -217,7 +317,7 @@ function drawList(){
       ${wakeBtn('data-wn', String(i))}
       <div class="hint" data-st="n${i}" style="grid-column:1/-1" hidden></div></div>`);
   $('list').innerHTML = own.length || net.length ? own.concat(net).join('')
-    : `<div class="empty" style="padding:20px">${esc(L('Машин пока нет — открой «Добавить устройство» выше: имя и адрес в домашней сети (например 192.168.1.202). Адрес — тот, по которому её видит ретранслятор.', 'No machines yet — open «Add a device» above: a name and its home network address. The address is what the relay sees.'))}</div>`;
+    : `<div class="empty" style="padding:20px">${esc(L('Машин пока нет — открой «Добавить устройство».', 'No machines yet — open «Add a device».'))}</div>`;
   $('list').querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(CONF.hosts.find(h => h.id === b.dataset.go)));
   const wakeUp = async (key, body) => {
     const st = $('list').querySelector(`[data-st="${key}"]`); st.hidden = false; st.className = 'hint'; st.textContent = L('Отправляю…', 'Sending…');
@@ -229,7 +329,9 @@ function drawList(){
   $('list').querySelectorAll('[data-wn]').forEach(b => b.onclick = () => { const w = NET[+b.dataset.wn]; wakeUp('n' + b.dataset.wn, {mac: w.mac, bcast: w.bcast || '', wport: w.wport || 0}); });
   $('list').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
     const h = CONF.hosts.find(x => x.id === b.dataset.ed); EDIT = h.id;
-    $('fName').value = h.name; $('fHost').value = h.host + (h.port && h.port !== 3389 ? ':' + h.port : ''); $('fUser').value = h.user || ''; $('fPass').value = ''; $('fRem').checked = h.saved;
+    $('fName').value = h.name; DEV = h.dev || ''; photoOptions(h.photo);
+    [$('fHost').value, $('fNet').value] = splitAddrs(h.host + (h.port && h.port !== 3389 ? ':' + h.port : ''), h.net);
+    $('fUser').value = h.user || ''; $('fPass').value = ''; $('fRem').checked = h.saved;
     $('fSec').value = h.security || '';
     $('fMac').value = h.mac || ''; $('fBc').value = h.bcast || ''; $('fWp').value = h.wport || '';
     $('addFold').open = true; $('wolFold').open = !!h.mac; $('fCancel').hidden = false;
@@ -241,10 +343,14 @@ function drawList(){
     CONF = await api('/api/rdp', {op: 'remove', id: h.id}); drawList();
   });
 }
-$('relaySave').onclick = async () => { CONF = await api('/api/rdp', {op: 'relay', relay: $('relay').value.trim()}); $('relay').value = CONF.relay || ''; checkRelay(); };
+$('relaySave').onclick = async () => {
+  const r = await api('/api/rdp', {op: 'relay', relay: $('relay').value.trim(), relayNet: $('relayNet').value.trim()}).catch(e => ({error: String(e)}));
+  if(r.error){ $('relayFold').classList.remove('ok'); $('relayS').className = 'hint err'; $('relayS').textContent = '— ' + r.error; return; }
+  CONF = r; showRelay(); checkRelay();
+};
 $('fAdd').onclick = async () => {
-  let [host, port] = $('fHost').value.trim().split(':');
-  const body = {op: 'add', id: EDIT || '', name: $('fName').value.trim(), host, port: +port || 0, user: $('fUser').value.trim(), security: $('fSec').value,
+  const body = {op: 'add', id: EDIT || '', name: $('fName').value.trim(), host: $('fHost').value.trim(), net: $('fNet').value.trim(), dev: DEV,
+    photo: $('fPhoto').value, user: $('fUser').value.trim(), security: $('fSec').value,
     pass: $('fRem').checked ? $('fPass').value : '', forget: !$('fRem').checked,
     mac: $('fMac').value.trim(), bcast: $('fBc').value.trim(), wport: +$('fWp').value || 0};
   const r = await api('/api/rdp', body).catch(e => ({error: String(e)}));
@@ -252,7 +358,7 @@ $('fAdd').onclick = async () => {
   CONF = r; clearForm(); $('addFold').open = false; drawList();
 };
 function clearForm(){
-  EDIT = null; ['fName', 'fHost', 'fUser', 'fPass', 'fMac', 'fBc', 'fWp'].forEach(id => $(id).value = ''); $('fRem').checked = false;
+  EDIT = null; DEV = ''; photoOptions(''); ['fPick', 'fName', 'fHost', 'fNet', 'fUser', 'fSec', 'fPass', 'fMac', 'fBc', 'fWp'].forEach(id => $(id).value = ''); $('fRem').checked = false;
   $('wolFold').open = false; $('fCancel').hidden = true;
   $('fAdd').textContent = L('Добавить', 'Add'); $('note').textContent = '';
 }
@@ -261,9 +367,10 @@ $('fCancel').onclick = () => { clearForm(); $('addFold').open = false; };
 /* ---------- сеанс ---------- */
 let client = null, keyboard = null, mouse = null, cur = null, creds = null, retries = 0, wasUp = false, mods = {}, touchMode = 'touchpad', qual = 'medium';
 let resizeT = 0, watchT = 0, kbdOn = false, lmbHeld = false, pos = {x: 0, y: 0}, fullH = 0;
+let route = null, asked = ''; // куда подключились; какой размер уже просили у Windows
 
 function start(h){
-  cur = h; retries = 0;
+  cur = h; retries = 0; route = null;
   if(!h.saved && !creds){
     // Пароль не сохранён — спросим (в память страницы, до «Отключить»).
     $('cName').textContent = h.name; $('cUser').value = h.user || ''; $('cPass').value = '';
@@ -280,17 +387,12 @@ function start(h){
 }
 
 function size(){
-  const v = $('view'), dpr = Math.min(window.devicePixelRatio || 1, 2);
-  // Телефон: экран в настоящих пикселях и dpi крупнее — Windows сама
-  // увеличит шрифты, читать удобно. ПК — как есть.
-  // Масштаб интерфейса Windows (100–300 %) выбирают в строке кнопок;
-  // «авто» — как раньше, по плотности экрана.
-  const sc = scaleOf(cur);
-  return {w: Math.round(v.clientWidth * dpr), h: Math.round(v.clientHeight * dpr), dpi: Math.round(96 * (sc || dpr))};
+  const v = $('view');
+  return deskSize(v.clientWidth, v.clientHeight, window.devicePixelRatio, scaleOf(cur), TOUCH);
 }
 // Масштаб помним для каждой машины на этом устройстве (0 — авто).
 const SCALES = [0, 100, 150, 200, 250, 300];
-function scaleOf(h){ try { return (+localStorage.getItem('rdpScale:' + (h && h.id)) || 0) / 100; } catch(e) { return 0; } }
+function scaleOf(h){ try { return +localStorage.getItem('rdpScale:' + (h && h.id)) || 0; } catch(e) { return 0; } }
 function setScale(h, pct){ try { localStorage.setItem('rdpScale:' + h.id, String(pct)); } catch(e) {} }
 // visible — видимая часть окна: при открытой клавиатуре — до неё.
 function visible(){
@@ -313,20 +415,34 @@ function fit(){
   $('disp').style.left = Math.max(0, (vis.w - dw * sc) / 2) + 'px';
   $('disp').style.top = Math.round(top) + 'px';
 }
+// note — короткое сообщение, уходит само (если его не сменило другое).
+function note(t, ms){ say(t); setTimeout(() => { if($('state').textContent === t) say(''); }, ms); }
 function say(t){ $('state').hidden = !t; $('state').textContent = t || ''; }
 
 function connect(){
   const s = size();
-  const tunnel = new PollTunnel({id: cur.id, w: s.w, h: s.h, dpi: s.dpi, quality: qual, user: creds ? creds.user : '', pass: creds ? creds.pass : ''});
+  asked = s.w + 'x' + s.h;
+  // Переподключение — только на тот же адрес машины.
+  const tunnel = new PollTunnel({id: cur.id, w: s.w, h: s.h, dpi: s.dpi, quality: qual, user: creds ? creds.user : '', pass: creds ? creds.pass : '',
+    addr: route ? route.addr : ''});
   client = new Guacamole.Client(tunnel);
   const disp = client.getDisplay().getElement();
   $('disp').innerHTML = ''; $('disp').appendChild(disp);
   say(L('Подключаюсь…', 'Connecting…'));
   client.onstatechange = st => {
-    if(st === 3){ wasUp = true; retries = 0; say(''); fit(); }           // CONNECTED
+    if(st === 3){                                                        // CONNECTED
+      const first = !route;
+      route = tunnel.route; wasUp = true; retries = 0; say(''); fit(); drawTools();
+      if(first && cur.net) note((route.tried || []).length
+        ? L('Локальный адрес не ответил — через сеть устройств', 'No answer at the local address — using the device network')
+        : viaName(route.via), 2500);
+    }
     if(st === 5 && client) lost();                                       // DISCONNECTED
   };
-  client.onerror = e => { say(L('Ошибка: ', 'Error: ') + (e.message || e.code)); wasUp = false; };
+  client.onerror = e => { say(L('Ошибка: ', 'Error: ') + errText(e, tunnel.route)); wasUp = false; };
+  // Сеанс не открылся (нет ретранслятора): клиент Guacamole ошибки туннеля сам
+  // не передаёт. Если до этого работало (сменилась сеть) — пробуем ещё.
+  tunnel.onerror = e => { if(wasUp && retries < 5) lost(); else client.onerror(e); };
   client.getDisplay().onresize = fit;
   client.onclipboard = () => {};
   client.connect('');
@@ -334,6 +450,16 @@ function connect(){
   clearInterval(watchT);
   watchT = setInterval(() => { if(tunnel.lastRecv && performance.now() - tunnel.lastRecv > 25000 && wasUp) lost(); }, 4000);
   bindInput();
+}
+// errText — ошибка guacd и, если до машины не дошли, что проверить.
+function errText(e, r){
+  let t = String(e.message || e.code);
+  if(!r || e.code !== 0x207) return t; // 519 — машина не найдена
+  if(/DNS/.test(t)) t += L('. Ретранслятор не знает этого имени — впиши IP-адрес.', '. The relay cannot resolve this name — use an IP address.');
+  else if(r.via === 'net') t += L('. На компьютере ретранслятора нужен Tarnegis в режиме VPN — иначе ему не видна сеть устройств.', '. The relay computer needs Tarnegis in VPN mode to see the device network.');
+  else t += L('. Проверь, что машина включена и адрес верный.', '. Check that the machine is on and the address is right.');
+  const all = (r.tried || []).map(x => `${x.addr} — ${L('нет ответа', 'no answer')}`).concat(r.addr);
+  return t + ` (${all.join('; ')})`;
 }
 function lost(){
   if(!client) return;
@@ -344,6 +470,7 @@ function lost(){
   } else if(!$('state').textContent.startsWith(L('Ошибка', 'Error'))) say(L('Отключено.', 'Disconnected.'));
 }
 function stop(){
+  if(pickEnd) pickEnd();
   clearInterval(watchT);
   const c = client; client = null; wasUp = false;
   if(c) try { c.disconnect(); } catch(e) {}
@@ -377,15 +504,25 @@ function bindInput(){
   // Физическая клавиатура — один раз и только пока открыт сеанс (на сайте
   // новый Guacamole.Keyboard на каждое подключение глушил ввод после).
   keyboard = new Guacamole.Keyboard(document);
-  keyboard.onkeydown = k => { if(document.activeElement === $('kbd')) return true; if(client) client.sendKeyEvent(1, k); return false; };
-  keyboard.onkeyup = k => { if(document.activeElement === $('kbd')) return; if(client) client.sendKeyEvent(0, k); };
+  // Ctrl+С кириллицей — как Ctrl+C; отпускаем ту же клавишу, что нажали.
+  const sent = {};
+  keyboard.onkeydown = k => {
+    if(document.activeElement === $('kbd')) return true;
+    const m = keyboard.modifiers, cp = k & 0xffffff;
+    if(!(k in sent)) sent[k] = (m.ctrl || m.alt || m.meta) && k >= 0x01000000 && CYR.includes(String.fromCodePoint(cp).toLowerCase())
+      ? keyOf(String.fromCodePoint(cp), m.shift) : k;
+    if(client) client.sendKeyEvent(1, sent[k]);
+    return false;
+  };
+  keyboard.onkeyup = k => {
+    const s = k in sent ? sent[k] : k; delete sent[k];
+    if(document.activeElement !== $('kbd') && client) client.sendKeyEvent(0, s);
+  };
 }
 function unbindInput(){
   if(keyboard){ keyboard.onkeydown = keyboard.onkeyup = null; keyboard.reset(); keyboard = null; }
   if(mouse){ mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = null; mouse = null; }
 }
-const K = {ctrl: 0xffe3, alt: 0xffe9, shift: 0xffe1, win: 0xffeb, esc: 0xff1b, tab: 0xff09, bs: 0xff08, enter: 0xff0d, del: 0xffff,
-  left: 0xff51, up: 0xff52, right: 0xff53, down: 0xff54, home: 0xff50, end: 0xff57};
 function btn(left, right){
   if(client) client.sendMouseState(new Guacamole.Mouse.State(pos.x, pos.y, left, false, right, false, false));
 }
@@ -397,6 +534,7 @@ function click(which){
 // она кладёт картинку в буфер обмена и жмёт Ctrl+V там, где курсор.
 async function sendPhoto(file){
   if(!file) return;
+  const h = cur; // сеанс могли сменить, пока выбирают компьютер
   say(L('Отправляю фото…', 'Sending photo…'));
   try {
     const bmp = await createImageBitmap(file);
@@ -407,35 +545,68 @@ async function sendPhoto(file){
     const img = c.toDataURL('image/jpeg', 0.9).split(',')[1];
     const st = await api('/api/phonelink');
     const pcs = (st.peers || []).filter(p => p.role === 'computer');
-    const nm = s => String(s || '').toLowerCase().replace(/\.mesh$/, '');
-    const peer = pcs.find(p => p.ip === cur.host || nm(p.name) === nm(cur.name) || nm(p.name) === nm(cur.host)) || (pcs.length === 1 ? pcs[0] : null);
-    if(!peer) throw new Error(pcs.length ? L('Не понял, какой из компьютеров — назови машину как в сети устройств', 'Which computer? Name the machine as in the device network')
-      : L('На компьютере нужен плагин «Связь с телефоном» (и сеть устройств)', 'The computer needs the «Phone link» plugin'));
-    const r = await api('/api/phonelink', {op: 'image', peer: peer.ip, img});
+    if(st.error) throw new Error(st.error);
+    let to = photoTarget(CONF.hosts.find(x => x.id === h.id) || h, pcs);
+    if(to.missing) throw new Error(await whyMissing(to.missing));
+    if(to.ask){
+      if(!pcs.length) throw new Error(L('На компьютере нужен плагин «Связь с телефоном» (и сеть устройств)', 'The computer needs the «Phone link» plugin (and the device network)'));
+      say('');
+      to.pc = await askPC(h, pcs);
+      if(!to.pc) return;
+      if(to.pc.id){
+        const c = await api('/api/rdp', {op: 'photo', id: h.id, photo: to.pc.id});
+        if(c.error) throw new Error(c.error);
+        CONF = c;
+      }
+      say(L('Отправляю фото…', 'Sending photo…'));
+    }
+    const r = await api('/api/phonelink', {op: 'image', peer: to.pc.ip, img});
     if(r.error) throw new Error(r.error);
-    say(L('Фото вставлено', 'Photo pasted')); setTimeout(() => { if($('state').textContent === L('Фото вставлено', 'Photo pasted')) say(''); }, 1500);
-  } catch(e){ say(L('Фото: ', 'Photo: ') + (e.message || e)); setTimeout(() => say(''), 5000); }
+    note(L('Фото вставлено: ', 'Photo pasted: ') + (to.pc.name || ''), 1500);
+  } catch(e){ note(L('Фото: ', 'Photo: ') + (e.message || e), 7000); }
 }
+// Нужный компьютер не отвечает: говорим, какой и почему, и никуда не шлём.
+async function whyMissing(id){
+  const c = await api('/api/rdp').catch(() => CONF);
+  if(!(c.peers || []).length) return L('сеть устройств не подключена', 'the device network is not connected');
+  const p = (c.peers || []).find(x => x.id === id);
+  if(!p) return L('Этого компьютера больше нет в сети устройств — выбери другой: «Изменить» → «Компьютер для фото»', 'This computer is no longer in the device network — choose another: «Edit» → «Computer for photos»');
+  const n = p.name || p.host;
+  return p.online ? L(`На «${n}» не отвечает плагин «Связь с телефоном»`, `The «Phone link» plugin on «${n}» does not answer`)
+    : L(`«${n}» не в сети — фото не отправлено`, `«${n}» is offline — the photo was not sent`);
+}
+// askPC — спросить, на какой компьютер вставлять фото из этой записи.
+function askPC(h, pcs){
+  return new Promise(done => {
+    $('pickT').textContent = L(`Куда вставлять фото из «${h.name}»?`, `Where to paste photos from «${h.name}»?`);
+    $('pickH').textContent = L('Запомню для этой машины. Сменить — «Изменить».', 'Remembered for this machine. Change it in «Edit».');
+    $('pickList').innerHTML = pcs.map((p, i) => `<button class="btn" data-i="${i}">${icon('desktop_windows')}${esc(p.name)}</button>`).join('');
+    const end = pc => { $('pick').hidden = true; pickEnd = null; done(pc); };
+    pickEnd = () => end(null);
+    $('pickList').querySelectorAll('button').forEach(b => b.onclick = () => end(pcs[+b.dataset.i]));
+    $('pickNo').onclick = pickEnd;
+    $('pick').hidden = false;
+    $('pickList').querySelector('button').focus();
+  });
+}
+let pickEnd = null;
 $('photo').onchange = () => { const f = $('photo').files[0]; $('photo').value = ''; sendPhoto(f); };
 
-function tap(...keys){
+function tap(...keys){ press(keys, Object.keys(mods).filter(m => mods[m])); }
+// press — нажать hold и keys вместе и отпустить в обратном порядке.
+function press(keys, hold){
   if(!client) return;
-  const held = Object.keys(mods).filter(m => mods[m]).map(m => K[m]);
-  for(const k of [...held, ...keys]) client.sendKeyEvent(1, k);
-  for(const k of [...keys].reverse().concat(held.reverse())) client.sendKeyEvent(0, k);
+  const held = hold.map(m => K[m]);
+  for(const k of held) client.sendKeyEvent(1, k);
+  for(const k of keys){ client.sendKeyEvent(1, k); client.sendKeyEvent(0, k); }
+  for(const k of held.reverse()) client.sendKeyEvent(0, k);
   // Залипшие Ctrl/Alt/Shift/Win — на одно нажатие, как на телефонных клавиатурах.
-  if(held.length){ mods = {}; drawTools(); }
+  if(Object.values(mods).some(Boolean)){ mods = {}; drawTools(); }
 }
-// Экранная клавиатура: буквы — Юникодом (0x01000000 + код), тогда Windows
-// печатает то же, что набрано, при любой раскладке; с Ctrl/Alt — латиница.
+// Экранная клавиатура: что набрано, то и печатается (см. typeKeys).
 $('kbd').addEventListener('input', () => {
   const v = $('kbd').value; $('kbd').value = '';
-  const withMods = Object.values(mods).some(Boolean);
-  for(const ch of v){
-    const cp = ch.codePointAt(0);
-    if(ch === '\n'){ tap(K.enter); continue; }
-    tap(withMods && cp < 0x100 ? ch.toLowerCase().codePointAt(0) : (cp < 0x100 ? cp : 0x01000000 | cp));
-  }
+  for(const ch of v){ const t = typeKeys(ch, mods); press(t.keys, t.hold); }
 });
 $('kbd').addEventListener('focus', () => { kbdOn = true; fullH = innerHeight; drawTools(); setTimeout(fit, 300); });
 $('kbd').addEventListener('blur', () => { kbdOn = false; drawTools(); setTimeout(fit, 300); });
@@ -451,6 +622,8 @@ function combo(...keys){
   if(!client) return;
   keys.forEach(k => client.sendKeyEvent(1, k));
   [...keys].reverse().forEach(k => client.sendKeyEvent(0, k));
+  // Включённые кнопками Ctrl/Alt/Shift/Win к готовому сочетанию не относятся.
+  if(Object.values(mods).some(Boolean)){ mods = {}; drawTools(); }
 }
 // reconnect — новый сеанс с теми же входом и окном (смена качества).
 function reconnect(){
@@ -463,14 +636,17 @@ function drawTools(){
   $('tools').innerHTML = [
     TOUCH ? b('kbd', '⌨', kbdOn, L('Клавиатура', 'Keyboard')) : '',
     TOUCH ? b('mode', touchMode === 'touchpad' ? L('Тачпад', 'Touchpad') : L('Касание', 'Touch'), false, L('Как работает палец', 'How touch works')) : '',
+    TOUCH ? b('lang', '🌐', false, L('Раскладка Windows (Win+Пробел)', 'Windows keyboard layout (Win+Space)')) : '',
     TOUCH ? b('lmb', L('ЛКМ', 'LMB'), lmbHeld, L('Левая кнопка: нажать — зажата (тянуть), ещё раз — отпустить', 'Left button: tap to hold (drag), again to release')) : '',
     TOUCH ? b('rmb', L('ПКМ', 'RMB'), false, L('Правая кнопка', 'Right button')) : '',
     TOUCH ? b('photo', '🖼', false, L('Фото с телефона — вставить (Ctrl+V)', 'Paste a photo from the phone')) : '',
+    TOUCH ? b('copy', 'Ctrl+C', false, L('Копировать', 'Copy')) + b('paste', 'Ctrl+V', false, L('Вставить', 'Paste')) : '',
     b('ctrl', 'Ctrl', mods.ctrl), b('alt', 'Alt', mods.alt), b('shift', 'Shift', mods.shift), b('win', 'Win', mods.win),
     b('esc', 'Esc'), b('tab', 'Tab'), b('left', '←'), b('up', '↑'), b('down', '↓'), b('right', '→'),
     b('cad', 'Ctrl+Alt+Del'), b('alttab', 'Alt+Tab'),
     `<select data-t="q" title="${esc(L('Качество', 'Quality'))}">${[['high', L('Чётко', 'High')], ['medium', L('Обычно', 'Medium')], ['low', L('Слабая связь', 'Low')]].map(([v, t]) => `<option value="${v}"${v === qual ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`,
-    `<select data-t="sc" title="${esc(L('Масштаб (переподключит)', 'Scale (reconnects)'))}">${SCALES.map(p => `<option value="${p}"${p / 100 === scaleOf(cur) ? ' selected' : ''}>${p ? p + ' %' : esc(L('Масштаб: авто', 'Scale: auto'))}</option>`).join('')}</select>`,
+    `<select data-t="sc" title="${esc(L('Масштаб (переподключит)', 'Scale (reconnects)'))}">${SCALES.map(p => `<option value="${p}"${p === scaleOf(cur) ? ' selected' : ''}>${p ? p + ' %' : esc(L('Масштаб: авто', 'Scale: auto'))}</option>`).join('')}</select>`,
+    route && cur.net ? `<span class="via" title="${esc(route.addr)}">${esc(viaName(route.via))}</span>` : '',
     b('full', '⛶', !!document.fullscreenElement, L('Во весь экран', 'Full screen')), b('x', '✕ ' + esc(L('Отключить', 'Disconnect')))
   ].join('');
   $('tools').querySelectorAll('button').forEach(el => {
@@ -483,6 +659,9 @@ function drawTools(){
 }
 function tool(t){
   if(['ctrl', 'alt', 'shift', 'win'].includes(t)){ mods[t] = !mods[t]; drawTools(); return; }
+  if(t === 'copy') return combo(K.ctrl, K.c);
+  if(t === 'paste') return combo(K.ctrl, K.v);
+  if(t === 'lang') return combo(K.win, K.space);
   if(K[t]) return tap(K[t]);
   if(t === 'cad') return combo(K.ctrl, K.alt, K.del);
   if(t === 'alttab') return combo(K.alt, K.tab);
@@ -504,49 +683,64 @@ addEventListener('resize', () => {
     return;
   }
   clearTimeout(resizeT);
-  resizeT = setTimeout(() => { if(!client) return; const s = size(), d = client.getDisplay(); if(s.w !== d.getWidth() || s.h !== d.getHeight()) client.sendSize(s.w, s.h); }, 600);
+  resizeT = setTimeout(() => {
+    if(!client) return;
+    // Тот же расчёт, что при подключении, — иначе поворот сбросил бы масштаб.
+    const s = size(), key = s.w + 'x' + s.h;
+    if(key !== asked){ asked = key; client.sendSize(s.w, s.h); }
+  }, 600);
 });
 addEventListener('pagehide', () => { if(client) client.disconnect(); immersive(false); });
 
 /* ---------- подписи ---------- */
-$('relayH').innerHTML = esc(L('Это guacd (Apache Guacamole) на компьютере в той же локальной сети, что и машины: он разговаривает с Windows по RDP, а программа — с ним. Поставить: «docker run -d --name guacd --restart unless-stopped -p 4822:4822 guacamole/guacd». Адрес — через сеть устройств («ubuntu.mesh:4822») или в локалке («192.168.1.201:4822»).',
-  'This is guacd (Apache Guacamole) on a computer in the same local network as the machines. Install: «docker run -d --name guacd -p 4822:4822 guacamole/guacd». Address — via the device network («ubuntu.mesh:4822») or local («192.168.1.201:4822»).'));
-$('relay').placeholder = 'ubuntu.mesh:4822';
+setTip($('relayH'), L('Нужен guacd рядом с машинами. Порт 4822 не открывай в интернет.', 'You need guacd next to the machines. Do not open port 4822 to the internet.'),
+  L('guacd (Apache Guacamole) подключается к Windows по RDP, а программа — к нему. Ставится на компьютер в одной сети с машинами:\ndocker run -d --name guacd --restart unless-stopped -p 4822:4822 guacamole/guacd\n\nМожно указать два адреса этого компьютера: сначала программа пробует локальный, не ответил — адрес в сети устройств. Так подключение работает и дома, и вне дома.',
+    'guacd (Apache Guacamole) talks RDP to Windows, and the app talks to guacd. Install it on a computer in the same network as the machines:\ndocker run -d --name guacd --restart unless-stopped -p 4822:4822 guacamole/guacd\n\nYou can enter two addresses of that computer: the app tries the local one first, then the device network one, so it works at home and away.'));
+$('lRelay').textContent = L('Локальный адрес', 'Local address'); $('relay').placeholder = L('адрес:4822', 'address:4822');
+$('lRelayNet').textContent = L('Адрес в сети устройств', 'Device network address'); $('relayNet').placeholder = L('имя.mesh:4822', 'name.mesh:4822');
 $('relaySave').textContent = L('Сохранить и проверить', 'Save and check');
 $('lPick').textContent = L('Из сети устройств', 'From the device network');
-$('fPick').onchange = () => { const o = $('fPick').selectedOptions[0]; if(!o || !o.value) return; $('fHost').value = o.value; if(!$('fName').value) $('fName').value = o.dataset.n; };
-$('lSec').textContent = L('Безопасность (если «wrong security type» — выбери другую)', 'Security (if «wrong security type» — try another)');
+$('fPick').onchange = () => { const o = $('fPick').selectedOptions[0]; if(!o || !o.value) return; $('fNet').value = o.value; DEV = o.dataset.id; if(!$('fName').value) $('fName').value = o.dataset.n; };
+$('fNet').oninput = () => { DEV = ''; }; // вписали другое — id найдётся по адресу
+setTip($('addrH'), L('Хватит одного адреса.', 'One address is enough.'),
+  L('Адреса — те, по которым машину видит ретранслятор. Указаны оба — сначала проверяется локальный (без имени и пароля); не ответил за несколько секунд — берётся адрес в сети устройств. Если пароль не подошёл или сеанс оборвался, на другой адрес программа не переходит. Чтобы работал адрес в сети устройств, на компьютере ретранслятора нужен Tarnegis в режиме VPN.',
+    'These are the addresses the relay uses to reach the machine. With both set, the local one is checked first (no name or password is sent); if it does not answer within a few seconds, the device network one is used. A wrong password or a dropped session never switches the address. For the device network address, the relay computer needs Tarnegis in VPN mode.'));
+$('lSec').textContent = L('Безопасность', 'Security');
+$('lPhoto').textContent = L('Компьютер для фото', 'Computer for photos');
 $('fSec').innerHTML = [['', L('авто', 'auto')], ['nla', 'NLA'], ['tls', 'TLS'], ['rdp', 'RDP']].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
 $('relayT').textContent = L('Настройка ретранслятора', 'Relay settings');
 $('addT').textContent = L('Добавить устройство', 'Add a device');
 $('wolT').textContent = L('Пробуждение (Wake-on-LAN)', 'Wake-on-LAN');
-$('wolH').textContent = L('По желанию. Запись видят все твои устройства сети, а «Разбудить» шлёт пакет со всех сразу — так машину можно включить и не из дома: пакет отправит устройство, которое рядом с ней (например, сервер в той же локальной сети). На машине Wake-on-LAN включают в BIOS и в свойствах сетевой карты.',
-  'Optional. All your devices see this entry, and «Wake» sends the packet from all of them, so you can wake the machine from anywhere: a device next to it (say, a server on the same LAN) sends it. Turn Wake-on-LAN on in the BIOS and in the network card settings.');
+setTip($('wolH'), L('По желанию. Включить машину по сети.', 'Optional. Turn the machine on over the network.'),
+  L('Запись видят все твои устройства сети, а «Разбудить» шлёт пакет со всех сразу — поэтому машину можно включить и не из дома: пакет отправит устройство рядом с ней. На самой машине Wake-on-LAN включают в BIOS и в свойствах сетевой карты.',
+    'All your devices see this entry, and «Wake» sends the packet from all of them, so you can wake the machine from anywhere: a device next to it sends the packet. Turn Wake-on-LAN on in the BIOS and in the network card settings.'));
 $('lMac').textContent = L('MAC сетевой карты', 'Network card MAC'); $('fMac').placeholder = 'AA:BB:CC:DD:EE:FF';
-$('lBc').textContent = L('Широковещательный адрес (необязательно)', 'Broadcast address (optional)'); $('fBc').placeholder = '192.168.1.255';
+$('lBc').textContent = L('Широковещательный адрес (необязательно)', 'Broadcast address (optional)');
 $('lWp').textContent = L('Порт (необязательно)', 'Port (optional)'); $('fWp').placeholder = '9';
 $('fCancel').textContent = L('Отмена', 'Cancel');
-$('lName').textContent = L('Имя', 'Name'); $('fName').placeholder = L('например «ПК»', 'e.g. «PC»');
-$('lHost').textContent = L('Адрес в домашней сети', 'Home network address'); $('fHost').placeholder = '192.168.1.202';
+$('lName').textContent = L('Имя', 'Name'); $('fName').placeholder = L('любое', 'anything');
+$('lHost').textContent = L('Локальный адрес', 'Local address'); $('fHost').placeholder = L('IP или имя', 'IP or name');
+$('lNet').textContent = L('Адрес в сети устройств', 'Device network address'); $('fNet').placeholder = L('имя.mesh', 'name.mesh');
 $('lUser').textContent = L('Пользователь Windows', 'Windows user'); $('fUser').placeholder = L('Имя или ПК\\Имя', 'name or PC\\name');
 $('lPass').textContent = L('Пароль', 'Password');
-$('lRem').textContent = L('Запомнить вход на этом устройстве (иначе спрошу при подключении)', 'Remember the login on this device (otherwise asked on connect)');
+$('lRem').textContent = L('Запомнить вход на этом устройстве', 'Remember the login on this device');
 $('fAdd').textContent = L('Добавить', 'Add');
 $('lcUser').textContent = L('Пользователь Windows', 'Windows user'); $('lcPass').textContent = L('Пароль', 'Password');
 $('lcRem').textContent = L('Запомнить на этом устройстве', 'Remember on this device');
-$('cGo').textContent = L('Подключиться', 'Connect'); $('cNo').textContent = L('Отмена', 'Cancel');
+$('cGo').textContent = L('Подключиться', 'Connect'); $('pickNo').textContent = L('Отмена', 'Cancel'); $('cNo').textContent = L('Отмена', 'Cancel');
 $('cNo').onclick = () => { $('cred').hidden = true; };
 $('cGo').onclick = async () => {
   creds = {user: $('cUser').value.trim(), pass: $('cPass').value};
   $('cred').hidden = true;
   if($('cRem').checked){
     // Запомнить — в rdp.json этой машины (0600), дальше одна кнопка.
-    CONF = await api('/api/rdp', {op: 'add', id: cur.id, name: cur.name, host: cur.host, port: cur.port || 0, user: creds.user, pass: creds.pass,
-      security: cur.security || '', mac: cur.mac || '', bcast: cur.bcast || '', wport: cur.wport || 0}).catch(() => CONF);
+    const r = await api('/api/rdp', Object.assign({}, cur, {op: 'add', user: creds.user, pass: creds.pass})).catch(() => null);
+    if(r && !r.error) CONF = r;
     cur = CONF.hosts.find(h => h.id === cur.id) || cur; drawList();
   }
   start(cur);
 };
+photoOptions('');
 $('cPass').addEventListener('keydown', e => { if(e.key === 'Enter') $('cGo').click(); });
 load();
 </script>
