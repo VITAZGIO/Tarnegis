@@ -9,15 +9,17 @@ import (
 	"sshtunnel/internal/addons"
 )
 
-// Живая проверка с настоящим guacd: RDP_RELAY=192.168.1.201:4822 go test -run Live.
+// Живая проверка с настоящим guacd: RDP_RELAY=адрес:4822 go test -run Live.
 func TestLiveRelay(t *testing.T) {
 	relay := os.Getenv("RDP_RELAY")
 	if relay == "" {
 		t.Skip("RDP_RELAY не задан")
 	}
-	if err := checkRelay(relay); err != nil {
+	rc, err := openRelay(conf{Relay: relay})
+	if err != nil {
 		t.Fatal(err)
 	}
+	rc.conn.Close()
 	addons.New(t.TempDir())
 	_ = saveConf(conf{Relay: relay, Hosts: []Host{{ID: "x", Name: "нет такой", Host: "192.0.2.1"}}})
 	w := httptest.NewRecorder()

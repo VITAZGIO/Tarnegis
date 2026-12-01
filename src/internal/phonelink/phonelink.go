@@ -385,6 +385,9 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		st := devnet.Status()
 		type peer struct {
+			// ID — постоянный id устройства: по нему «Удалённый стол» находит
+			// компьютер для фото.
+			ID      string   `json:"id,omitempty"`
 			IP      string   `json:"ip"`
 			Name    string   `json:"name"`
 			Online  bool     `json:"online"`
@@ -400,7 +403,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			if p.Self || !p.IP.IsValid() || !p.Online {
 				continue
 			}
-			pp := peer{IP: p.IP.String(), Name: p.Name, Online: p.Online}
+			pp := peer{ID: p.ID, IP: p.IP.String(), Name: p.Name, Online: p.Online}
 			if pp.Name == "" {
 				pp.Name = p.Host
 			}

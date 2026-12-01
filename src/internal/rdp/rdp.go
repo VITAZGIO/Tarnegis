@@ -2,7 +2,7 @@
 // в окне программы, с ПК и с телефона, без проброса портов.
 //
 // Сам RDP разбирает guacd (Apache Guacamole) — «ретранслятор RDP», который
-// стоит в локальной сети рядом с машинами (у владельца — на Ubuntu, :4822).
+// стоит в локальной сети рядом с машинами (порт 4822).
 // Программа доходит до guacd через сеть устройств или локалку
 // (devnet.Dial), делает рукопожатие Guacamole и дальше просто передаёт
 // инструкции между guacd и страницей (addons/rdp.html, guacamole-common-js).
@@ -17,7 +17,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -43,9 +42,9 @@ func init() {
 	addons.Register(ID, func() addons.Module { return module{} })
 	addons.RegisterRoutes(ID,
 		addons.Route{Path: "/api/rdp", Methods: "GET, POST",
-			Desc: "Удалённый стол: GET — ретранслятор и машины; POST {\"op\":\"relay|add|remove|check|wake|net\",…} — задать ретранслятор (host:port guacd), добавить/убрать машину {name,host,port,user,pass,domain,mac,bcast,wport}, проверить ретранслятор, разбудить {id} или {mac,bcast,wport} со всех своих устройств → {sent,failed}, записи пробуждения с других устройств → {wol}.",
+			Desc: "Удалённый стол: GET — ретранслятор и машины; POST {\"op\":\"relay|add|remove|check|wake|net|photo\",…} — задать ретранслятор {relay: host:port guacd в локальной сети, relayNet: он же в сети устройств}, добавить/убрать машину {name,host,net,dev,photo,port,user,pass,domain,mac,bcast,wport} (host — локальный адрес, net — в сети устройств, dev — id устройства, photo — id компьютера для фото), photo {id, photo} — запомнить компьютер для фото, проверить ретранслятор → {ok,addr,via}, разбудить {id} или {mac,bcast,wport} со всех своих устройств → {sent,failed}, записи пробуждения с других устройств → {wol}.",
 			H:    handleConf},
-		addons.Route{Path: "/api/rdp/open", Methods: "POST", Desc: "Открыть сеанс: {id машины, w, h, dpi, quality, user?, pass?} → {sid}.", H: handleOpen},
+		addons.Route{Path: "/api/rdp/open", Methods: "POST", Desc: "Открыть сеанс: {id машины, w, h, dpi, quality, user?, pass?, addr?} → {sid, addr, via, relay, relayVia, tried}. Адреса машины проверяются по порядку без имени и пароля: локальный, потом в сети устройств; addr — только этот адрес (переподключение).", H: handleOpen},
 		addons.Route{Path: "/api/rdp/read", Methods: "GET", Desc: "Инструкции Guacamole сеанса ?sid (длинный опрос, до 20 с).", H: handleRead},
 		addons.Route{Path: "/api/rdp/write", Methods: "POST", Desc: "Инструкции Guacamole в сеанс ?sid.", H: handleWrite},
 		addons.Route{Path: "/api/rdp/close", Methods: "POST", Desc: "Закрыть сеанс ?sid.", H: handleClose},
@@ -149,9 +148,16 @@ func netWol(own []Wol) []Wol {
 
 // Host — машина, к которой подключаться.
 type Host struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Host   string `json:"host"` // адрес машины так, как его видит guacd (локалка)
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Host string `json:"host"` // адрес машины так, как его видит guacd (локалка)
+	// Net — тот же компьютер в сети устройств («имя.mesh»): берём, если до
+	// Host не дошли. Dev — id этого устройства (имя и адрес могут смениться).
+	Net string `json:"net,omitempty"`
+	Dev string `json:"dev,omitempty"`
+	// Photo — id компьютера, куда вставлять фото. Пусто — Dev, а нет и его —
+	// страница спросит один раз.
+	Photo  string `json:"photo,omitempty"`
 	Port   int    `json:"port,omitempty"`
 	User   string `json:"user,omitempty"`
 	Pass   string `json:"pass,omitempty"` // только если попросили запомнить; файл 0600
@@ -178,8 +184,11 @@ func splitUser(user, domain string) (string, string) {
 }
 
 type conf struct {
-	Relay string `json:"relay"` // guacd: «ubuntu.mesh:4822» или «192.168.1.201:4822»
-	Hosts []Host `json:"hosts"`
+	Relay string `json:"relay"` // guacd: «адрес:порт»
+	// RelayNet и RelayDev — он же в сети устройств, как Net и Dev у машины.
+	RelayNet string `json:"relayNet,omitempty"`
+	RelayDev string `json:"relayDev,omitempty"`
+	Hosts    []Host `json:"hosts"`
 }
 
 var confMu sync.Mutex
@@ -224,27 +233,31 @@ func public(c conf) map[string]any {
 		Host
 		Saved bool `json:"saved"`
 	}
+	list := peers()
 	hs := make([]pub, 0, len(c.Hosts))
 	for _, h := range c.Hosts {
 		p := pub{Host: h, Saved: h.Pass != ""}
 		p.Pass = ""
+		p.Dev = devOf(h, list)
 		hs = append(hs, p)
 	}
 	// Свои устройства сети — выбрать машину из списка, а не вписывать адрес.
 	type peer struct {
-		IP     string `json:"ip"`
-		Name   string `json:"name"`
-		Host   string `json:"host"`
-		Online bool   `json:"online"`
+		ID       string `json:"id,omitempty"`
+		IP       string `json:"ip"`
+		Name     string `json:"name"`
+		Host     string `json:"host"`
+		Platform string `json:"platform,omitempty"`
+		Online   bool   `json:"online"`
 	}
 	ps := []peer{}
-	for _, p := range devnet.Status().Peers {
+	for _, p := range list {
 		if p.Self || !p.IP.IsValid() {
 			continue
 		}
-		ps = append(ps, peer{p.IP.String(), p.Name, p.Host, p.Online})
+		ps = append(ps, peer{p.ID, p.IP.String(), p.Name, p.Host, p.Platform, p.Online})
 	}
-	return map[string]any{"relay": c.Relay, "hosts": hs, "peers": ps}
+	return map[string]any{"relay": c.Relay, "relayNet": c.RelayNet, "hosts": hs, "peers": ps}
 }
 
 func handleConf(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +271,8 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Op    string `json:"op"`
 		Relay string `json:"relay"`
+		// Нет поля — не менять (старые программы шлют только relay).
+		RelayNet *string `json:"relayNet"`
 		Host
 		Forget bool `json:"forget"`
 	}
@@ -268,23 +283,42 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch req.Op {
 	case "relay":
-		c.Relay = strings.TrimSpace(req.Relay)
-		if c.Relay != "" && !strings.Contains(c.Relay, ":") {
-			c.Relay += ":4822"
+		was := netAddr(c.Relay, c.RelayNet)
+		c.Relay = withRelayPort(req.Relay)
+		if req.RelayNet != nil {
+			c.RelayNet = withRelayPort(*req.RelayNet)
+		}
+		if err = checkPair(c.Relay, c.RelayNet, peers()); err != nil {
+			break
+		}
+		if c.Relay == "" {
+			c.Relay, c.RelayNet = c.RelayNet, ""
+		}
+		// Сети сейчас нет, а адрес прежний — id уже известен.
+		addr := netAddr(c.Relay, c.RelayNet)
+		if p, ok := findPeer(addr, peers()); ok || addr != was {
+			c.RelayDev = p.ID
 		}
 		err = saveConf(c)
 	case "check":
-		relay := strings.TrimSpace(req.Relay)
-		if relay == "" {
-			relay = c.Relay
+		if relay := withRelayPort(req.Relay); relay != "" {
+			c = conf{Relay: relay}
 		}
-		if err = checkRelay(relay); err == nil {
-			writeJSON(w, map[string]any{"ok": true})
+		// Без замка: недоступный адрес ждём секунды.
+		confMu.Unlock()
+		rc, rerr := openRelay(c)
+		confMu.Lock()
+		if err = rerr; err == nil {
+			rc.conn.Close()
+			writeJSON(w, map[string]any{"ok": true, "addr": rc.addr, "via": rc.via()})
 			return
 		}
 	case "add":
 		h := req.Host
-		h.Name, h.Host = strings.TrimSpace(h.Name), strings.TrimSpace(h.Host)
+		if err = checkPair(h.Host, h.Net, peers()); err != nil {
+			break
+		}
+		h = normAddrs(h, peers())
 		if h.Host == "" {
 			err = errors.New("нужен адрес машины")
 			break
@@ -302,7 +336,7 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if h.Bcast != "" && net.ParseIP(h.Bcast).To4() == nil {
-			err = errors.New("широковещательный адрес — вида 192.168.1.255")
+			err = errors.New("широковещательный адрес — четыре числа через точку, последнее обычно 255")
 			break
 		}
 		if h.WPort < 0 || h.WPort > 65535 {
@@ -322,6 +356,14 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 		}
 		c.Hosts = append(out, h)
 		err = saveConf(c)
+	case "photo":
+		err = errors.New("нет такой машины")
+		for i := range c.Hosts {
+			if c.Hosts[i].ID == req.ID {
+				c.Hosts[i].Photo = req.Photo
+				err = saveConf(c)
+			}
+		}
 	case "remove":
 		out := c.Hosts[:0]
 		for _, o := range c.Hosts {
@@ -369,7 +411,7 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"sent": sent, "failed": failed})
 		return
 	default:
-		err = errors.New("op: relay, check, add, remove, wake или net")
+		err = errors.New("op: relay, check, add, remove, photo, wake или net")
 	}
 	if err != nil {
 		writeJSON(w, map[string]string{"error": err.Error()})
@@ -437,35 +479,6 @@ var quality = map[string]map[string]string{
 		"enable-full-window-drag": "false", "enable-desktop-composition": "false", "enable-menu-animations": "false"},
 }
 
-func dialRelay(relay string) (net.Conn, error) {
-	if relay == "" {
-		return nil, errors.New("не задан ретранслятор RDP (guacd) — впиши его адрес на вкладке «Ретранслятор»")
-	}
-	c, err := devnet.Dial("tcp", relay)
-	if err != nil {
-		return nil, fmt.Errorf("ретранслятор %s не отвечает: %v", relay, err)
-	}
-	return c, nil
-}
-
-// checkRelay — живой ли guacd: просим список параметров RDP и закрываем.
-func checkRelay(relay string) error {
-	c, err := dialRelay(relay)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
-	if _, err := c.Write(encode("select", "rdp")); err != nil {
-		return err
-	}
-	in, err := readInstr(bufio.NewReader(c))
-	if err != nil || len(in) == 0 || in[0] != "args" {
-		return fmt.Errorf("%s — это не guacd (ответ: %v)", relay, err)
-	}
-	return nil
-}
-
 // ---------------------------------------------------------------------------
 // Сеансы.
 
@@ -529,6 +542,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		User     string `json:"user"`
 		Pass     string `json:"pass"`
 		Remember bool   `json:"remember"`
+		Addr     string `json:"addr"` // только этот адрес машины
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
 		writeJSON(w, map[string]string{"error": "нужен JSON"})
@@ -563,12 +577,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	if req.Pass != "" {
 		pass = req.Pass
 	}
-	if req.W < 320 || req.W > 8192 {
-		req.W = 1280
-	}
-	if req.H < 240 || req.H > 8192 {
-		req.H = 720
-	}
+	req.W, req.H = clampSize(req.W, req.H)
 	if req.DPI < 72 || req.DPI > 400 {
 		req.DPI = 96
 	}
@@ -577,37 +586,39 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		q = quality["medium"]
 	}
 
-	conn, err := dialRelay(c.Relay)
+	rc, err := openRelay(c)
 	if err != nil {
 		writeJSON(w, map[string]string{"error": err.Error()})
 		return
 	}
-	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
-	rd := bufio.NewReaderSize(conn, 64<<10)
-	fail := func(e error) {
-		conn.Close()
-		writeJSON(w, map[string]string{"error": e.Error()})
-	}
-	if _, err := conn.Write(encode("select", "rdp")); err != nil {
-		fail(err)
+	// Проверка адреса занимает соединение с guacd — для сеанса открываем новое
+	// к тому же ретранслятору.
+	var relayErr error
+	t, bad, err := choose(pinned(targets(*h, peers()), req.Addr), func(t target) error {
+		if relayErr != nil {
+			return relayErr
+		}
+		perr := probe(rc, t)
+		rc, relayErr = dialGuacd(rc.addr, rc.to, 15*time.Second)
+		return perr
+	})
+	if relayErr != nil {
+		writeJSON(w, map[string]string{"error": relayErr.Error()})
 		return
 	}
-	args, err := readInstr(rd)
-	if err != nil || len(args) == 0 || args[0] != "args" {
-		fail(fmt.Errorf("%s — не guacd или он занят: %v", c.Relay, err))
+	if err != nil {
+		rc.conn.Close()
+		writeJSON(w, map[string]any{"error": err.Error(), "tried": bad})
 		return
 	}
-	port := h.Port
-	if port == 0 {
-		port = 3389
-	}
+	conn := rc.conn
 	user, domain := splitUser(user, h.Domain)
 	sec := h.Security
 	if sec == "" {
 		sec = "any"
 	}
 	params := map[string]string{
-		"hostname": h.Host, "port": strconv.Itoa(port), "username": user, "password": pass, "domain": domain,
+		"hostname": t.host, "port": strconv.Itoa(t.port), "username": user, "password": pass, "domain": domain,
 		"ignore-cert": "true", "security": sec,
 		"width": strconv.Itoa(req.W), "height": strconv.Itoa(req.H), "dpi": strconv.Itoa(req.DPI),
 		// Повернул телефон — Windows сама меняет разрешение (RDP 8.1+).
@@ -616,30 +627,19 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	for k, v := range q {
 		params[k] = v
 	}
-	var hs bytes.Buffer
-	hs.Write(encode("size", strconv.Itoa(req.W), strconv.Itoa(req.H), strconv.Itoa(req.DPI)))
-	hs.Write(encode("audio"))
-	hs.Write(encode("video"))
-	hs.Write(encode("image", "image/png", "image/jpeg", "image/webp"))
-	vals := make([]string, 0, len(args)-1)
-	for i, name := range args[1:] {
-		if i == 0 && strings.HasPrefix(name, "VERSION_") {
-			vals = append(vals, name) // версия протокола — отвечаем той же
-			continue
-		}
-		vals = append(vals, params[name])
-	}
-	hs.Write(encode("connect", vals...))
-	if _, err := conn.Write(hs.Bytes()); err != nil {
-		fail(err)
+	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+	if _, err := conn.Write(hello(rc.args, params, req.W, req.H, req.DPI)); err != nil {
+		conn.Close()
+		writeJSON(w, map[string]string{"error": err.Error()})
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
 	id := randID(12)
 	smu.Lock()
-	sessions[id] = &sess{conn: conn, rd: rd, touch: time.Now()}
+	sessions[id] = &sess{conn: conn, rd: rc.rd, touch: time.Now()}
 	smu.Unlock()
-	writeJSON(w, map[string]string{"sid": id})
+	writeJSON(w, map[string]any{"sid": id, "addr": t.Addr, "via": t.Via,
+		"relay": rc.addr, "relayVia": rc.via(), "tried": bad})
 }
 
 // handleRead отдаёт всё, что прислал guacd, целыми инструкциями (до

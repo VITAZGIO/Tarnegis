@@ -101,8 +101,9 @@ const set = (id, t) => $(id).textContent = t;
 $('addBtn').innerHTML = icon('add') + L('Добавить сервер', 'Add server');
 $('keyBtn').innerHTML = icon('key') + L('Ключ', 'Key');
 $('copyPub').innerHTML = icon('content_copy') + L('Скопировать', 'Copy');
-set('keyHint', L('Открытый ключ программы на этом устройстве. Его ставит кнопка «Установить ключ»; можно и вручную — в ~/.ssh/authorized_keys на сервере. Закрытая часть хранится зашифрованной и не показывается.',
-  'Public key of the app on this device. «Install key» puts it on a server; you can also add it to ~/.ssh/authorized_keys yourself. The private part is stored encrypted and never shown.'));
+setTip($('keyHint'), L('Открытый ключ этого устройства.', 'Public key of this device.'),
+  L('На сервер его ставит кнопка «Установить ключ»; можно и вручную — в ~/.ssh/authorized_keys. Закрытая часть хранится зашифрованной и не показывается.',
+    '«Install key» puts it on a server; you can also add it to ~/.ssh/authorized_keys yourself. The private part is stored encrypted and never shown.'));
 set('lName', L('Имя', 'Name')); set('lAddr', L('Адрес', 'Address'));
 set('lUser', L('Логин', 'Login')); set('lPort', L('Порт', 'Port'));
 set('fSave', L('Сохранить', 'Save')); set('fCancel', L('Отмена', 'Cancel'));
@@ -205,7 +206,7 @@ async function openForm(s, pre){
 function syncPick(){
   const manual = $('fPick').value === '';
   $('fHost').hidden = !manual;
-  $('fHost').placeholder = L('имя или IP, например 192.168.1.201', 'name or IP, e.g. 192.168.1.201');
+  $('fHost').placeholder = L('имя или IP', 'name or IP');
   if(!manual && !$('fName').value){
     const d = DEVS.find(x => x.ip === $('fPick').value);
     if(d) $('fName').value = d.name;

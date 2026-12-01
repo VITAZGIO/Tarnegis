@@ -1534,9 +1534,8 @@
         data-i18n="paste_apps">Вставить список из буфера</button>
       <input type="file" id="importAppsFile" accept=".json,application/json" hidden>
 
-      <div class="hint" style="margin-top:10px" data-i18n="apps_note">Программы, которые вообще не
-        обращаются к прокси (часть игр, приложения со своим сетевым стеком),
-        туннель не видит — они идут мимо в любом случае.</div>
+      <div class="hint" style="margin-top:10px"><span data-i18n="apps_note_short">Часть программ идёт мимо туннеля.</span>
+        <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="apps_note">Программы, которые вообще не обращаются к прокси, туннель не видит.</span></span></div>
     </div>
 
     <div style="display:flex;gap:9px;align-items:center;margin-top:16px">
@@ -1627,9 +1626,8 @@
       </div>
 
       <div id="wzVpsManual" hidden>
-      <p class="note" style="margin-top:0" data-i18n="wizard_vps_intro">Готовые команды для новго
-        сервера — вставить целиком на нём под root. Что настраивают: ключи вместо паролей,
-        firewall, бан за перебор, автообновления и отдельный пользователь для туннеля.</p>
+      <p class="note" style="margin-top:0"><span data-i18n="wizard_vps_short">Вставь команды целиком на новом сервере под root.</span>
+        <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="wizard_vps_intro">Что настраивают команды.</span></span></p>
       <div class="two">
         <div class="field"><label for="wzNewUser" data-i18n="wizard_admin_user">Обычный пользователь (необязательно)</label>
           <input type="text" id="wzNewUser" spellcheck="false" data-i18n-ph="wizard_admin_user_ph"></div>
@@ -1886,8 +1884,8 @@
       <span class="t" data-i18n="adv_title">Дополнительно</span>
     </div>
     <div class="hint ownRulesNote" hidden></div>
-    <p class="note" style="margin-top:0" data-i18n="adv_intro">Тонкая настройка соединения — одна на все серверы.
-      Не уверен — оставь как есть: значения по умолчанию подходят почти всем. Пустое поле — значение по умолчанию.</p>
+    <p class="note" style="margin-top:0"><span data-i18n="adv_intro_short">Не уверен — оставь как есть.</span>
+      <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="adv_intro">Тонкая настройка соединения — одна на все серверы.</span></span></p>
 
     <div class="sect" data-i18n="adv_ssh">SSH-соединение</div>
     <div class="field"><div class="lbl-row"><label for="poolSize" data-i18n="channels">Каналов SSH</label>
@@ -1942,8 +1940,6 @@
     <div class="help" id="ipHelp" hidden><p data-i18n="adv_ip_help">У части провайдеров (особенно мобильных)
       IPv6 есть, но работает плохо: подключение сначала долго ждёт по нему и только потом идёт по IPv4.
       «Только IPv4» убирает эту задержку. «Только IPv6» — если у сервера адрес только IPv6.</p></div>
-    <div class="hint" style="margin:-2px 0 6px" data-i18n="adv_pool_note">Каждое устройство держит столько
-      каналов SSH — это учитывает «Ёмкость сервера» в панели на VPS.</div>
 
     <div class="sect" data-i18n="adv_proxy">Прокси</div>
     <div class="chk-row">
@@ -2364,6 +2360,7 @@ const I18N = {
     admin_user_label:'Администратор сервера (для панели)',
     adv_title:'Дополнительно', adv_default:'По умолчанию', adv_sec:'с', adv_timeout_short:'ожидание',
     adv_lan_short:'прокси в локальной сети',
+    adv_intro_short:'Не уверен — оставь как есть.',
     adv_intro:'Тонкая настройка соединения — одна на все серверы. Не уверен — оставь как есть: значения по умолчанию '+
       'подходят почти всем. Пустое поле — значение по умолчанию.',
     adv_ssh:'SSH-соединение', adv_keepalive:'Проверка связи, сек', adv_timeout:'Ждать подключения, сек',
@@ -2382,7 +2379,6 @@ const I18N = {
     adv_ip_help:'У части провайдеров (особенно мобильных) IPv6 есть, но работает плохо: подключение сначала долго '+
       'ждёт по нему и только потом идёт по IPv4. «Только IPv4» убирает эту задержку. «Только IPv6» — если у '+
       'сервера адрес только IPv6.',
-    adv_pool_note:'Каждое устройство держит столько каналов SSH — это учитывает «Ёмкость сервера» в панели на VPS.',
     own_rules:'Свои правила для этого сервера',
     own_rules_hint:'Обычно не нужно: списки «напрямую» и «через сервер», программы, локальная сеть и тонкая '+
       'настройка соединения — одни на все серверы, как в других VPN-программах. Включи, если этому серверу нужны '+
@@ -2522,6 +2518,7 @@ const I18N = {
     mode_only:'Только выбранные', mode_only_sub:'Через туннель идут только программы из списка. Остальные выходят напрямую.',
     mode_except:'Все, кроме выбранных', mode_except_sub:'Программы из списка идут напрямую, в обход туннеля. Остальные — через сервер.',
     selected_apps:'Выбранные программы', add_app:'+  Добавить программу',
+    apps_note_short:'Часть программ идёт мимо туннеля.',
     apps_note:'Программы, которые вообще не обращаются к прокси (часть игр, приложения со своим сетевым стеком), туннель не видит — они идут мимо в любом случае.',
     who_is_online:'Кто ходит в интернет', clear:'Очистить', log_copy_all:'Копировать всё',
     pick_app:'Выбери программу', close:'Закрыть', search_app:'Поиск по имени или пути…',
@@ -2538,7 +2535,7 @@ const I18N = {
     app_sub:'Программы, сеть устройств, запуск, оформление', xfer_title:'Перенос настроек',
     via_clip:'через буфер', import:'Импорт', export:'Экспорт', paste_server:'Вставить',
     new_server:'Новый', export_all:'Экспорт всех', to_clip:'В буфер', edit:'Править',
-    pool_note:'Несколько параллельных каналов заметно поднимают скорость. 4 — разумное значение.',
+    pool_note:'Несколько параллельных каналов заметно поднимают скорость. 4 — разумное значение. Столько каналов держит каждое устройство — это учитывает «Ёмкость сервера» в панели.',
     adv_fine:'Тонкая настройка соединения', sect_traffic:'Трафик', sect_launch:'Запуск',
     start_mode:'Туннель при запуске программы',
     start_mode_note:'Обход блокировок — сайты через сервер. «Как при закрытии» — включит его, если он '+
@@ -2636,6 +2633,7 @@ const I18N = {
     wizard_need_host:'сначала укажи адрес сервера в настройках',
     wizard_qr_step:'Отсканируй на телефоне или нажми на код, чтобы скопировать настройки текстом',
     wizard_key:'Приватный ключ',
+    wizard_vps_short:'Вставь команды целиком на новом сервере под root.',
     wizard_vps_intro:'Готовые команды для нового сервера — вставить целиком на нём под root. Что настраивают: ключи вместо паролей, firewall, бан за перебор, автообновления и отдельный пользователь для туннеля.',
     wizard_admin_user:'Обычный пользователь (необязательно)', wizard_admin_user_ph:'пусто = не заводить, останется root',
     wizard_ssh_port:'SSH-порт',
@@ -2778,6 +2776,7 @@ const I18N = {
     admin_user_label:'Server administrator (for the panel)',
     adv_title:'Advanced', adv_default:'Defaults', adv_sec:'s', adv_timeout_short:'timeout',
     adv_lan_short:'proxy shared on LAN',
+    adv_intro_short:'Not sure? Leave it as is.',
     adv_intro:'Fine tuning of the connection — one for all servers. Not sure — leave it as is: the defaults suit almost '+
       'everyone. An empty field means the default.',
     adv_ssh:'SSH connection', adv_keepalive:'Link check, sec', adv_timeout:'Connect timeout, sec',
@@ -2796,7 +2795,6 @@ const I18N = {
     adv_ip_help:'Some providers (mobile ones especially) have IPv6 that works badly: the connection first waits '+
       'on it for a long time and only then goes over IPv4. "IPv4 only" removes that delay. "IPv6 only" — if the '+
       'server has an IPv6 address only.',
-    adv_pool_note:'Each device keeps this many SSH channels — the "Server capacity" in the VPS panel counts them.',
     own_rules:'Own rules for this server',
     own_rules_hint:'Usually not needed: the "direct" and "via server" lists, apps, local network and connection '+
       'tuning are one for all servers, as in other VPN apps. Turn it on if this server needs different rules '+
@@ -2934,6 +2932,7 @@ const I18N = {
     mode_only:'Only selected', mode_only_sub:'Only apps from the list go through the tunnel. The rest go direct.',
     mode_except:'All except selected', mode_except_sub:'Apps from the list go direct, bypassing the tunnel. The rest go through the server.',
     selected_apps:'Selected apps', add_app:'+  Add app',
+    apps_note_short:'Some apps bypass the tunnel.',
     apps_note:'Apps that never talk to the proxy at all (some games, apps with their own network stack) are invisible to the tunnel — they always go around it.',
     who_is_online:'Who is online', clear:'Clear', log_copy_all:'Copy all',
     pick_app:'Pick an app', close:'Close', search_app:'Search by name or path…',
@@ -2950,7 +2949,7 @@ const I18N = {
     app_sub:'Apps, device network, launch, look', xfer_title:'Move settings',
     via_clip:'via clipboard', import:'Import', export:'Export', paste_server:'Paste',
     new_server:'New', export_all:'Export all', to_clip:'Copy', edit:'Edit',
-    pool_note:'Several parallel channels noticeably raise the speed. 4 is a sensible value.',
+    pool_note:'Several parallel channels noticeably raise the speed. 4 is a sensible value. Each device keeps this many channels; the panel counts them in "Server capacity".',
     adv_fine:'Connection fine-tuning', sect_traffic:'Traffic', sect_launch:'Launch',
     start_mode:'Tunnel when the app starts',
     start_mode_note:'Unblocking — sites through the server. “As on exit” turns it on if it was on when '+
@@ -3047,6 +3046,7 @@ const I18N = {
     wizard_need_host:'set the server address in settings first',
     wizard_qr_step:'Scan it on the phone, or click the code to copy the settings as text',
     wizard_key:'Private key',
+    wizard_vps_short:'Paste the commands on the new server as root.',
     wizard_vps_intro:'Ready-made commands for a new server — paste the whole thing on it as root. What they set up: keys instead of passwords, a firewall, a ban after failed logins, automatic updates, and a separate user just for the tunnel.',
     wizard_admin_user:'Regular user (optional)', wizard_admin_user_ph:'empty = skip, stay on root',
     wizard_ssh_port:'SSH port',
@@ -3550,6 +3550,13 @@ function toggleInfoq(el){
 }
 document.querySelectorAll('.infoq').forEach(el => {
   el.addEventListener('mouseenter', () => positionInfoqTip(el));
+  // Открывается и с клавиатуры: Tab, потом Enter или пробел; Esc закрывает.
+  el.tabIndex = 0; el.setAttribute('role', 'button');
+  el.addEventListener('keydown', ev => {
+    if(ev.target !== el) return;
+    if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); ev.stopPropagation(); toggleInfoq(el); }
+    else if(ev.key === 'Escape' && el.classList.contains('show')){ ev.stopPropagation(); el.classList.remove('show'); }
+  });
 });
 
 $('addApp').onclick = ev => {

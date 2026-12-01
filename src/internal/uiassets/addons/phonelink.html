@@ -31,9 +31,6 @@
   .ok{color:var(--ok)}.err{color:var(--err)}
   .ck{display:flex;gap:10px;align-items:center;font-size:13.5px}
   h3{margin:4px 0 0;font-size:14px}
-  .q{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--dim);font-size:11px;cursor:pointer;background:var(--card2);flex:none}
-  .tip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--dim);line-height:1.5}
-  .tip[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -50,7 +47,7 @@
       <span id="ringT"></span>
       <div class="row"><button id="ringPick"></button><button id="ringDef"></button><button id="ringTest"></button></div>
     </div>
-    <label class="ck"><input type="checkbox" id="sCtl"><span id="lCtl"></span><span class="q" id="qCtl">?</span></label>
+    <label class="ck"><input type="checkbox" id="sCtl"><span id="lCtl"></span><button type="button" class="q" aria-expanded="false" id="qCtl" data-tip="tCtl">?</button></label>
     <div class="tip" id="tCtl" hidden></div>
   </div>
 </div>
@@ -129,7 +126,7 @@ async function load(){
     drawnKey = key;
     $('devs').innerHTML = peers.length ? peers.map(devCard).join('')
       : `<div class="card hint">${esc(ST.devnet === 'off' ? L('Включи сеть устройств — через неё устройства видят друг друга.', 'Turn on the device network.')
-        : L('Других устройств с этим плагином пока нет. Добавь «Связь с телефоном» и на телефоне, и на компьютере — они найдут друг друга сами.', 'No other devices with this plugin yet. Add it on both the phone and the computer.'))}</div>`;
+        : L('Других устройств с этим плагином пока нет — добавь его и на телефон, и на компьютер.', 'No other devices with this plugin yet — add it on both the phone and the computer.'))}</div>`;
     document.querySelectorAll('.dev').forEach(card => {
       const ip = card.dataset.ip;
       card.querySelector('[data-a=ring]').onclick = () => act(ip, 'ring');
@@ -187,7 +184,7 @@ $('tNot').textContent = L('Уведомления', 'Notifications');
 $('lSend').textContent = L('Пересылать уведомления этого телефона на компьютеры', 'Send this phone\'s notifications to my computers');
 $('lCtl').textContent = L('Разрешить управлять этим устройством', 'Allow controlling this device');
 $('tCtl').textContent = L('Мышь, клавиатура и музыка с других своих устройств. Выключи там, где не нужно.', 'Mouse, keyboard and music from your other devices.');
-$('qCtl').onclick = e => { e.preventDefault(); $('tCtl').hidden = !$('tCtl').hidden; };
+$('qCtl').title = L('Подробнее', 'Details');
 load();
 setInterval(() => { if(!document.hidden) load(); }, 8000);
 </script>

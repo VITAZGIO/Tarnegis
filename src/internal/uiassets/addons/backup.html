@@ -100,8 +100,9 @@ set('tabRestore', L('Восстановить', 'Restore'));
 set('loading', L('Загружаю…', 'Loading…'));
 $('reload').innerHTML = icon('refresh');
 $('reload').title = L('Обновить', 'Refresh');
-set('jobsHint', L('Папка уходит на сервер сети по расписанию, с версиями. Одинаковое содержимое не отправляется дважды; оборванная копия продолжается с места обрыва. Читать копии может только это устройство и устройства того же пользователя.',
-  'The folder goes to the network server on a schedule, with versions. The same content is never sent twice; an interrupted backup resumes where it stopped. Only this device and devices of the same user can read the backups.'));
+setTip($('jobsHint'), L('Копии папок на сервере сети, по расписанию и с версиями.', 'Scheduled folder backups on the network server, with versions.'),
+  L('Одинаковое содержимое не отправляется дважды; оборванная копия продолжается с места обрыва. Читать копии может только это устройство и устройства того же пользователя.',
+    'The same content is never sent twice; an interrupted backup resumes where it stopped. Only this device and devices of the same user can read the backups.'));
 set('addTitle', L('Новая копия', 'New backup'));
 $('addPath').placeholder = L('полный путь к папке', 'full path to the folder');
 $('addName').placeholder = L('название', 'name');
@@ -111,8 +112,9 @@ set('lKeep', L('Сколько версий держать', 'Versions to keep')
 set('lServer', L('Сервер', 'Server'));
 set('lMetered', L('Можно по мобильной (лимитной) сети', 'Allowed on a mobile (metered) connection'));
 $('addBtn').innerHTML = icon('add') + esc(L('Добавить', 'Add'));
-set('restoreHint', L('Копии этого устройства и других устройств того же пользователя. Восстановление ничего не перезаписывает молча: другой файл на месте остаётся, восстановленное ложится рядом с пометкой «из копии».',
-  'Backups of this device and other devices of the same user. Restoring never overwrites silently: a different file in place stays, the restored one lands next to it marked «from backup».'));
+setTip($('restoreHint'), L('Восстановление не перезаписывает другие файлы.', 'Restoring does not overwrite other files.'),
+  L('Здесь копии этого устройства и других устройств того же пользователя. Если на месте уже лежит другой файл, он остаётся, а восстановленный ложится рядом с пометкой «из копии».',
+    'Backups of this device and other devices of the same user. If a different file is already in place, it stays and the restored one lands next to it marked «from backup».'));
 $('target').placeholder = L('куда восстановить (полный путь)', 'where to restore (full path)');
 $('restoreBtn').innerHTML = icon('download') + esc(L('Восстановить', 'Restore'));
 for(const [k, v] of Object.entries(SCHED)) $('addSched').add(new Option(v, k));
