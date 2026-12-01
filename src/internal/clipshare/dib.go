@@ -9,6 +9,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 )
 
 // Картинка в буфере Windows — DIB (BITMAPINFOHEADER и точки). Между
@@ -117,6 +118,12 @@ func imageBitmaps(data []byte) (dib, pngData []byte, err error) {
 		pngData = out.Bytes()
 	}
 	return imageToDIB(img), pngData, nil
+}
+
+// isPicture — похоже ли начало файла на картинку, которую мы разбираем.
+func isPicture(r io.Reader) bool {
+	_, _, err := image.DecodeConfig(r)
+	return err == nil
 }
 
 // pngToDIB — для программ, которые не знают формата «PNG» в буфере.

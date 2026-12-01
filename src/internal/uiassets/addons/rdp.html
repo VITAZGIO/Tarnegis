@@ -69,7 +69,13 @@
   #state{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;text-align:center;max-width:80%}
   #state[hidden]{display:none}
   #kbd{position:absolute;opacity:0;left:-1000px;top:0;width:1px;height:1px}
-  #photo{display:none}
+  #attach{display:none}
+  /* Отправка файлов: плашка поверх картинки, сеанс под ней работает. */
+  #xfer{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;
+    max-width:calc(100% - 16px);padding:4px 4px 4px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);
+    color:var(--text);font-size:13px;touch-action:manipulation}
+  #xfer span{white-space:nowrap;font-variant-numeric:tabular-nums}
+  #xfer button{border:0;border-radius:7px;padding:6px 10px;background:var(--card2);color:var(--text);font:inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -135,8 +141,8 @@
 
 <div id="sess" hidden>
   <div id="tools"></div>
-  <div id="view"><div id="disp"></div><div id="state" hidden></div><input id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></div>
-  <input type="file" id="photo" accept="image/*">
+  <div id="view"><div id="disp"></div><div id="state" role="status" hidden></div><div id="xfer" hidden><span id="xferT"></span><button type="button" id="xferX"></button></div><input id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></div>
+  <input type="file" id="attach" multiple>
 </div>
 
 <script src="../vendor/guacamole-common.min.js"></script>
@@ -197,7 +203,7 @@ function deskSize(w, h, dpr, pct, touch){
   const side = (v, step) => Math.max(MINSIDE, Math.floor(Math.round(v * g) / step) * step);
   return {w: side(W, 4), h: side(H, 2), dpi: 96}; // ширину guacd округляет до 4
 }
-// photoTarget — компьютер для фото: выбранный для записи или тот, чей это
+// photoTarget — компьютер для вложений: выбранный для записи или тот, чей это
 // адрес в сети устройств. Только по id, имя записи ни при чём. Не знаем —
 // спросить; знаем, но его нет среди доступных — другому не отправлять.
 function photoTarget(h, pcs){
@@ -206,6 +212,22 @@ function photoTarget(h, pcs){
   const pc = pcs.find(p => p.id === id);
   return pc ? {pc} : {missing: id};
 }
+// Пределы одной отправки — те же, что на компьютере (phonelink/files_store.go).
+const FILE_COUNT = 50, FILE_MAX = 500 * 1048576, FILE_TOTAL = 1024 * 1048576;
+// checkFiles — что не так с выбранными файлами (null — всё хорошо).
+function checkFiles(files){
+  if(files.length > FILE_COUNT) return {code: 'count'};
+  let total = 0;
+  for(const f of files){
+    if(f.size > FILE_MAX) return {code: 'big', name: f.name};
+    total += f.size;
+    if(total > FILE_TOTAL) return {code: 'total', name: f.name};
+  }
+  return null;
+}
+// canPaste — нажимать ли Ctrl+V: только если на экране тот же самый сеанс,
+// что был, когда файлы выбирали (переподключение — уже другой).
+const canPaste = (then, now) => !!then && then === now;
 const isMesh = a => /^198\.19\.\d+\.\d+(:\d+)?$/.test(a) || /\.mesh(:\d+)?$/i.test(a);
 // splitAddrs — адреса старой записи (один адрес любого вида) по двум полям.
 const splitAddrs = (host, net) => !net && isMesh(host) ? ['', host] : [host || '', net || ''];
@@ -284,7 +306,7 @@ async function load(){
 }
 let NET = [], DEV = ''; // DEV — id устройства в форме: чей адрес в сети устройств
 function showRelay(){ [$('relay').value, $('relayNet').value] = splitAddrs(CONF.relay, CONF.relayNet); }
-// Компьютеры для фото: не телефоны и не серверы; выбранный раньше остаётся в
+// Компьютеры для файлов: не телефоны и не серверы; выбранный раньше остаётся в
 // списке, даже если его сейчас не видно.
 function photoOptions(id){
   const list = (CONF.peers || []).filter(p => p.id && !['android', 'server'].includes(p.platform));
@@ -367,6 +389,7 @@ $('fCancel').onclick = () => { clearForm(); $('addFold').open = false; };
 /* ---------- сеанс ---------- */
 let client = null, keyboard = null, mouse = null, cur = null, creds = null, retries = 0, wasUp = false, mods = {}, touchMode = 'touchpad', qual = 'medium';
 let resizeT = 0, watchT = 0, kbdOn = false, lmbHeld = false, pos = {x: 0, y: 0}, fullH = 0;
+let up = null, xfer = null; // работающий клиент (null — не на связи); идущая отправка файлов
 let route = null, asked = ''; // куда подключились; какой размер уже просили у Windows
 
 function start(h){
@@ -425,24 +448,26 @@ function connect(){
   // Переподключение — только на тот же адрес машины.
   const tunnel = new PollTunnel({id: cur.id, w: s.w, h: s.h, dpi: s.dpi, quality: qual, user: creds ? creds.user : '', pass: creds ? creds.pass : '',
     addr: route ? route.addr : ''});
-  client = new Guacamole.Client(tunnel);
+  up = null;
+  const mine = client = new Guacamole.Client(tunnel);
   const disp = client.getDisplay().getElement();
   $('disp').innerHTML = ''; $('disp').appendChild(disp);
   say(L('Подключаюсь…', 'Connecting…'));
   client.onstatechange = st => {
+    if(client !== mine) return; // прежний клиент договаривает своё
     if(st === 3){                                                        // CONNECTED
       const first = !route;
-      route = tunnel.route; wasUp = true; retries = 0; say(''); fit(); drawTools();
+      route = tunnel.route; up = client; wasUp = true; retries = 0; say(''); fit(); drawTools();
       if(first && cur.net) note((route.tried || []).length
         ? L('Локальный адрес не ответил — через сеть устройств', 'No answer at the local address — using the device network')
         : viaName(route.via), 2500);
     }
-    if(st === 5 && client) lost();                                       // DISCONNECTED
+    if(st === 5) lost();                                                 // DISCONNECTED
   };
-  client.onerror = e => { say(L('Ошибка: ', 'Error: ') + errText(e, tunnel.route)); wasUp = false; };
+  client.onerror = e => { if(client !== mine) return; up = null; say(L('Ошибка: ', 'Error: ') + errText(e, tunnel.route)); wasUp = false; };
   // Сеанс не открылся (нет ретранслятора): клиент Guacamole ошибки туннеля сам
   // не передаёт. Если до этого работало (сменилась сеть) — пробуем ещё.
-  tunnel.onerror = e => { if(wasUp && retries < 5) lost(); else client.onerror(e); };
+  tunnel.onerror = e => { if(client !== mine) return; if(wasUp && retries < 5) lost(); else mine.onerror(e); };
   client.getDisplay().onresize = fit;
   client.onclipboard = () => {};
   client.connect('');
@@ -463,7 +488,7 @@ function errText(e, r){
 }
 function lost(){
   if(!client) return;
-  const c = client; client = null; try { c.disconnect(); } catch(e) {}
+  const c = client; client = up = null; try { c.disconnect(); } catch(e) {}
   if(wasUp && retries < 5){
     retries++; say(L(`Связь пропала — переподключаюсь (${retries})…`, `Connection lost — reconnecting (${retries})…`));
     setTimeout(connect, 1500 * retries);
@@ -471,8 +496,9 @@ function lost(){
 }
 function stop(){
   if(pickEnd) pickEnd();
+  if(xfer) xfer.cancel(); // без сеанса файлы вставлять некуда
   clearInterval(watchT);
-  const c = client; client = null; wasUp = false;
+  const c = client; client = up = null; wasUp = false;
   if(c) try { c.disconnect(); } catch(e) {}
   unbindInput();
   $('sess').hidden = true; $('home').hidden = false; creds = null; lmbHeld = false; $('kbd').blur();
@@ -530,56 +556,152 @@ function click(which){
   if(which === 'right'){ btn(lmbHeld, true); btn(lmbHeld, false); return; }
   btn(true, false); btn(false, false);
 }
-// Фото с телефона: ужимаем и отдаём «Связи с телефоном» на том компьютере —
-// она кладёт картинку в буфер обмена и жмёт Ctrl+V там, где курсор.
-async function sendPhoto(file){
-  if(!file) return;
-  const h = cur; // сеанс могли сменить, пока выбирают компьютер
-  say(L('Отправляю фото…', 'Sending photo…'));
+// Вложения: файлы уходят как есть на компьютер (плагин «Связь с телефоном»),
+// он кладёт их все разом в буфер обмена и отвечает. Ctrl+V после этого
+// нажимаем мы — в этом же сеансе RDP.
+async function sendFiles(files){
+  if(!files.length) return;
+  if(xfer){ note(L('Предыдущие файлы ещё отправляются', 'The previous files are still being sent'), 4000); return; }
+  if(!up || !route){ note(L('Нет связи с машиной', 'Not connected to the machine'), 4000); return; }
+  // Машину, сеанс и метку запоминаем сейчас: пока файлы идут, всё это может
+  // смениться.
+  const h = cur, session = up, tag = route.tag;
+  const x = xfer = {id: '', peer: '', xhr: null, over: false, cancel(){
+    if(x.over) return;
+    x.over = true;
+    if(x.xhr) x.xhr.abort();
+    if(x.id) filesOp(x, 'cancel').catch(() => {});
+    if(pickEnd) pickEnd();
+  }};
+  const stopped = () => { if(x.over) throw {code: 'gone'}; };
+  const show = t => { $('xferT').textContent = '📎 ' + t; $('xfer').hidden = false; };
   try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const img = c.toDataURL('image/jpeg', 0.9).split(',')[1];
+    const bad = checkFiles(files);
+    if(bad) throw bad;
+    show(L('подключаюсь…', 'connecting…'));
     const st = await api('/api/phonelink');
+    if(st.error) throw {text: st.error};
     const pcs = (st.peers || []).filter(p => p.role === 'computer');
-    if(st.error) throw new Error(st.error);
-    let to = photoTarget(CONF.hosts.find(x => x.id === h.id) || h, pcs);
-    if(to.missing) throw new Error(await whyMissing(to.missing));
+    const to = photoTarget(CONF.hosts.find(y => y.id === h.id) || h, pcs);
+    stopped();
+    if(to.missing) throw {text: await whyMissing(to.missing)};
     if(to.ask){
-      if(!pcs.length) throw new Error(L('На компьютере нужен плагин «Связь с телефоном» (и сеть устройств)', 'The computer needs the «Phone link» plugin (and the device network)'));
-      say('');
+      if(!pcs.length) throw {text: L('На компьютере нужен плагин «Связь с телефоном» (и сеть устройств)', 'The computer needs the «Phone link» plugin (and the device network)')};
       to.pc = await askPC(h, pcs);
       if(!to.pc) return;
       if(to.pc.id){
         const c = await api('/api/rdp', {op: 'photo', id: h.id, photo: to.pc.id});
-        if(c.error) throw new Error(c.error);
+        if(c.error) throw {text: c.error};
         CONF = c;
       }
-      say(L('Отправляю фото…', 'Sending photo…'));
     }
-    const r = await api('/api/phonelink', {op: 'image', peer: to.pc.ip, img});
-    if(r.error) throw new Error(r.error);
-    note(L('Фото вставлено: ', 'Photo pasted: ') + (to.pc.name || ''), 1500);
-  } catch(e){ note(L('Фото: ', 'Photo: ') + (e.message || e), 7000); }
+    stopped();
+    const pc = to.pc;
+    if(pc.files === undefined) throw {code: 'old', name: pc.name};
+    if(!pc.files) throw {code: 'unsupported', name: pc.name};
+    x.peer = pc.ip;
+    const s = await filesOp(x, 'start', {dev: pc.id || ''}, JSON.stringify({tag, files: files.map(f => ({name: f.name, size: f.size}))}));
+    x.id = s.id;
+    if(x.over){ filesOp(x, 'cancel').catch(() => {}); stopped(); }
+    const total = files.reduce((n, f) => n + f.size, 0);
+    let sent = 0;
+    for(let i = 0; i < files.length; i++){
+      const draw = n => show(L(`${i + 1} из ${files.length}`, `${i + 1} of ${files.length}`) + ` · ${total ? Math.floor((sent + n) * 100 / total) : 100} %`);
+      draw(0);
+      await filesOp(x, 'data', {n: i}, files[i], n => draw(Math.min(n, files[i].size)), files[i].name);
+      stopped();
+      sent += files[i].size;
+    }
+    show(L('кладу в буфер…', 'copying to the clipboard…'));
+    await filesOp(x, 'done');
+    // Файлы на компьютере уже в буфере. Приняла ли их программа, отсюда не
+    // видно — говорим только то, что знаем.
+    if(canPaste(session, up) && !x.over){
+      combo(K.ctrl, K.v);
+      note(L('Файлы в буфере, Ctrl+V отправлено', 'Files are on the clipboard, Ctrl+V sent'), 3000);
+    } else if(!$('sess').hidden) note(L('Файлы в буфере — нажми Ctrl+V', 'Files are on the clipboard — press Ctrl+V'), 8000);
+  } catch(e){
+    if(x.over || e.code === 'gone' && !e.text) note(L('Отправка остановлена', 'Sending stopped'), 3000);
+    else {
+      if(x.id && e.code !== 'done') filesOp(x, 'cancel').catch(() => {});
+      note(fileErrText(e), 9000);
+    }
+  } finally {
+    x.over = true;
+    if(xfer === x){ xfer = null; $('xfer').hidden = true; }
+  }
+}
+// filesOp — один запрос отправки. Файл идёт потоком через XMLHttpRequest: у
+// fetch не видно, сколько уже ушло. Если ответа нет (компьютер прервал приём),
+// спрашиваем, чем кончилось.
+function filesOp(x, op, args, body, progress, name){
+  const q = new URLSearchParams(Object.assign({op, peer: x.peer, id: x.id}, args));
+  return new Promise((done, fail) => {
+    const r = new XMLHttpRequest();
+    r.open('POST', '/api/phonelink/files?' + q);
+    r.setRequestHeader('X-Token', T);
+    r.setRequestHeader('Content-Type', 'application/octet-stream');
+    if(progress) r.upload.onprogress = e => progress(e.loaded);
+    const end = f => { if(x.xhr === r) x.xhr = null; f(); };
+    r.onload = () => end(() => {
+      let v = null;
+      try { v = JSON.parse(r.responseText); } catch(e) {}
+      if(!v) fail({code: r.status === 404 ? 'oldhere' : 'offline', name});
+      else if(v.error) fail({code: v.code, text: v.error, name: v.name || name});
+      else done(v);
+    });
+    r.onabort = () => end(() => fail({code: 'gone'}));
+    r.onerror = () => end(() => {
+      const lost = {code: 'offline', name};
+      if(op !== 'data' && op !== 'done') return fail(lost);
+      filesOp(x, 'state').then(v => op === 'done' && v.placed ? done(v) : fail(lost), e => fail(e.code ? e : lost));
+    });
+    if(op !== 'cancel' && op !== 'state') x.xhr = r;
+    r.send(body || null);
+  });
+}
+// fileErrText — ошибка на языке страницы, с именем файла, если она о нём.
+function fileErrText(e){
+  const mb = n => Math.round(n / 1048576), n = e.name || '';
+  const of = n ? `«${n}»: ` : '';
+  switch(e.code){
+    case 'count': return L(`За раз — не больше ${FILE_COUNT} файлов`, `No more than ${FILE_COUNT} files at once`);
+    case 'big': return L(`«${n}» больше ${mb(FILE_MAX)} МБ — это предел для одного файла`, `«${n}» is over ${mb(FILE_MAX)} MB, the limit for one file`);
+    case 'total': return L(`Файлы вместе больше ${mb(FILE_TOTAL)} МБ — не помещается «${n}»`, `The files are over ${mb(FILE_TOTAL)} MB in total: «${n}» does not fit`);
+    case 'size': return of + L('файл изменился или не читается', 'the file changed or cannot be read');
+    case 'old': return L(`Обнови Tarnegis на компьютере${n ? ` «${n}»` : ''}`, `Update Tarnegis on the computer${n ? ` «${n}»` : ''}`);
+    case 'oldwin': return L('Перезапусти Tarnegis на компьютере — там открыто окно старой версии', 'Restart Tarnegis on the computer: its window is an old version');
+    case 'oldhere': return L('Обнови Tarnegis на этом устройстве', 'Update Tarnegis on this device');
+    case 'unsupported': return L('Файлы принимает только компьютер с Windows', 'Only a Windows computer can receive files');
+    case 'off': return L('На компьютере выключено «Разрешить управлять этим устройством» (плагин «Связь с телефоном»)', '«Allow controlling this device» is off on the computer («Phone link» plugin)');
+    case 'nowindow': return L('Открой Tarnegis на этом компьютере', 'Open Tarnegis on this computer');
+    case 'nouser': return L('На компьютере никто не вошёл в Windows', 'No one is signed in to Windows on the computer');
+    case 'other': return L('Этот сеанс открыт не на выбранном компьютере. Проверь «Изменить» → «Компьютер для файлов» или подключись заново', 'This session is not on the chosen computer. Check «Edit» → «Computer for files» or reconnect');
+    case 'many': return L('На компьютере несколько сеансов — непонятно, в какой вставить', 'The computer has several sessions, so it is unclear which one to use');
+    case 'busy': return L('Компьютер принимает другие файлы — повтори позже', 'The computer is receiving other files. Try again later');
+    case 'space': return L('На компьютере ещё лежат недавние файлы — повтори через полчаса', 'Recent files are still stored on the computer. Try again in half an hour');
+    case 'timeout': return L('Компьютер не ответил вовремя — попробуй ещё раз', 'The computer did not answer in time. Try again');
+    case 'late': return L('В буфере компьютера уже более новые файлы', 'Newer files are already on the computer clipboard');
+    case 'offline': return of + L('связь с компьютером прервалась', 'the connection to the computer was lost');
+    case 'gone': return L('Отправка прервалась — начни заново', 'Sending was interrupted. Start again');
+  }
+  return L('Файлы: ', 'Files: ') + (e.text || e.message || String(e));
 }
 // Нужный компьютер не отвечает: говорим, какой и почему, и никуда не шлём.
 async function whyMissing(id){
   const c = await api('/api/rdp').catch(() => CONF);
   if(!(c.peers || []).length) return L('сеть устройств не подключена', 'the device network is not connected');
   const p = (c.peers || []).find(x => x.id === id);
-  if(!p) return L('Этого компьютера больше нет в сети устройств — выбери другой: «Изменить» → «Компьютер для фото»', 'This computer is no longer in the device network — choose another: «Edit» → «Computer for photos»');
+  if(!p) return L('Этого компьютера больше нет в сети устройств — выбери другой: «Изменить» → «Компьютер для файлов»', 'This computer is no longer in the device network — choose another: «Edit» → «Computer for files»');
   const n = p.name || p.host;
   return p.online ? L(`На «${n}» не отвечает плагин «Связь с телефоном»`, `The «Phone link» plugin on «${n}» does not answer`)
-    : L(`«${n}» не в сети — фото не отправлено`, `«${n}» is offline — the photo was not sent`);
+    : L(`«${n}» не в сети — файлы не отправлены`, `«${n}» is offline — the files were not sent`);
 }
-// askPC — спросить, на какой компьютер вставлять фото из этой записи.
+// askPC — спросить, на какой компьютер вставлять файлы из этой записи.
 function askPC(h, pcs){
   return new Promise(done => {
-    $('pickT').textContent = L(`Куда вставлять фото из «${h.name}»?`, `Where to paste photos from «${h.name}»?`);
-    $('pickH').textContent = L('Запомню для этой машины. Сменить — «Изменить».', 'Remembered for this machine. Change it in «Edit».');
+    $('pickT').textContent = L(`Какой это компьютер — «${h.name}»?`, `Which computer is «${h.name}»?`);
+    $('pickH').textContent = L('Файлы пойдут на него. Запомню; сменить — «Изменить».', 'Files will go there. Remembered; change it in «Edit».');
     $('pickList').innerHTML = pcs.map((p, i) => `<button class="btn" data-i="${i}">${icon('desktop_windows')}${esc(p.name)}</button>`).join('');
     const end = pc => { $('pick').hidden = true; pickEnd = null; done(pc); };
     pickEnd = () => end(null);
@@ -590,7 +712,12 @@ function askPC(h, pcs){
   });
 }
 let pickEnd = null;
-$('photo').onchange = () => { const f = $('photo').files[0]; $('photo').value = ''; sendPhoto(f); };
+// Список копируем до очистки поля: иначе он опустеет вместе с ним.
+$('attach').onchange = () => { const list = [...$('attach').files]; $('attach').value = ''; sendFiles(list); };
+$('xferX').textContent = L('Отмена', 'Cancel');
+$('xferX').onclick = () => { if(xfer) xfer.cancel(); };
+// Нажатие на плашку — не щелчок по рабочему столу под ней.
+['mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(n => $('xfer').addEventListener(n, e => e.stopPropagation()));
 
 function tap(...keys){ press(keys, Object.keys(mods).filter(m => mods[m])); }
 // press — нажать hold и keys вместе и отпустить в обратном порядке.
@@ -627,7 +754,7 @@ function combo(...keys){
 }
 // reconnect — новый сеанс с теми же входом и окном (смена качества).
 function reconnect(){
-  const c = client; client = null;
+  const c = client; client = up = null;
   if(c) try { c.disconnect(); } catch(e) {}
   retries = 0; connect();
 }
@@ -639,7 +766,7 @@ function drawTools(){
     TOUCH ? b('lang', '🌐', false, L('Раскладка Windows (Win+Пробел)', 'Windows keyboard layout (Win+Space)')) : '',
     TOUCH ? b('lmb', L('ЛКМ', 'LMB'), lmbHeld, L('Левая кнопка: нажать — зажата (тянуть), ещё раз — отпустить', 'Left button: tap to hold (drag), again to release')) : '',
     TOUCH ? b('rmb', L('ПКМ', 'RMB'), false, L('Правая кнопка', 'Right button')) : '',
-    TOUCH ? b('photo', '🖼', false, L('Фото с телефона — вставить (Ctrl+V)', 'Paste a photo from the phone')) : '',
+    TOUCH ? b('attach', '📎', false, L('Файлы с телефона — вставить (Ctrl+V)', 'Paste files from the phone (Ctrl+V)')) : '',
     TOUCH ? b('copy', 'Ctrl+C', false, L('Копировать', 'Copy')) + b('paste', 'Ctrl+V', false, L('Вставить', 'Paste')) : '',
     b('ctrl', 'Ctrl', mods.ctrl), b('alt', 'Alt', mods.alt), b('shift', 'Shift', mods.shift), b('win', 'Win', mods.win),
     b('esc', 'Esc'), b('tab', 'Tab'), b('left', '←'), b('up', '↑'), b('down', '↓'), b('right', '→'),
@@ -669,7 +796,7 @@ function tool(t){
   if(t === 'kbd'){ const k = $('kbd'); if(kbdOn) k.blur(); else k.focus(); return; }
   if(t === 'lmb'){ lmbHeld = !lmbHeld; btn(lmbHeld, false); drawTools(); return; }
   if(t === 'rmb') return click('right');
-  if(t === 'photo'){ $('photo').click(); return; }
+  if(t === 'attach'){ $('attach').click(); return; }
   if(t === 'mode'){ touchMode = touchMode === 'touchpad' ? 'touch' : 'touchpad'; if(client) bindInput(); drawTools(); return; }
   if(t === 'full'){ (document.fullscreenElement ? document.exitFullscreen() : $('sess').requestFullscreen()).catch(() => {}).then(drawTools); return; }
   if(t === 'x') stop();
@@ -706,7 +833,7 @@ setTip($('addrH'), L('Хватит одного адреса.', 'One address is 
   L('Адреса — те, по которым машину видит ретранслятор. Указаны оба — сначала проверяется локальный (без имени и пароля); не ответил за несколько секунд — берётся адрес в сети устройств. Если пароль не подошёл или сеанс оборвался, на другой адрес программа не переходит. Чтобы работал адрес в сети устройств, на компьютере ретранслятора нужен Tarnegis в режиме VPN.',
     'These are the addresses the relay uses to reach the machine. With both set, the local one is checked first (no name or password is sent); if it does not answer within a few seconds, the device network one is used. A wrong password or a dropped session never switches the address. For the device network address, the relay computer needs Tarnegis in VPN mode.'));
 $('lSec').textContent = L('Безопасность', 'Security');
-$('lPhoto').textContent = L('Компьютер для фото', 'Computer for photos');
+$('lPhoto').textContent = L('Компьютер для файлов', 'Computer for files');
 $('fSec').innerHTML = [['', L('авто', 'auto')], ['nla', 'NLA'], ['tls', 'TLS'], ['rdp', 'RDP']].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
 $('relayT').textContent = L('Настройка ретранслятора', 'Relay settings');
 $('addT').textContent = L('Добавить устройство', 'Add a device');

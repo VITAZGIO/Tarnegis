@@ -22,6 +22,7 @@ import (
 	"sshtunnel/internal/config"
 	"sshtunnel/internal/events"
 	"sshtunnel/internal/nativeui"
+	"sshtunnel/internal/phonelink"
 	"sshtunnel/internal/sshapp"
 	"sshtunnel/internal/updater"
 	"sshtunnel/internal/webui"
@@ -125,6 +126,8 @@ func (c *client) serviceReady(ep winsvc.Endpoint, dir string) {
 	// Общий буфер (ТЗ 5): служба под SYSTEM буфера пользователя не видит —
 	// за ним следит окно и говорит со службой через её API.
 	go clipshare.WatchRemote(func() (string, string) { ep := c.p.Endpoint(); return ep.Addr, ep.Token })
+	// Вложения с телефона (ТЗ 60): в буфер обмена их кладёт тоже окно.
+	go phonelink.ServeDesk(func() (string, string) { ep := c.p.Endpoint(); return ep.Addr, ep.Token })
 	go c.trayStatus()
 	go c.watchUpgrade(dir)
 	// После «Выхода» служба ждёт окно — подключиться по настройкам запуска.

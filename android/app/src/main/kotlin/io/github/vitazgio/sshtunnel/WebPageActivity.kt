@@ -30,8 +30,9 @@ class WebPageActivity : AppCompatActivity() {
     private var base = ""
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+        val cb = fileCallback
         fileCallback = null
+        cb?.onReceiveValue(FilePick.result(r.resultCode, r.data))
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -76,7 +77,7 @@ class WebPageActivity : AppCompatActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = cb
                 try {
-                    pickFiles.launch(params.createIntent())
+                    pickFiles.launch(FilePick.intent(params))
                 } catch (_: Exception) {
                     fileCallback = null
                     return false

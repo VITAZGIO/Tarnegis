@@ -71,6 +71,17 @@ assert.deepStrictEqual(photoTarget({name: 'x'}, pcs.slice(0, 1)), {ask: true});
 assert.deepStrictEqual(photoTarget({photo: 'z'}, pcs.slice(0, 1)), {missing: 'z'});
 assert.deepStrictEqual(photoTarget({photo: 'z', dev: 'a'}, pcs), {missing: 'z'});
 
+// Вложения: пределы и Ctrl+V только в том же сеансе.
+const F = (name, size) => ({name, size});
+assert.strictEqual(checkFiles([F('а', 0), F('б', FILE_MAX), F('в', FILE_MAX)]), null);
+assert.deepStrictEqual(checkFiles([F('а', 1), F('б', FILE_MAX + 1)]), {code: 'big', name: 'б'});
+assert.deepStrictEqual(checkFiles([F('а', FILE_MAX), F('б', FILE_MAX), F('в', FILE_MAX)]), {code: 'total', name: 'в'});
+assert.deepStrictEqual(checkFiles(Array(FILE_COUNT + 1).fill(F('а', 1))), {code: 'count'});
+assert.strictEqual(checkFiles(Array(FILE_COUNT).fill(F('а', 1))), null);
+const s1 = {}, s2 = {};
+assert.strictEqual(canPaste(s1, s1), true);
+for(const [a, b] of [[s1, s2], [s1, null], [null, null], [null, s1], [undefined, undefined]]) assert.strictEqual(canPaste(a, b), false);
+
 // Старая запись с одним адресом — в своём поле формы.
 assert.deepStrictEqual(splitAddrs('10.0.0.2:3390', undefined), ['10.0.0.2:3390', '']);
 assert.deepStrictEqual(splitAddrs('desk.mesh', ''), ['', 'desk.mesh']);

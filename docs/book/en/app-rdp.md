@@ -68,10 +68,9 @@ entry.
 - **Touchpad / Touch** — how the finger moves the cursor;
 - **🌐** — switch the Windows keyboard layout (Win+Space);
 - **LMB** (tap to hold, tap again to release), **RMB**;
-- **🖼** — paste a phone photo into the PC (needs Phone link there). The entry
-  can have any name. With a device network address the computer is known;
-  otherwise the app asks once and remembers. Change it in «Edit» → «Computer
-  for photos». If that computer is offline, the photo is not sent elsewhere;
+- **📎** — attach photos, PDFs and any other files, several at once. They are
+  sent unchanged, go to the PC clipboard, and the phone presses Ctrl+V. See
+  below;
 - **Ctrl+C**, **Ctrl+V** — the whole shortcut in one tap;
 - sticky **Ctrl, Alt, Shift, Win**; Esc, Tab, arrows, **Ctrl+Alt+Del**,
   **Alt+Tab**;
@@ -83,6 +82,30 @@ entry.
   less sharp). On a computer, «auto» is 100 %. Some apps have their own
   minimum window width and will not get narrower than that;
 - **⛶** — full screen, **✕** — disconnect.
+
+### Files from the phone (📎)
+
+Put the cursor where the files should go (for example, in a message box), tap
+**📎** and choose the files. You can see the progress, and «Cancel» stops
+sending. You can keep using the session meanwhile. Once all the files are on
+the PC clipboard, the phone presses Ctrl+V. It cannot tell whether the app
+accepted them, so check the screen. If the session reconnected meanwhile,
+Ctrl+V is not pressed for you: tap the button.
+
+- The PC needs Windows and the Phone link plugin with «Allow controlling this
+  device» on. Tarnegis must be running for the Windows user whose desktop is
+  on the screen (in the tray is fine).
+- The entry can have any name. With a device network address the computer is
+  known; otherwise the app asks once and remembers. Change it in «Edit» →
+  «Computer for files». If it is offline, the files are not sent elsewhere.
+- Files go only to the Windows session shown on the phone, even if the PC has
+  several. If it cannot be found, you get an error and nothing is pasted.
+- Up to 50 files at once, 500 MB per file and 1 GB in total.
+- «Shared clipboard» does not send these files to your other devices.
+- On the PC the files stay in the user's private folder
+  (`%LocalAppData%\ssh_tunnel\attach`) for about a day and are then deleted
+  while Tarnegis is running. If space is needed for new files, older ones may
+  go sooner, but not within the first 30 minutes.
 
 The resolution follows the window; with the keyboard open the picture keeps
 the full phone width and the visible strip follows the cursor. A dropped

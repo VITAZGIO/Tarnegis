@@ -40,8 +40,16 @@ func init() {
 	addons.Register(ID, func() addons.Module { return &module{} })
 	addons.RegisterRoutes(ID, addons.Route{
 		Path: "/api/phonelink", Methods: "GET, POST",
-		Desc: "Связь с телефоном: GET — устройства (заряд), уведомления с других устройств, настройки; POST {\"op\":\"ring|media|mouse|text|clear|set\",\"peer\",…} — позвонить, медиа-кнопка (playpause|next|prev|volup|voldown|mute), мышь {dx,dy,btn,scroll}, напечатать текст, image {img: base64 JPEG/PNG} — в буфер обмена компьютера и Ctrl+V, очистить уведомления, настройки {sendNotifs,allowControl}.",
+		Desc: "Связь с телефоном: GET — устройства (заряд), уведомления с других устройств, настройки; POST {\"op\":\"ring|media|mouse|text|clear|set\",\"peer\",…} — позвонить, медиа-кнопка (playpause|next|prev|volup|voldown|mute), мышь {dx,dy,btn,scroll}, напечатать текст, image {img: base64 JPEG/PNG} — одно фото в буфер обмена компьютера и Ctrl+V, очистить уведомления, настройки {sendNotifs,allowControl}.",
 		H:    handleAPI,
+	}, addons.Route{
+		Path: "/api/phonelink/files", Methods: "POST",
+		Desc: "Вложения: файлы в буфер обмена компьютера с Windows, где открыт сеанс удалённого стола. ?op=start&peer=<адрес>&dev=<id>, тело {\"tag\": метка сеанса из /api/rdp/open, \"files\":[{name,size}]} → {id}; ?op=data&peer&id&n — тело: файл n; ?op=done — положить все файлы в буфер (ответ — когда они там; Ctrl+V не нажимает); ?op=cancel; ?op=state. За раз до 50 файлов, файл до 500 МБ, вместе до 1 ГБ. Ошибка — {error, code, name}.",
+		H:    handleFiles,
+	}, addons.Route{
+		Path: "/api/phonelink/desk", Methods: "GET, POST",
+		Desc: "Внутреннее: окно VPN-версии Windows забирает у службы задания для буфера обмена. Только с ключом службы.",
+		H:    handleDesk,
 	})
 }
 
@@ -177,9 +185,11 @@ func (m *module) Start() error {
 	mux.HandleFunc("/ev", receive)
 	// /hello — «я здесь, плагин есть, я телефон/компьютер»: по нему страница
 	// показывает только свои устройства с этим плагином, без выбора.
+	// files: 1 — принимает вложения, 0 — не умеет; у старых версий поля нет.
 	mux.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]string{"role": role()})
+		writeJSON(w, map[string]any{"role": role(), "files": filesSupport})
 	})
+	mux.HandleFunc("/files", receiveFiles)
 	m.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			if cc, ok := c.(callerConn); ok {
@@ -200,6 +210,9 @@ func (m *module) Start() error {
 	running = true
 	loadSettings()
 	mu.Unlock()
+	if filesOK && !inService() {
+		_, _ = user() // убрать вложения прошлых запусков
+	}
 	return nil
 }
 
@@ -224,21 +237,23 @@ func role() string {
 	return "computer"
 }
 
-// hello — у устройства есть этот плагин? Его роль, "" — нет.
-func hello(ip string) string {
+// hello — у устройства есть этот плагин? Его роль ("" — нет) и принимает ли
+// оно вложения (nil — старая версия).
+func hello(ip string) (string, *int) {
 	c := &http.Client{Timeout: 3 * time.Second, Transport: peerClient.Transport}
 	resp, err := c.Get("http://" + net.JoinHostPort(ip, "47839") + "/hello")
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	defer resp.Body.Close()
 	var v struct {
-		Role string `json:"role"`
+		Role  string `json:"role"`
+		Files *int   `json:"files"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 512)).Decode(&v) != nil {
-		return ""
+		return "", nil
 	}
-	return v.Role
+	return v.Role, v.Files
 }
 
 func peerName(ip, fallback string) string {
@@ -269,14 +284,14 @@ func receive(w http.ResponseWriter, r *http.Request) {
 	from, _ := r.Context().Value(fromKey{}).(mesh.Caller)
 	e.From = peerName(from.IP, from.Host)
 	e.Time = time.Now().Unix()
-	if err := handleEv(e, from.IP); err != nil {
+	if err := handleEv(r.Context(), e, from.IP); err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func handleEv(e Ev, ip string) error {
+func handleEv(ctx context.Context, e Ev, ip string) error {
 	mu.Lock()
 	loadSettings()
 	allow, p := settings.AllowControl, phone
@@ -316,6 +331,9 @@ func handleEv(e Ev, ip string) error {
 			b, err := base64.StdEncoding.DecodeString(e.Img)
 			if err != nil {
 				return errors.New("картинка испорчена")
+			}
+			if filesOK { // Windows: только в сеансе пользователя
+				return recv.photo(ctx, b)
 			}
 			return pasteImage(b)
 		}
@@ -392,6 +410,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			Name    string   `json:"name"`
 			Online  bool     `json:"online"`
 			Role    string   `json:"role"`
+			Files   *int     `json:"files,omitempty"`
 			Battery *battery `json:"battery,omitempty"`
 		}
 		// Только свои устройства, где тоже есть этот плагин (спрашиваем
@@ -410,7 +429,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			wg.Add(1)
 			go func(pp peer) {
 				defer wg.Done()
-				if pp.Role = hello(pp.IP); pp.Role == "" {
+				if pp.Role, pp.Files = hello(pp.IP); pp.Role == "" {
 					return
 				}
 				pmu.Lock()
