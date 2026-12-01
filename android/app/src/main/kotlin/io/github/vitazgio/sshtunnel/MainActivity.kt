@@ -80,9 +80,10 @@ class MainActivity : AppCompatActivity(), AndroidApi.Screen {
 
     // Открытие файла (<input type=file> на странице).
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+    private val openFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = fileCallback
         fileCallback = null
+        cb?.onReceiveValue(FilePick.result(r.resultCode, r.data))
     }
 
     // «Связь с телефоном»: свой трек для «Найти телефон».
@@ -180,7 +181,7 @@ class MainActivity : AppCompatActivity(), AndroidApi.Screen {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 return try {
-                    openFile.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    openFile.launch(FilePick.intent(params))
                     true
                 } catch (_: Exception) {
                     fileCallback = null

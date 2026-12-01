@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -80,11 +79,22 @@ func localBoard() Board {
 
 type winBoard struct{}
 
-var cfPNG = func() uintptr {
-	n, _ := windows.UTF16PtrFromString("PNG")
+func registerFormat(name string) uintptr {
+	n, _ := windows.UTF16PtrFromString(name)
 	r, _, _ := pRegisterFormat.Call(uintptr(unsafe.Pointer(n)))
 	return r
-}()
+}
+
+var (
+	cfPNG = registerFormat("PNG")
+	// cfPrivate — наша пометка «другим устройствам не отправлять». Стоит рядом
+	// с любым содержимым, хоть с несколькими файлами, и пропадает вместе с ним:
+	// скопированное потом уходит как обычно.
+	cfPrivate = registerFormat("Tarnegis Private")
+	// cfNoCloud — то же для облачного буфера самой Windows (DWORD 0).
+	cfNoCloud    = registerFormat("CanUploadToCloudClipboard")
+	cfDropEffect = registerFormat("Preferred DropEffect")
+)
 
 func (winBoard) Token() string {
 	r, _, _ := pSeq.Call()
@@ -244,6 +254,9 @@ type rawClip struct {
 // grab — под открытым буфером: только скопировать, ничего не читать с диска
 // и не декодировать.
 func grab() (rawClip, bool) {
+	if cfPrivate != 0 && isFormat(cfPrivate) {
+		return rawClip{}, false // положил «Связь с телефоном» — не для других устройств
+	}
 	switch {
 	case isFormat(cfHDrop):
 		h, _, _ := pGetClipboardData.Call(cfHDrop)
@@ -334,15 +347,6 @@ func put(f uintptr, b []byte) error {
 	return nil
 }
 
-func utf16z(s string) []byte {
-	u := utf16.Encode([]rune(s))
-	b := make([]byte, (len(u)+1)*2)
-	for i, c := range u {
-		binary.LittleEndian.PutUint16(b[i*2:], c)
-	}
-	return b
-}
-
 // part — один формат, готовый к записи.
 type part struct {
 	f    uintptr
@@ -378,14 +382,9 @@ func parts(c Clip) ([]part, error) {
 			}
 			ps = append(ps, part{cfDIB, dib, false})
 		}
-		// DROPFILES: смещение списка (20), точка, «не клиентская», «UTF-16»;
-		// потом пути, каждый с нулём, и ещё один ноль.
 		// Read читает CF_HDROP раньше картинок и получает тот же файл, поэтому
 		// отпечаток (lastApplied) совпадает и обратно в сеть он не уходит.
-		hdr := make([]byte, 20)
-		binary.LittleEndian.PutUint32(hdr[0:], 20)
-		binary.LittleEndian.PutUint32(hdr[16:], 1)
-		return append(ps, part{cfHDrop, append(append(hdr, utf16z(c.Path)...), 0, 0), true}), nil
+		return append(ps, part{cfHDrop, dropFiles([]string{c.Path}), true}), nil
 	}
 	return nil, nil
 }

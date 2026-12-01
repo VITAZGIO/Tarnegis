@@ -262,16 +262,15 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "запрещено", http.StatusForbidden)
 			return
 		}
+		if s.hasToken(r) {
+			r = addons.WithKey(r)
+		}
 		next(w, r)
 	}
 }
 
-func (s *Server) allowed(r *http.Request) bool {
-	// Origin ставит браузер, подделать его со страницы нельзя: это и есть
-	// защита от чужого сайта, открытого в соседней вкладке.
-	if !sameOrigin(r) {
-		return false
-	}
+// hasToken — в запросе верный ключ программы.
+func (s *Server) hasToken(r *http.Request) bool {
 	tok := r.Header.Get("X-Token")
 	if tok == "" {
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
@@ -281,7 +280,16 @@ func (s *Server) allowed(r *http.Request) bool {
 	if tok == "" {
 		tok = r.URL.Query().Get("t")
 	}
-	if subtle.ConstantTimeCompare([]byte(tok), []byte(s.token)) == 1 {
+	return subtle.ConstantTimeCompare([]byte(tok), []byte(s.token)) == 1
+}
+
+func (s *Server) allowed(r *http.Request) bool {
+	// Origin ставит браузер, подделать его со страницы нельзя: это и есть
+	// защита от чужого сайта, открытого в соседней вкладке.
+	if !sameOrigin(r) {
+		return false
+	}
+	if s.hasToken(r) {
 		return true
 	}
 	if !s.openLocal || !isLocalClient(r.RemoteAddr) {

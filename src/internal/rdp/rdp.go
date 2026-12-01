@@ -44,7 +44,7 @@ func init() {
 		addons.Route{Path: "/api/rdp", Methods: "GET, POST",
 			Desc: "Удалённый стол: GET — ретранслятор и машины; POST {\"op\":\"relay|add|remove|check|wake|net|photo\",…} — задать ретранслятор {relay: host:port guacd в локальной сети, relayNet: он же в сети устройств}, добавить/убрать машину {name,host,net,dev,photo,port,user,pass,domain,mac,bcast,wport} (host — локальный адрес, net — в сети устройств, dev — id устройства, photo — id компьютера для фото), photo {id, photo} — запомнить компьютер для фото, проверить ретранслятор → {ok,addr,via}, разбудить {id} или {mac,bcast,wport} со всех своих устройств → {sent,failed}, записи пробуждения с других устройств → {wol}.",
 			H:    handleConf},
-		addons.Route{Path: "/api/rdp/open", Methods: "POST", Desc: "Открыть сеанс: {id машины, w, h, dpi, quality, user?, pass?, addr?} → {sid, addr, via, relay, relayVia, tried}. Адреса машины проверяются по порядку без имени и пароля: локальный, потом в сети устройств; addr — только этот адрес (переподключение).", H: handleOpen},
+		addons.Route{Path: "/api/rdp/open", Methods: "POST", Desc: "Открыть сеанс: {id машины, w, h, dpi, quality, user?, pass?, addr?} → {sid, tag, addr, via, relay, relayVia, tried}; tag — метка сеанса для /api/phonelink/files. Адреса машины проверяются по порядку без имени и пароля: локальный, потом в сети устройств; addr — только этот адрес (переподключение).", H: handleOpen},
 		addons.Route{Path: "/api/rdp/read", Methods: "GET", Desc: "Инструкции Guacamole сеанса ?sid (длинный опрос, до 20 с).", H: handleRead},
 		addons.Route{Path: "/api/rdp/write", Methods: "POST", Desc: "Инструкции Guacamole в сеанс ?sid.", H: handleWrite},
 		addons.Route{Path: "/api/rdp/close", Methods: "POST", Desc: "Закрыть сеанс ?sid.", H: handleClose},
@@ -157,7 +157,12 @@ type Host struct {
 	Dev string `json:"dev,omitempty"`
 	// Photo — id компьютера, куда вставлять фото. Пусто — Dev, а нет и его —
 	// страница спросит один раз.
-	Photo  string `json:"photo,omitempty"`
+	Photo string `json:"photo,omitempty"`
+	// Tag — каким именем это устройство представляется Windows по RDP (имя
+	// клиента). По нему компьютер находит сеанс, который сейчас на экране, и
+	// кладёт вложения именно туда. У каждой записи своё и постоянное: новое
+	// имя на каждое подключение тратило бы лицензии терминального сервера.
+	Tag    string `json:"tag,omitempty"`
 	Port   int    `json:"port,omitempty"`
 	User   string `json:"user,omitempty"`
 	Pass   string `json:"pass,omitempty"` // только если попросили запомнить; файл 0600
@@ -220,6 +225,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// newTag — метка записи. RDP передаёт не больше 15 знаков имени клиента.
+func newTag() string { return "TG-" + strings.ToUpper(randID(6)) }
 
 func randID(n int) string {
 	b := make([]byte, n)
@@ -346,6 +354,7 @@ func handleConf(w http.ResponseWriter, r *http.Request) {
 		out := c.Hosts[:0]
 		for _, o := range c.Hosts {
 			if o.ID == h.ID {
+				h.Tag = o.Tag // не из формы
 				// Правка без нового пароля — старый остаётся, если не «забыть».
 				if h.Pass == "" && !req.Forget {
 					h.Pass = o.Pass
@@ -556,6 +565,10 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 			h = &c.Hosts[i]
 		}
 	}
+	if h != nil && h.Tag == "" {
+		h.Tag = newTag()
+		_ = saveConf(c)
+	}
 	if h != nil && req.Remember && (req.User != "" || req.Pass != "") {
 		if req.User != "" {
 			h.User = req.User
@@ -619,7 +632,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	params := map[string]string{
 		"hostname": t.host, "port": strconv.Itoa(t.port), "username": user, "password": pass, "domain": domain,
-		"ignore-cert": "true", "security": sec,
+		"ignore-cert": "true", "security": sec, "client-name": h.Tag,
 		"width": strconv.Itoa(req.W), "height": strconv.Itoa(req.H), "dpi": strconv.Itoa(req.DPI),
 		// Повернул телефон — Windows сама меняет разрешение (RDP 8.1+).
 		"resize-method": "display-update",
@@ -638,7 +651,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	smu.Lock()
 	sessions[id] = &sess{conn: conn, rd: rc.rd, touch: time.Now()}
 	smu.Unlock()
-	writeJSON(w, map[string]any{"sid": id, "addr": t.Addr, "via": t.Via,
+	writeJSON(w, map[string]any{"sid": id, "tag": h.Tag, "addr": t.Addr, "via": t.Via,
 		"relay": rc.addr, "relayVia": rc.via(), "tried": bad})
 }
 

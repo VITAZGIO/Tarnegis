@@ -170,7 +170,7 @@ type fakeGuacd struct {
 	got  []map[string]string
 }
 
-var fakeArgs = []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "security", "width", "height"}
+var fakeArgs = []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "security", "width", "height", "client-name"}
 
 func newFakeGuacd(t *testing.T, machine func(p map[string]string) []byte) *fakeGuacd {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -279,6 +279,9 @@ func TestПереходТолькоЕслиНедоступен(t *testing.T) {
 				t.Errorf("проверка адреса: %v", got[0])
 			}
 			host := map[string]string{viaNet: "198.19.0.5", viaLocal: "10.0.0.2"}[c.via]
+			if tag := r["tag"].(string); len(tag) != 15 || got[1]["client-name"] != tag || loadConf().Hosts[0].Tag != tag || got[0]["client-name"] != "" {
+				t.Errorf("метка %q: %v", tag, got)
+			}
 			if got[1]["hostname"] != host || got[1]["password"] != "secret" || got[1]["security"] != "nla" || got[1]["width"] != "300" {
 				t.Errorf("вход: %v", got[1])
 			}
@@ -401,6 +404,15 @@ func TestПравкаЗаписи(t *testing.T) {
 	}
 	if c := loadConf(); c.RelayDev != "id-note" {
 		t.Errorf("id ретранслятора: %+v", c)
+	}
+	// Метка постоянная: правка записи её не меняет.
+	c := loadConf()
+	c.Hosts[0].Tag = "TG-000000000001"
+	if err := saveConf(c); err != nil {
+		t.Fatal(err)
+	}
+	if post(t, `{"op":"add","id":"x","name":"n","host":"10.0.0.2","net":"desk.mesh","tag":"TG-X"}`); loadConf().Hosts[0].Tag != "TG-000000000001" {
+		t.Errorf("метка сменилась: %+v", loadConf().Hosts[0])
 	}
 	if r := post(t, `{"op":"photo","id":"x","photo":"id-note"}`); r["error"] != nil || loadConf().Hosts[0].Photo != "id-note" {
 		t.Errorf("photo: %v", r)
