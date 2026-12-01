@@ -406,60 +406,25 @@ func (t *Tunnel) RouteUDP(src netip.AddrPort, target string, byIP bool, first []
 		name = core.SniffQUIC(first)
 	}
 	route, c, why := t.decideWhy(proc, target, name, forced)
+	f := flow{proc: proc, pid: pid, src: src, c: c, why: why, byIP: byIP}
 	switch route {
 	case core.RouteDirect:
 		return func(app net.Conn) { t.serveUDPDirect(app, c, why, proc, pid, byIP, t.udpOwner(proc, src)) }
 	case core.RouteServer:
-		relay := t.UDPRelay()
-		if relay == nil {
-			t.udpDropped(c.Target, t.udpRelayWhyNot())
+		client, try := t.relayNow()
+		if client == nil && try == nil {
+			t.udpDropped(f, t.udpRelayWhyNot())
 			return nil
 		}
-		return func(app net.Conn) { t.serveUDPRelay(app, c, relay, t.udpOwner(proc, src)) }
+		return func(app net.Conn) { t.serveViaRelay(app, f, client, try) }
 	}
 	if route == core.RouteMesh {
-		t.udpDropped(c.Target, "в сеть устройств UDP не ходит")
+		t.udpDropped(f, "в сеть устройств UDP не ходит")
 	} else {
-		t.udpDropped(c.Target, "запрещено правилами")
+		t.udpDropped(f, "запрещено правилами")
 	}
 	return nil
 }
-
-// udpRelayWhyNot — короткая причина, почему UDP через сервер сейчас не идёт
-// (для журнала, ТЗ 57: звонок Discord висел на «подключении» молча).
-func (t *Tunnel) udpRelayWhyNot() string {
-	switch {
-	case !t.udpRelayOn():
-		return "UDP через сервер выключен (галочка «Пробрасывать UDP» в настройках)"
-	case !t.viaServer():
-		return "связи с сервером сейчас нет"
-	}
-	return "ретранслятор UDP на сервере не отвечает (ставится мастером настройки VPS)"
-}
-
-// udpDropped пишет в журнал, что UDP-поток отброшен и почему: по разу на
-// цель и причину, не больше udpDropMax записей за жизнь туннеля.
-func (t *Tunnel) udpDropped(target, why string) {
-	if t.bus == nil {
-		return
-	}
-	key := why + "|" + target
-	t.udpDropMu.Lock()
-	if t.udpDropSeen == nil {
-		t.udpDropSeen = map[string]bool{}
-	}
-	fresh := !t.udpDropSeen[key] && len(t.udpDropSeen) < udpDropMax
-	if fresh {
-		t.udpDropSeen[key] = true
-	}
-	t.udpDropMu.Unlock()
-	if fresh {
-		t.bus.Infof("UDP %s отброшен: %s", target, why)
-	}
-}
-
-// udpDropMax — сколько разных записей об отброшенном UDP за жизнь туннеля.
-const udpDropMax = 40
 
 // udpIdle — сколько поток UDP живёт без единой датаграммы в любую сторону.
 // Переменная — для тестов.
@@ -539,8 +504,17 @@ func (t *Tunnel) serveUDPRelay(app net.Conn, c core.Conn, relay udpRelay, owner 
 		app.Write(data)
 	})
 	defer relay.Close(sessionID)
-	untrack := t.track(c, core.RouteServer, entryStack, func() { app.Close() })
-	defer untrack()
+	// Ретранслятор закрыт (галочку выключили, связь оборвалась) — поток
+	// закрывается сразу, а не когда программа что-нибудь пошлёт.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-relay.Done():
+			app.Close()
+		case <-stop:
+		}
+	}()
 
 	buf := make([]byte, 65535)
 	step := min(idle, 5*time.Second)
@@ -568,6 +542,7 @@ type udpRelay interface {
 	Open(func(data []byte, fromHost string, fromPort uint16)) uint32
 	Close(sessionID uint32)
 	Send(sessionID uint32, host string, port uint16, data []byte) error
+	Done() <-chan struct{}
 }
 
 // DialSelf — соединение самой программы (календарь к Nextcloud и т. п.):

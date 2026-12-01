@@ -33,7 +33,6 @@ import (
 	"sshtunnel/internal/mesh"
 	"sshtunnel/internal/procinfo"
 	"sshtunnel/internal/routing"
-	"sshtunnel/internal/udprelay"
 )
 
 // defaultUDPRelayAddr — куда стучаться, если Config.UDPRelayAddr не задан:
@@ -148,10 +147,9 @@ type Config struct {
 
 	// UDPRelayEnabled — пробрасывать ли UDP (звонки, игры, QUIC) через
 	// ретранслятор на сервере (см. sshtunnel/internal/udprelay,
-	// sshtunnel/cmd/udprelay) вместо молчаливого отказа. По умолчанию
-	// выключено: пока ретранслятор на сервере не установлен, включать нечего
-	// — соединение до него просто не поднимется, и UDP продолжит
-	// отбрасываться, как и раньше.
+	// sshtunnel/cmd/udprelay). Выключено или ретранслятора нет — UDP
+	// получает быстрый отказ, мимо сервера не идёт. На живом туннеле
+	// меняется через SetUDPRelay; с цепочкой решает последний Hop.UDPRelay.
 	UDPRelayEnabled bool
 	// UDPRelayAddr — где на сервере слушает ретранслятор (его собственный
 	// localhost). Пусто — значение по умолчанию, то же, что и у
@@ -263,19 +261,10 @@ type Tunnel struct {
 	kickMu sync.Mutex
 	kick   chan struct{}
 
-	// udpRelayMu и udpRelayClient — соединение до ретранслятора UDP на
-	// сервере, поднимается по требованию и переживает до тех пор, пока не
-	// оборвётся само (см. UDPRelay).
-	udpRelayMu     sync.Mutex
-	udpRelayClient *udprelay.Client
-	// udpRelayRetry — до этого времени ретранслятор не спрашиваем: он только
-	// что не ответил (не установлен на сервере). Без паузы каждый новый
-	// UDP-поток ждал отказа сервера, журнал заливало одной и той же строкой,
-	// а браузер не спешил переходить с QUIC на обычный TCP — видео стояло.
-	udpRelayRetry time.Time
-	// udpDrop* — что уже записано в журнал про отброшенный UDP (udpDropped).
-	udpDropMu   sync.Mutex
-	udpDropSeen map[string]bool
+	// relay — соединение до ретранслятора UDP на сервере, udpLog — что
+	// помнит журнал UDP (udp.go).
+	relay  relayLink
+	udpLog udpJournal
 
 	// poolCtx живёт отдельно от ctx: слив (см. Drain) гасит пул
 	// SSH-соединений, но оставляет локальные слушатели работать. Всё, что
@@ -631,6 +620,9 @@ func (t *Tunnel) launchPool(ctx context.Context, first *ssh.Client, wire *wireCo
 	go t.pingLoop(ctx)
 	t.launchExit(ctx, n)
 	t.startMesh()
+	if first != nil {
+		t.warmUDPRelay()
+	}
 }
 
 // MeshLog — строки клиента сети устройств в журнал программы.
@@ -1147,17 +1139,6 @@ func (t *Tunnel) Rebind(cfg Config) error {
 	return t.Resume()
 }
 
-// closeUDPRelay гасит соединение до ретранслятора UDP, если оно было поднято.
-func (t *Tunnel) closeUDPRelay() {
-	t.udpRelayMu.Lock()
-	relay := t.udpRelayClient
-	t.udpRelayClient = nil
-	t.udpRelayMu.Unlock()
-	if relay != nil {
-		relay.Shutdown()
-	}
-}
-
 // Stop гасит слушатели и пул. Безопасно вызывать повторно.
 func (t *Tunnel) Stop() {
 	if t.cancel == nil {
@@ -1204,49 +1185,6 @@ func (t *Tunnel) Stop() {
 	t.closeUDPRelay()
 
 	t.setState(events.StateStopped, "")
-}
-
-// UDPRelay отдаёт клиента ретранслятора UDP, поднимая соединение до него по
-// требованию — и заново, если прежнее оборвалось. nil, если функция
-// выключена в настройках или соединение сейчас поднять не удалось (сеть,
-// ретранслятор не установлен на сервере) — вызывающий код в этом случае
-// просто продолжает вести себя так, будто UDP не поддерживается вовсе.
-func (t *Tunnel) UDPRelay() *udprelay.Client {
-	// Во время слива ретранслятора нет: он живёт на сервере, а связь с
-	// сервером уже разорвана. Подменить UDP прямым соединением нечем,
-	// поэтому ведём себя как при выключенной функции — отказом.
-	if !t.udpRelayOn() || !t.viaServer() {
-		return nil
-	}
-
-	t.udpRelayMu.Lock()
-	defer t.udpRelayMu.Unlock()
-
-	if t.udpRelayClient != nil {
-		select {
-		case <-t.udpRelayClient.Done():
-			t.udpRelayClient = nil // прежнее соединение оборвалось — поднимем новое ниже
-		default:
-			return t.udpRelayClient
-		}
-	}
-
-	if time.Now().Before(t.udpRelayRetry) {
-		return nil
-	}
-	addr := t.cfg.UDPRelayAddr
-	if addr == "" {
-		addr = defaultUDPRelayAddr
-	}
-	conn, err := t.Dial("tcp", addr)
-	if err != nil {
-		t.udpRelayRetry = time.Now().Add(udpRelayRetryAfter)
-		t.bus.Warnf("UDP через туннель недоступен (%v) — следующая попытка через %s. "+
-			"Ретранслятор ставится мастером настройки VPS; пока его нет, UDP отбрасывается и браузеры идут по TCP", err, udpRelayRetryAfter)
-		return nil
-	}
-	t.udpRelayClient = udprelay.NewClient(conn)
-	return t.udpRelayClient
 }
 
 // snapLinks отдаёт срез пула под замком.
@@ -1737,6 +1675,3 @@ func (t *Tunnel) publishStats(ctx context.Context) {
 		}
 	}
 }
-
-// udpRelayRetryAfter — пауза после отказа ретранслятора UDP.
-const udpRelayRetryAfter = time.Minute

@@ -25,18 +25,19 @@ func exitHops(cfg config.Config, p config.Profile) []tunnel.Hop {
 			need = ""
 		}
 		out = append(out, tunnel.Hop{
-			Name: h.Name, Host: h.Host, SSHPort: h.SSHPort, User: h.User,
+			ID: h.ID, Name: h.Name, Host: h.Host, SSHPort: h.SSHPort, User: h.User,
 			KeyPath: h.KeyPath, Cipher: h.Cipher, UDPRelay: h.UDPRelayEnabled, Need: need,
 		})
 	}
 	return out
 }
 
-// exitChainKey — всё в цепочке, ради чего надо переподключаться.
+// exitChainKey — всё в цепочке, ради чего надо переподключаться. Галочки
+// UDP здесь нет: она действует на живом туннеле (syncUDP).
 func exitChainKey(cfg config.Config, p config.Profile) string {
 	var b strings.Builder
 	for _, h := range exitHops(cfg, p) {
-		fmt.Fprintf(&b, "%s|%s|%d|%s|%s|%s|%v|%s;", h.Name, h.Host, h.SSHPort, h.User, h.KeyPath, h.Cipher, h.UDPRelay, h.Need)
+		fmt.Fprintf(&b, "%s|%s|%d|%s|%s|%s|%s;", h.Name, h.Host, h.SSHPort, h.User, h.KeyPath, h.Cipher, h.Need)
 	}
 	return b.String()
 }

@@ -589,13 +589,15 @@ class Settings(context: Context) {
     val adBlockListFile: File get() = File(filesDir, "adblock.list")
 
     /**
-     * Проброс UDP (звонки, игры, QUIC) через ретранслятор на сервере вместо
-     * молчаливого отказа. Выключено по умолчанию: пока ретранслятор не
-     * установлен на сервере (мастер настройки VPS на компьютере), включать
-     * нечего — соединение до него просто не поднимется.
+     * Проброс UDP (звонки, игры, QUIC) через ретранслятор на сервере. По
+     * умолчанию включён (ТЗ 59): нет ретранслятора — UDP отбрасывается так же
+     * быстро, как с выключенной галочкой. Явно выключенный остаётся
+     * выключенным: любое сохранение настроек записывает значение, а
+     * незаписанное значит, что галочку никогда не трогали.
      */
+    val udpRelaySet: Boolean get() = prefs.contains("udpRelayEnabled")
     var udpRelayEnabled: Boolean
-        get() = prefs.getBoolean("udpRelayEnabled", false)
+        get() = prefs.getBoolean("udpRelayEnabled", UDP_RELAY_DEFAULT)
         set(v) = prefs.edit().putBoolean("udpRelayEnabled", v).apply()
 
     /** «Автообновление» по версии сети устройств (ТЗ 40), по умолчанию включено;
@@ -759,4 +761,8 @@ class Settings(context: Context) {
     /** У активного сервера есть сеть устройств. */
     fun meshConfigured(): Boolean = active().let { it.meshEnabled && it.meshKey.isNotBlank() }
 
+    companion object {
+        /** «Пробрасывать UDP», пока галочку не трогали (ТЗ 59). */
+        const val UDP_RELAY_DEFAULT = true
+    }
 }

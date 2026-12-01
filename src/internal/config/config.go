@@ -85,10 +85,11 @@ type Profile struct {
 	AdminUser string `json:"adminUser,omitempty"`
 
 	// UDPRelayEnabled — пробрасывать ли UDP (звонки, игры, QUIC) через
-	// ретранслятор на этом сервере вместо молчаливого отказа. По умолчанию
-	// выключено: пока ретранслятор не установлен на сервере (см. мастер
-	// настройки VPS), включать нечего — соединение до него просто не
-	// поднимется, и поведение останется прежним.
+	// ретранслятор на этом сервере. У нового сервера включено (ТЗ 59, см.
+	// defaultProfile): нет ретранслятора — UDP отбрасывается так же быстро,
+	// как с выключенной галочкой. У уже сохранённого сервера остаётся как
+	// было: «выключил человек» и «никогда не трогал» в файле не отличить,
+	// поэтому пропущенное поле при чтении — «выключено» (Load, Parse).
 	UDPRelayEnabled bool `json:"udpRelayEnabled"`
 
 	// Сеть устройств (см. internal/mesh, cmd/meshd): устройства с одним
@@ -546,6 +547,18 @@ func (c Config) ProfileByID(id string) (Profile, bool) {
 	return Profile{}, false
 }
 
+// UDPRelayOf — галочка UDP сервера id; ok=false — такого сервера нет. Читает
+// только id и галочку, а не профиль целиком: normalize при сохранении правит
+// другие его поля на месте.
+func (c Config) UDPRelayOf(id string) (on, ok bool) {
+	for i := range c.Profiles {
+		if c.Profiles[i].ID == id {
+			return c.Profiles[i].UDPRelayEnabled, true
+		}
+	}
+	return false, false
+}
+
 // SetProfile заменяет профиль с тем же id (по ключу p.ID). Профиля с таким id
 // нет — ничего не делает: добавление нового сервера идёт через AddProfile, а
 // не через подмену несуществующего.
@@ -654,6 +667,8 @@ func defaultProfile(n int) Profile {
 		HTTPPort:   1081,
 		PoolSize:   defaultPoolSize,
 		FilterMode: "all",
+
+		UDPRelayEnabled: true,
 	}
 }
 
@@ -814,7 +829,7 @@ func migrateLegacy(data []byte) Config {
 	p.SSHPort, p.SocksPort, p.HTTPPort, p.PoolSize = lc.SSHPort, lc.SocksPort, lc.HTTPPort, lc.PoolSize
 	p.FilterMode, p.FilterApps = lc.FilterMode, lc.FilterApps
 	p.DirectHosts, p.LocalViaTunnel = lc.DirectHosts, lc.LocalViaTunnel
-
+	p.UDPRelayEnabled = false // не новый сервер: UDP у него не было
 	return Config{
 		Profiles:      []Profile{p},
 		ActiveProfile: p.ID,
@@ -844,6 +859,7 @@ func Load() Config {
 	if _, hasProfiles := raw["profiles"]; hasProfiles {
 		// Файл без раздела prefs — старого формата: переезжает в normalize.
 		cfg.Prefs, cfg.PrefsV = Prefs{}, 0
+		cfg.udpOffIfMissing()
 		_ = json.Unmarshal(data, &cfg)
 	} else {
 		cfg = migrateLegacy(data)
@@ -852,12 +868,22 @@ func Load() Config {
 	return cfg
 }
 
+// udpOffIfMissing — перед разбором сохранённых настроек поверх Default():
+// разбор JSON пишет в уже готовый элемент списка, и сервер из файла без поля
+// udpRelayEnabled получил бы включённую галочку нового сервера.
+func (c *Config) udpOffIfMissing() {
+	for i := range c.Profiles {
+		c.Profiles[i].UDPRelayEnabled = false
+	}
+}
+
 // Parse разбирает снимок настроек (профиль приложения, см. appprofiles) так
 // же, как Load разбирает config.json: недостающее — по умолчанию, заведомо
 // нерабочее — исправлено.
 func Parse(data []byte) (Config, error) {
 	cfg := Default()
 	cfg.Prefs, cfg.PrefsV = Prefs{}, 0 // снимок без prefs — старого формата
+	cfg.udpOffIfMissing()
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, err
 	}

@@ -46,7 +46,7 @@ object SettingsBundle {
             if (p.tunnelHosts.isNotBlank()) {
                 o.put("tunnelHosts", JSONArray(p.tunnelHosts.split(Regex("[\\s,;]+")).filter { it.isNotBlank() }))
             }
-            if (settings.udpRelayEnabled) o.put("udpRelayEnabled", true)
+            o.put("udpRelayEnabled", settings.udpRelayEnabled)
             // Сервер из панели (ТЗ 48): ключ едет как у всех, учётная запись —
             // в разделе device.
             if (p.fromPanel.isNotBlank()) o.put("fromPanel", p.fromPanel)
@@ -156,8 +156,15 @@ object SettingsBundle {
         if (root.has("adBlockEnabled")) settings.adBlockEnabled = root.optBoolean("adBlockEnabled")
         if (root.has("adBlockSources")) settings.adBlockSources = root.optString("adBlockSources")
         if (root.has("adBlockAllowlist")) settings.adBlockAllowlist = root.optString("adBlockAllowlist")
-        if (servers.length() > 0 && servers.getJSONObject(0).has("udpRelayEnabled")) {
-            settings.udpRelayEnabled = servers.getJSONObject(0).optBoolean("udpRelayEnabled")
+        // UDP: на телефоне галочка одна — берём у выбранного сервера. Поля нет
+        // нигде (старая выгрузка) — выбор на телефоне остаётся, а если его не
+        // было, значит «выключено», как в этой выгрузке и было.
+        val udpFrom = servers.optJSONObject(root.optInt("active", 0)) ?: servers.getJSONObject(0)
+        val udpMobile = root.optJSONObject("mobile")?.has("udpRelayEnabled") == true
+        if (udpFrom.has("udpRelayEnabled")) {
+            settings.udpRelayEnabled = udpFrom.optBoolean("udpRelayEnabled")
+        } else if (!udpMobile && !settings.udpRelaySet) {
+            settings.udpRelayEnabled = false
         }
         if (root.has("theme")) settings.theme = root.optString("theme")
         if (root.has("background")) settings.background = root.optString("background")

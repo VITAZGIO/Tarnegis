@@ -15,6 +15,17 @@
 - Is the site in the "direct" list? Then it bypasses the server — and the ISP
   may block it.
 
+## Calls or games do not connect
+
+They need UDP. It goes through the relay on the server.
+
+- Is **"Route UDP"** on in the server settings? It takes effect at once, no
+  reconnect needed.
+- Is the relay installed on the server? Install it in the server panel or
+  with the VPS setup wizard.
+- The log shows dropped UDP and the reason. Frequent repeats are joined into
+  one line with their number.
+
 ## No internet after closing the app
 
 The app removes the system proxy on exit. If it crashed, start it and quit via

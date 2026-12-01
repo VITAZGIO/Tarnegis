@@ -153,6 +153,7 @@ func (a *App) adoptLocked(tun *tunnel.Tunnel, cfg config.Config, p config.Profil
 		a.sysProxyArgs = &sysProxyArgs{cfg: cfg, p: p, httpAddr: httpAddr, socksAddr: socksAddr}
 	}
 	a.effectiveProfile = p.ID
+	a.adoptUDPLocked(tun, p.ID)
 }
 
 // startLocalOnly поднимает туннель к p без сервера (tunnel.Config.

@@ -21,12 +21,12 @@ import (
 	"time"
 
 	"sshtunnel/android/core"
-	"sshtunnel/internal/hostkey"
 	"sshtunnel/internal/calendar"
 	"sshtunnel/internal/config"
 	core2 "sshtunnel/internal/core"
 	"sshtunnel/internal/devnet"
 	"sshtunnel/internal/events"
+	"sshtunnel/internal/hostkey"
 	"sshtunnel/internal/mesh"
 	"sshtunnel/internal/routing"
 	"sshtunnel/internal/serverusers"
@@ -563,6 +563,7 @@ func (t *Tunnel) StartCore() error {
 		return fmt.Errorf("остановлено")
 	}
 	t.core, t.bus, t.stop = tun, bus, stop
+	tun.SetUDPRelay(t.cfg.UDPRelayEnabled) // могли поменять, пока подключались
 	if serverErr != nil {
 		t.localOnly, t.serverErr, t.bypassOff = true, serverErr, true
 	}

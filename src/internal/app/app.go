@@ -107,6 +107,8 @@ type App struct {
 	// exitMu — цепочку выхода меняют по одному: человек на устройстве и
 	// панель сервера (ТЗ 16) не должны затереть правку друг друга.
 	exitMu sync.Mutex
+	// udpMu — галочку UDP применяют к туннелю по одному (syncUDP).
+	udpMu sync.Mutex
 	// upd — обновление по версии сети устройств (ТЗ 40, netupdate.go).
 	upd *updater.Auto
 	// dev — сверка профиля устройства из панели (ТЗ 48, device.go).
@@ -279,6 +281,7 @@ func (a *App) SetConfig(cfg config.Config) (string, error) {
 		tun.SetTunneled(a.tunneled)
 		tun.SetLocalViaTunnel(active.LocalViaTunnel)
 	}
+	a.syncUDP()
 
 	if err := cfg.Save(); err != nil {
 		return "", err
@@ -391,14 +394,18 @@ func (a *App) AddProfile(name, flag string) (config.Profile, error) {
 	return p, nil
 }
 
-// UpdateProfile перезаписывает один профиль (по его ID) и сохраняет — не
-// трогая ни туннель, ни политику фильтра: используется при импорте, когда
-// правится необязательно тот сервер, что сейчас подключён.
+// UpdateProfile перезаписывает один профиль (по его ID) и сохраняет, не
+// трогая политику фильтра: используется при импорте и мастером VPS, когда
+// правится необязательно тот сервер, что сейчас подключён. На живом туннеле
+// сразу действует только галочка UDP.
 func (a *App) UpdateProfile(p config.Profile) error {
 	a.mu.Lock()
+	// Свой срез: прежний раздан через Config() и читается без замка.
+	a.cfg.Profiles = append([]config.Profile(nil), a.cfg.Profiles...)
 	a.cfg.SetProfile(p)
 	cfg := a.cfg
 	a.mu.Unlock()
+	a.syncUDP()
 	return cfg.Save()
 }
 
@@ -621,6 +628,7 @@ func (a *App) resumeDraining(tun *tunnel.Tunnel, cfg config.Config, p config.Pro
 	a.tun = tun
 	a.running = true
 	a.effectiveProfile = p.ID
+	a.adoptUDPLocked(tun, p.ID)
 	a.proxyURL = "http://" + httpAddr
 	a.sysProxyArgs = &sysProxyArgs{cfg: cfg, p: p, httpAddr: httpAddr, socksAddr: socksAddr}
 	return nil
