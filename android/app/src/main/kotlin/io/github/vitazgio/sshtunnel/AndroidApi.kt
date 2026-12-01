@@ -512,6 +512,10 @@ object AndroidApi : mobile.API {
         val arr = doc.optJSONArray("profiles")
         if (arr != null) {
             val list = s.profiles
+            // Галочка UDP на телефоне одна: правка — там, где значение не
+            // такое, как сейчас. Остальные серверы могли прийти со старым.
+            val udpWas = s.udpRelayEnabled
+            var udp: Boolean? = null
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val p = list.find { it.id == o.optString("id") } ?: continue
@@ -524,8 +528,12 @@ object AndroidApi : mobile.API {
                     p.exitVia = via.toMutableList()
                 }
                 s.saveProfile(p)
-                if (o.has("udpRelayEnabled")) s.udpRelayEnabled = o.optBoolean("udpRelayEnabled")
+                if (o.has("udpRelayEnabled")) {
+                    val v = o.optBoolean("udpRelayEnabled")
+                    if (udp == null || v != udpWas) udp = v
+                }
             }
+            udp?.let { s.udpRelayEnabled = it }
         }
         if (doc.has("startMode")) s.startMode = doc.optString("startMode", "off")
         if (doc.has("meshStartMode")) s.meshStartMode = doc.optString("meshStartMode")
@@ -631,7 +639,9 @@ object AndroidApi : mobile.API {
             p.filterMode, p.filterApps.joinToString("\n"), p.directHosts, p.localViaTunnel,
             withKey, key, p.panel, p.deviceName, p.meshKey,
         )
-        return JSONObject().put("data", data).put("keyIncluded", withKey).toString()
+        // UDP — явно, и «выключено» тоже (ядро этого поля не собирает).
+        val doc = JSONObject(data).put("udpRelayEnabled", s.udpRelayEnabled)
+        return JSONObject().put("data", doc.toString(2)).put("keyIncluded", withKey).toString()
     }
 
     /**

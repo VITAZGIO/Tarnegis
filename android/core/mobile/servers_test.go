@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"sshtunnel/internal/events"
+	"sshtunnel/internal/tunnel"
 )
 
 // profilesJSON — список серверов так, как его отдаёт Settings.kt.
@@ -105,6 +108,38 @@ func TestSetProfilesЦепочка(t *testing.T) {
 	}
 	if err := tun.SetProfiles("не json", "a", false); err == nil {
 		t.Fatal("мусор принят")
+	}
+}
+
+// Галочка UDP (ТЗ 59) доходит до живого ядра тем же вызовом, что шлёт
+// приложение при сохранении настроек, и до SetUDPRelay (возврат из слива).
+func TestГалочкаUDPНаХоду(t *testing.T) {
+	tun := NewTunnel()
+	core := tunnel.New(tunnel.Config{}, events.NewBus())
+	tun.mu.Lock()
+	tun.core = core
+	tun.mu.Unlock()
+	js := profilesJSON(t, srv("a", "a.example", nil))
+	for _, on := range []bool{true, false, true} {
+		if err := tun.SetProfiles(js, "a", on); err != nil {
+			t.Fatal(err)
+		}
+		if core.Config().UDPRelayEnabled != on {
+			t.Fatalf("SetProfiles(%v) не дошёл до ядра", on)
+		}
+	}
+	tun.SetUDPRelay(false)
+	if core.Config().UDPRelayEnabled {
+		t.Fatal("SetUDPRelay не дошёл до ядра")
+	}
+	// С цепочкой — у последнего сервера.
+	chained := tunnel.New(tunnel.Config{Exit: []tunnel.Hop{{Name: "Б"}}}, events.NewBus())
+	tun.mu.Lock()
+	tun.core = chained
+	tun.mu.Unlock()
+	tun.SetUDPRelay(true)
+	if !chained.Config().Exit[0].UDPRelay {
+		t.Fatal("с цепочкой галочка не у последнего сервера")
 	}
 }
 

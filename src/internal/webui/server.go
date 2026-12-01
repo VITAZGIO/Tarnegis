@@ -1014,12 +1014,17 @@ func (s *Server) addVpsProfile(res *events.VpsResult, p vpsSetupParams) {
 	if p.User == "root" {
 		prof.AdminUser = ""
 	}
-	if res.UDPRelay {
+	// Новый сервер — UDP включён, как у любого нового (ТЗ 59). Заведённому
+	// раньше включает только поставленный сейчас ретранслятор.
+	if res.UDPRelay || !byHost {
 		prof.UDPRelayEnabled = true
 	}
 	if err := s.app.UpdateProfile(prof); err != nil {
 		res.ProfileNote = "сервер настроен, но в список не записался: " + err.Error()
 		return
+	}
+	if res.UDPRelay {
+		s.app.RetryUDPRelay()
 	}
 	res.ProfileID, res.ProfileName = prof.ID, prof.Name
 }
@@ -1036,7 +1041,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Connection", "keep-alive")
 
-	ch, unsub := s.app.Bus.Subscribe()
+	// Сначала история — иначе окно, открытое позже старта, показывало бы
+	// пустой лог. Подписка — в тот же миг, а после обрыва — только то, чего
+	// окно ещё не видело (Last-Event-ID): строки не повторяются.
+	history, ch, unsub := s.app.Bus.SubscribeFrom(r.Header.Get("Last-Event-ID"))
 	defer unsub()
 
 	var mu sync.Mutex
@@ -1047,6 +1055,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if id := s.app.Bus.EventID(e); id != "" {
+			fmt.Fprintf(w, "id: %s\n", id)
+		}
 		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
 			return false
 		}
@@ -1054,10 +1065,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 
-	// Сначала отдаём историю — иначе окно, открытое позже старта, показывало
-	// бы пустой лог. Затем — состояние ядра: экран рисует главное только по
-	// нему.
-	for _, e := range s.app.Bus.History() {
+	// За историей — состояние ядра: экран рисует главное только по нему.
+	for _, e := range history {
 		if !send(e) {
 			return
 		}

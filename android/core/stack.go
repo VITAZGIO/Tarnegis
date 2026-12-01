@@ -29,6 +29,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
+	"sshtunnel/internal/loglimit"
 	"sshtunnel/internal/udprelay"
 )
 
@@ -68,9 +69,8 @@ type Stats struct {
 	blocked   int
 	targets   []string
 
-	// seenUDP помнит, о каких адресах уже сообщили: QUIC шлёт пакеты пачками,
-	// и без этого журнал состоял бы из одной строки, повторённой сто раз.
-	seenUDP map[string]bool
+	// udpLog — предел на строки об отброшенном UDP (logUDP).
+	udpLog loglimit.Limiter
 }
 
 func (s *Stats) tcp(target string) {
@@ -286,7 +286,9 @@ func StartDevice(dev device.Device, h *Handler) (*Engine, error) {
 	// serveDNS, а этому — только когда клиент ретранслятора вообще поднят.
 	// first — первая датаграмма потока: forwarder её не показывает, а QUIC
 	// называет в ней сайт (см. RouteUDP).
-	relayUDP := func(r *udp.ForwarderRequest, first []byte) bool {
+	// said — об отказе уже написало ядро туннеля, с причиной и программой:
+	// вторая строка о том же не нужна.
+	relayUDP := func(r *udp.ForwarderRequest, first []byte, said *bool) bool {
 		id := r.ID()
 		if uc, ok := h.Core.(UDPCore); ok {
 			target, byIP, stale := h.target(id.LocalAddress, id.LocalPort)
@@ -296,6 +298,7 @@ func StartDevice(dev device.Device, h *Handler) (*Engine, error) {
 			src := netip.AddrPortFrom(addrOf(id.RemoteAddress), id.RemotePort)
 			serve := uc.RouteUDP(src, target, byIP, first)
 			if serve == nil {
+				*said = true
 				return false
 			}
 			var wq waiter.Queue
@@ -335,12 +338,15 @@ func StartDevice(dev device.Device, h *Handler) (*Engine, error) {
 			if id.LocalPort == 443 {
 				first = pkt.Data().AsRange().Capped(2048).ToSlice()
 			}
-			fwd := udp.NewForwarder(s, func(r *udp.ForwarderRequest) bool { return relayUDP(r, first) })
+			said := false
+			fwd := udp.NewForwarder(s, func(r *udp.ForwarderRequest) bool { return relayUDP(r, first, &said) })
 			if fwd.HandlePacket(id, pkt) {
 				return true
 			}
 			h.Stats.udp()
-			h.logUDP(id)
+			if !said {
+				h.logUDP(id)
+			}
 			return false
 		})
 
@@ -375,30 +381,20 @@ func addrOf(a tcpip.Address) netip.Addr {
 	return ip.Unmap()
 }
 
-// logUDP сообщает о каждом новом адресе, куда ломился UDP, — но только один
-// раз про каждый. Иначе журнал состоял бы из одной строки, повторённой сто раз.
+// logUDP пишет об отброшенном UDP, о котором не написало ядро туннеля (см.
+// RouteUDP). Повторы складываются в «ещё N за минуту» (loglimit): торрент не
+// забивает журнал, а новый адрес виден и после всплеска.
 func (h *Handler) logUDP(id stack.TransportEndpointID) {
 	where := net.JoinHostPort(id.LocalAddress.String(), strconv.Itoa(int(id.LocalPort)))
-
-	h.Stats.mu.Lock()
-	if h.Stats.seenUDP == nil {
-		h.Stats.seenUDP = make(map[string]bool)
-	}
-	// Предел на случай, если приложение перебирает адреса без конца.
-	fresh := !h.Stats.seenUDP[where] && len(h.Stats.seenUDP) < 60
-	if fresh {
-		h.Stats.seenUDP[where] = true
-	}
-	h.Stats.mu.Unlock()
-
-	if !fresh {
-		return
-	}
 	what := "UDP"
 	if id.LocalPort == 443 {
 		what = "QUIC"
 	}
-	h.logf("%s %s — через SSH не проходит", what, where)
+	h.Stats.udpLog.Hit(what, "", where,
+		func() { h.logf("%s %s — через SSH не проходит", what, where) },
+		func(n int, _ bool) {
+			h.logf("%s — через SSH не проходит: ещё %d за минуту", what, n)
+		})
 }
 
 // serveTCP восстанавливает адрес назначения и передаёт соединение в ядро.

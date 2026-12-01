@@ -50,6 +50,8 @@ func (r *fakeRelay) Send(id uint32, host string, port uint16, data []byte) error
 	return nil
 }
 
+func (r *fakeRelay) Done() <-chan struct{} { return nil }
+
 func (r *fakeRelay) push(id uint32, data []byte) {
 	r.mu.Lock()
 	d := r.deliver[id]

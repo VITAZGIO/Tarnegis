@@ -38,6 +38,9 @@ const MaxExitHops = 2
 
 // Hop — один сервер цепочки после входного. Поля — из его профиля.
 type Hop struct {
+	// ID — id профиля: по нему находится галочка UDP последнего сервера,
+	// когда её меняют на живом туннеле. Пусто — неизвестен.
+	ID      string
 	Name    string
 	Host    string
 	SSHPort int
@@ -584,15 +587,4 @@ func (t *Tunnel) exitClient() *ssh.Client {
 		return ch.last()
 	}
 	return nil
-}
-
-// udpRelayOn — пробрасывать ли UDP: с цепочкой решает галочка последнего
-// сервера — ретранслятор нужен именно на нём.
-func (t *Tunnel) udpRelayOn() bool {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	if n := len(t.cfg.Exit); n > 0 {
-		return t.cfg.Exit[n-1].UDPRelay
-	}
-	return t.cfg.UDPRelayEnabled
 }

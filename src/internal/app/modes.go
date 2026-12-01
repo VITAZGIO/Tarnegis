@@ -238,6 +238,7 @@ func (d *driver) Apply(m core.Modes, h core.Hygiene) error {
 		}
 	}
 	a.ensureMesh(p, m.Mesh)
+	a.syncUDP()
 
 	tun.SetBypass(m.Bypass)
 	tun.SetMeshPaused(!m.Mesh)

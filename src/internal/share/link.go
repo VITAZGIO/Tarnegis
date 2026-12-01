@@ -95,7 +95,10 @@ func ParseLink(text string) (Doc, error) {
 	if name == "" {
 		name = ld.Host
 	}
+	on := true // ссылку выдаёт только панель: это новый сервер (ТЗ 59)
 	return Doc{
+		UDPRelayEnabled: &on,
+
 		Format:      CurrentFormat,
 		Name:        name,
 		Host:        ld.Host,

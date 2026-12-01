@@ -12,6 +12,7 @@ import (
 
 	"sshtunnel/internal/config"
 	"sshtunnel/internal/events"
+	"sshtunnel/internal/tunnel"
 	"sshtunnel/internal/updater"
 	"sshtunnel/internal/webui"
 	"sshtunnel/vpn/internal/winsvc"
@@ -141,20 +142,40 @@ func writeServiceLog(dir, line string) {
 }
 
 func logToFile(dir string, bus *events.Bus) {
-	// Старый журнал не копим бесконечно: перевалил за мегабайт — начинаем
-	// заново, прежний остаётся рядом одной копией.
+	rotateServiceLog(dir)
+	writeServiceLog(dir, "служба запущена, версия "+updater.Version)
+	lines := 0
+	ch, _ := bus.Subscribe()
+	for e := range ch {
+		switch {
+		case e.Kind == events.KindLog:
+			writeServiceLog(dir, e.Level+": "+e.Text)
+		case e.Kind == events.KindState:
+			writeServiceLog(dir, "состояние: "+e.State+" "+e.Detail)
+		case tunnel.IsRelayedUDP(e):
+			// Соединения в файл не пишутся — их слишком много. Начало потока
+			// UDP через сервер — исключение (ТЗ 59): событий мало, предел им
+			// ставит туннель, и окно показывает те же самые.
+			proc := e.Process
+			if proc == "" {
+				proc = "программа"
+			}
+			writeServiceLog(dir, "UDP через сервер: "+proc+" → "+e.Target)
+		default:
+			continue
+		}
+		// Служба работает неделями: предел размера — не только при запуске.
+		if lines++; lines%500 == 0 {
+			rotateServiceLog(dir)
+		}
+	}
+}
+
+// rotateServiceLog — старый журнал не копим бесконечно: перевалил за мегабайт
+// — начинаем заново, прежний остаётся рядом одной копией.
+func rotateServiceLog(dir string) {
 	path := serviceLogPath(dir)
 	if st, err := os.Stat(path); err == nil && st.Size() > serviceLogMax {
 		os.Rename(path, path+".old")
-	}
-	writeServiceLog(dir, "служба запущена, версия "+updater.Version)
-	ch, _ := bus.Subscribe()
-	for e := range ch {
-		switch e.Kind {
-		case events.KindLog:
-			writeServiceLog(dir, e.Level+": "+e.Text)
-		case events.KindState:
-			writeServiceLog(dir, "состояние: "+e.State+" "+e.Detail)
-		}
 	}
 }

@@ -78,22 +78,25 @@ class TunnelService : VpnService(), Callbacks {
         // же миг (см. serverBack).
         @Volatile private var humanSeq = 0L
         private val modesLock = Any()
+        private val profilesLock = Any()
 
         /** Цепочка выхода для экрана (mobile.ExitJSON); пусто — её нет. */
         @Volatile var exitJson: String = ""
 
         /**
          * Список серверов поменялся (экран сохранил настройки): дополнительные
-         * серверы сети устройств — сразу, цепочка — со следующим подключением.
+         * серверы сети устройств и галочка UDP — сразу, цепочка — со следующим
+         * подключением.
          */
         fun profilesChanged(s: Settings) {
             val svc = current ?: return
-            val json = s.coreProfilesJson()
-            val active = s.active().id
-            val udp = s.udpRelayEnabled
             Thread {
                 try {
-                    svc.tunnel.setProfiles(json, active, udp)
+                    // По одному и с настройками на этот миг: из двух правок
+                    // подряд последней должна примениться последняя.
+                    synchronized(profilesLock) {
+                        svc.tunnel.setProfiles(s.coreProfilesJson(), s.active().id, s.udpRelayEnabled)
+                    }
                 } catch (e: Exception) {
                     svc.onLog(svc.getString(R.string.log_servers, e.message ?: ""))
                 }
@@ -670,7 +673,9 @@ class TunnelService : VpnService(), Callbacks {
             c.skipped.forEach { onLog(getString(R.string.log_netservers, it)) }
             // Новые серверы — сразу дополнительными серверами сети устройств.
             try {
-                tunnel.setProfiles(s.coreProfilesJson(), s.active().id, s.udpRelayEnabled)
+                synchronized(profilesLock) {
+                    tunnel.setProfiles(s.coreProfilesJson(), s.active().id, s.udpRelayEnabled)
+                }
             } catch (e: Exception) {
                 onLog(getString(R.string.log_servers, e.message ?: ""))
             }
@@ -853,6 +858,8 @@ class TunnelService : VpnService(), Callbacks {
                 // цепочка — ошибка подключения, а не тихий выход напрямую.
                 tunnel.setProfiles(settings.coreProfilesJson(), prof.id, settings.udpRelayEnabled)
                 tunnel.startCore()
+                // Галочку могли поменять, пока читались настройки.
+                synchronized(profilesLock) { tunnel.setUDPRelay(settings.udpRelayEnabled) }
                 // Сервер не ответил, а сеть устройств нужна: ядро поднялось
                 // без него (ТЗ 11) — обход выключен с ошибкой сервера, сеть
                 // устройств работает, сервер ищется в фоне. Служба при этом
@@ -1130,6 +1137,7 @@ class TunnelService : VpnService(), Callbacks {
             try {
                 tunnel.updateRouting(settings.directHosts, settings.localViaTunnel)
                 tunnel.setTunnelHosts(settings.tunnelHosts)
+                synchronized(profilesLock) { tunnel.setUDPRelay(settings.udpRelayEnabled) }
                 try { tunnel.setModes(bypassOn, meshOn) } catch (_: Exception) { bypassOn = false }
                 tunnel.resume()
                 ticker.post(poll)

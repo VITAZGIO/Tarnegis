@@ -77,6 +77,9 @@ func (c *Client) Send(id uint32, host string, port uint16, data []byte) error {
 
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	if c.isClosed() {
+		return net.ErrClosed
+	}
 	return WriteFrame(c.conn, Frame{SessionID: id, Host: host, Port: port, Data: data})
 }
 
@@ -87,7 +90,7 @@ func (c *Client) Close(id uint32) {
 	_, ok := c.sessions[id]
 	delete(c.sessions, id)
 	c.mu.Unlock()
-	if !ok {
+	if !ok || c.isClosed() {
 		return
 	}
 	c.writeMu.Lock()
@@ -99,11 +102,22 @@ func (c *Client) Close(id uint32) {
 // сеть, туннель упал). Вызывающий код решает, поднимать ли новое.
 func (c *Client) Done() <-chan struct{} { return c.closed }
 
-// Shutdown закрывает соединение до ретранслятора немедленно — например, при
-// остановке всего туннеля, когда дожидаться естественного обрыва незачем.
+// Shutdown закрывает клиента немедленно: остановка туннеля или выключенная
+// галочка UDP. Done закрыт уже по возврату, новых датаграмм не будет ни туда,
+// ни обратно. Само соединение закрывается в фоне: на зависшей связи канал SSH
+// закрывается не сразу, а вызывающему ждать нельзя.
 func (c *Client) Shutdown() {
-	c.conn.Close()
-	<-c.closed
+	c.closeOnce.Do(func() { close(c.closed) })
+	go c.conn.Close()
+}
+
+func (c *Client) isClosed() bool {
+	select {
+	case <-c.closed:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c *Client) readLoop() {
@@ -111,7 +125,7 @@ func (c *Client) readLoop() {
 	defer c.conn.Close()
 	for {
 		f, err := ReadFrame(c.conn)
-		if err != nil {
+		if err != nil || c.isClosed() {
 			return
 		}
 		c.mu.Lock()

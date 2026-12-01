@@ -5,6 +5,8 @@ package events
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -52,6 +54,8 @@ type Stats struct {
 type Event struct {
 	Kind Kind      `json:"kind"`
 	Time time.Time `json:"time"`
+
+	seq uint64 // номер на шине; 0 — событие не с шины
 
 	// KindState
 	State  string `json:"state,omitempty"`
@@ -124,23 +128,78 @@ func (b *Bus) Speed(phase string, mbps float64, done bool) {
 // подписчик не успевает читать, его события просто теряются — лог важен, но не
 // настолько, чтобы из-за него вставал проброс трафика.
 type Bus struct {
-	mu      sync.RWMutex
-	subs    map[chan Event]struct{}
-	history []Event
-	maxHist int
+	mu   sync.RWMutex
+	subs map[chan Event]struct{}
+	// Соединения и всё остальное помнятся отдельно (ТЗ 59): соединений сотни
+	// в минуту, и в общей истории они вытесняли строки журнала. Окно,
+	// открытое позже, причин отказов уже не видело — они оставались только в
+	// файле службы.
+	conns, logs history
+	seq         uint64
+	epoch       string // номера начинаются заново с каждым запуском
+}
+
+// history — последние max событий.
+type history struct {
+	list []Event
+	max  int
+}
+
+func (h *history) add(e Event) {
+	h.list = append(h.list, e)
+	if len(h.list) > h.max {
+		h.list = h.list[len(h.list)-h.max:]
+	}
 }
 
 func NewBus() *Bus {
-	return &Bus{subs: make(map[chan Event]struct{}), maxHist: 300}
+	return &Bus{
+		subs:  make(map[chan Event]struct{}),
+		conns: history{max: 300}, logs: history{max: 200},
+		epoch: strconv.FormatInt(time.Now().UnixNano(), 36),
+	}
 }
 
 // Subscribe возвращает канал событий и функцию отписки. Канал буферизованный;
 // переполнение означает потерю событий, а не остановку публикующего.
 func (b *Bus) Subscribe() (<-chan Event, func()) {
-	ch := make(chan Event, 256)
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.subscribeLocked()
+}
+
+// SubscribeFrom — история и подписка разом: между ними событие не теряется и
+// не приходит дважды. last — EventID последнего события, которое подписчик
+// уже видел: история — только после него. Пусто или id прошлого запуска
+// программы — вся.
+func (b *Bus) SubscribeFrom(last string) ([]Event, <-chan Event, func()) {
+	var after uint64
+	if n, ok := strings.CutPrefix(last, b.epoch+"-"); ok {
+		after, _ = strconv.ParseUint(n, 10, 64)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []Event
+	for _, e := range b.historyLocked() {
+		if e.seq > after {
+			out = append(out, e)
+		}
+	}
+	ch, unsub := b.subscribeLocked()
+	return out, ch, unsub
+}
+
+// EventID — id события для SubscribeFrom; пусто — событие не с шины.
+func (b *Bus) EventID(e Event) string {
+	if e.seq == 0 {
+		return ""
+	}
+	return b.epoch + "-" + strconv.FormatUint(e.seq, 10)
+}
+
+func (b *Bus) subscribeLocked() (<-chan Event, func()) {
+	ch := make(chan Event, 256)
 	b.subs[ch] = struct{}{}
-	b.mu.Unlock()
 	return ch, func() {
 		b.mu.Lock()
 		if _, ok := b.subs[ch]; ok {
@@ -156,9 +215,21 @@ func (b *Bus) Subscribe() (<-chan Event, func()) {
 func (b *Bus) History() []Event {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	out := make([]Event, len(b.history))
-	copy(out, b.history)
-	return out
+	return b.historyLocked()
+}
+
+// historyLocked — обе истории одним списком по порядку номеров.
+func (b *Bus) historyLocked() []Event {
+	c, l := b.conns.list, b.logs.list
+	out := make([]Event, 0, len(c)+len(l))
+	for len(c) > 0 && len(l) > 0 {
+		if c[0].seq < l[0].seq {
+			out, c = append(out, c[0]), c[1:]
+		} else {
+			out, l = append(out, l[0]), l[1:]
+		}
+	}
+	return append(append(out, c...), l...)
 }
 
 func (b *Bus) Publish(e Event) {
@@ -166,16 +237,18 @@ func (b *Bus) Publish(e Event) {
 		e.Time = time.Now()
 	}
 	b.mu.Lock()
+	b.seq++
+	e.seq = b.seq
 	// Статистика, ход теста скорости и построчный вывод мастера настройки
 	// сервера идут часто и в истории не нужны: иначе они вытеснят из неё
 	// осмысленные сообщения. Окно, открытое посреди настройки сервера, всё
 	// равно должно оставаться открытым — поток событий и так не прервётся.
-	if e.Kind != KindStats && e.Kind != KindSpeed && e.Kind != KindVpsSetup && e.Kind != KindCore &&
-		e.Kind != KindConfig {
-		b.history = append(b.history, e)
-		if len(b.history) > b.maxHist {
-			b.history = b.history[len(b.history)-b.maxHist:]
-		}
+	switch e.Kind {
+	case KindStats, KindSpeed, KindVpsSetup, KindCore, KindConfig:
+	case KindConn:
+		b.conns.add(e)
+	default:
+		b.logs.add(e)
 	}
 	for ch := range b.subs {
 		select {

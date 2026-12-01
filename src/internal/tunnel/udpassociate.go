@@ -17,7 +17,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"sync/atomic"
+
+	"sshtunnel/internal/core"
 )
 
 func (t *Tunnel) handleSOCKS5UDPAssociate(conn net.Conn) {
@@ -25,10 +28,12 @@ func (t *Tunnel) handleSOCKS5UDPAssociate(conn net.Conn) {
 	if relay == nil {
 		// Выключено в настройках либо ретранслятор недоступен — то же самое,
 		// что видит клиент, если бы прокси вообще не умел ASSOCIATE.
+		t.udpDropped(flow{c: core.Conn{Target: "SOCKS5"}}, t.udpRelayWhyNot())
 		writeSOCKS5Reply(conn, 0x01)
 		conn.Close()
 		return
 	}
+	proc, pid := lookupProcess(conn)
 
 	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -73,6 +78,7 @@ func (t *Tunnel) handleSOCKS5UDPAssociate(conn net.Conn) {
 	go func() {
 		defer close(readDone)
 		buf := make([]byte, 65535)
+		known := map[string]bool{}
 		for {
 			n, from, err := pc.ReadFromUDP(buf)
 			if err != nil {
@@ -83,7 +89,31 @@ func (t *Tunnel) handleSOCKS5UDPAssociate(conn net.Conn) {
 			if err != nil {
 				continue // битый пакет от приложения — просто игнорируем этот
 			}
+			// Начало разговора с новым адресом — в журнал. Список знакомых
+			// ограничен: переполнился — начинаем заново, строк всё равно не
+			// больше предела (loglimit).
+			target := net.JoinHostPort(host, strconv.Itoa(int(port)))
+			if !known[target] {
+				if len(known) >= 256 {
+					clear(known)
+				}
+				known[target] = true
+				t.udpOpened(flow{proc: proc, pid: pid, c: core.Conn{Process: proc, Target: target}})
+			}
 			relay.Send(sessionID, host, port, data)
+		}
+	}()
+
+	// Ретранслятор закрыт (галочку выключили, связь оборвалась) —
+	// ассоциации больше нет, и программа должна узнать об этом сразу.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-relay.Done():
+			pc.Close()
+			conn.Close()
+		case <-stop:
 		}
 	}()
 

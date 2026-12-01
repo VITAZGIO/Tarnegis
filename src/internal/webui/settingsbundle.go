@@ -43,6 +43,7 @@ func (s *Server) handleSettingsExport(w http.ResponseWriter, r *http.Request) {
 		SetEnvVars:       cfg.SetEnvVars,
 	}
 	for i, p := range cfg.Profiles {
+		udp := p.UDPRelayEnabled
 		// В выгрузке у каждого сервера — действующие правила (общие
 		// настройки программы, ТЗ 32): так её поймут и прежние версии.
 		p = cfg.Resolve(p)
@@ -50,8 +51,8 @@ func (s *Server) handleSettingsExport(w http.ResponseWriter, r *http.Request) {
 			Name: p.Name, Flag: p.Flag, Host: p.Host, SSHPort: p.SSHPort, User: p.User,
 			SocksPort: p.SocksPort, HTTPPort: p.HTTPPort, PoolSize: p.PoolSize,
 			FilterMode: p.FilterMode, FilterApps: p.FilterApps, DirectHosts: p.DirectHosts,
-			LocalViaTunnel: p.LocalViaTunnel,
-			Panel:          p.Panel, ClientID: p.ClientID, DeviceName: p.DeviceName,
+			LocalViaTunnel: p.LocalViaTunnel, UDPRelayEnabled: &udp,
+			Panel: p.Panel, ClientID: p.ClientID, DeviceName: p.DeviceName,
 			MeshKey:   exportMeshKey(p),
 			ExitVia:   exportExitRefs(cfg, p),
 			FromPanel: p.FromPanel,
@@ -134,8 +135,7 @@ func (s *Server) handleSettingsImport(w http.ResponseWriter, r *http.Request) {
 		p.SocksPort, p.HTTPPort, p.PoolSize = doc.SocksPort, doc.HTTPPort, doc.PoolSize
 		p.FilterMode, p.FilterApps = doc.FilterMode, doc.FilterApps
 		p.DirectHosts, p.LocalViaTunnel = doc.DirectHosts, doc.LocalViaTunnel
-		p.TunnelHosts, p.UDPRelayEnabled = doc.TunnelHosts, doc.UDPRelayEnabled
-		p.TunnelHosts, p.UDPRelayEnabled = doc.TunnelHosts, doc.UDPRelayEnabled
+		p.TunnelHosts, p.UDPRelayEnabled = doc.TunnelHosts, doc.UDPRelayOld()
 		p.Panel, p.ClientID, p.DeviceName = doc.Panel, doc.ClientID, doc.DeviceName
 		importMeshKey(&p, doc.MeshKey)
 		if b.Device != nil && doc.FromPanel == b.Device.ID {

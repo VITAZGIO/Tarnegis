@@ -39,7 +39,9 @@ type Doc struct {
 	TunnelHosts    []string `json:"tunnelHosts,omitempty"`
 	LocalViaTunnel bool     `json:"localViaTunnel"`
 	// UDPRelayEnabled — пробрасывать UDP через ретранслятор этого сервера.
-	UDPRelayEnabled bool `json:"udpRelayEnabled,omitempty"`
+	// Новые файлы пишут значение явно, и «выключено» тоже (старые версии
+	// читают его как раньше). nil — поля нет: см. UDPRelay и UDPRelayOld.
+	UDPRelayEnabled *bool `json:"udpRelayEnabled,omitempty"`
 	// KeyIncluded — явный флаг, а не просто «есть KeyContents или нет»: так
 	// файл без ключа (человек снял галочку при экспорте) не пытается молча
 	// сойти за файл с ключом из-за пустой строки.
@@ -67,6 +69,22 @@ type Doc struct {
 	// (ТЗ 48, только в полной выгрузке настроек вместе с Bundle.Device).
 	FromPanel string `json:"fromPanel,omitempty"`
 }
+
+// UDPRelay — галочка UDP при импорте одного сервера. Поля нет в двух
+// случаях: файл выдала панель (она его не пишет) — это новый сервер, у него
+// UDP включён; или файл сделала старая версия программы, которая пропускала
+// «выключено», — выключен.
+func (d Doc) UDPRelay() bool {
+	if d.UDPRelayEnabled != nil {
+		return *d.UDPRelayEnabled
+	}
+	return d.Panel != "" || d.ClientID != ""
+}
+
+// UDPRelayOld — то же для сервера из полной выгрузки (Bundle). Её делает
+// только программа, поэтому пропущенное поле — всегда «выключено», даже у
+// сервера, который когда-то выдала панель.
+func (d Doc) UDPRelayOld() bool { return d.UDPRelayEnabled != nil && *d.UDPRelayEnabled }
 
 // ExitRef — ссылка на сервер цепочки выхода.
 type ExitRef struct {

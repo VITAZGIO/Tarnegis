@@ -42,7 +42,10 @@ import (
 // всех серверов). Зовётся до StartCore (после Configure); на поднятом
 // туннеле дополнительные серверы меняются сразу, а цепочка — со следующим
 // подключением (её меняет переподключение, как на ПК).
+//
+// Галочка UDP действует сразу, см. SetUDPRelay.
 func (t *Tunnel) SetProfiles(profilesJSON, activeID string, udpRelay bool) error {
+	t.SetUDPRelay(udpRelay)
 	var list []config.Profile
 	if s := strings.TrimSpace(profilesJSON); s != "" {
 		if err := json.Unmarshal([]byte(s), &list); err != nil {
@@ -81,6 +84,21 @@ func (t *Tunnel) SetProfiles(profilesJSON, activeID string, udpRelay bool) error
 	t.mu.Unlock()
 	t.applyExtras()
 	return nil
+}
+
+// SetUDPRelay — галочка «Пробрасывать UDP» на ходу (ТЗ 59, см.
+// tunnel.SetUDPRelay): без переподключения, выключенная закрывает живые
+// потоки через сервер, и напрямую они не уходят. Заданная до StartCore или
+// во время него применяется, когда туннель поднимется.
+func (t *Tunnel) SetUDPRelay(on bool) {
+	// Под замком: из двух правок подряд последней применяется последняя.
+	// tunnel.SetUDPRelay сети не ждёт.
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.cfg.UDPRelayEnabled = on
+	if t.core != nil {
+		t.core.SetUDPRelay(on)
+	}
 }
 
 // meshServersLocked — дополнительные серверы для MeshLinks. Под t.mu.

@@ -118,7 +118,9 @@ class AppProfiles(context: Context, private val settings: Settings) {
         settings.adBlockEnabled = false
         settings.adBlockSources = ""
         settings.adBlockAllowlist = ""
-        settings.udpRelayEnabled = false
+        // Галочка одна на все серверы и осталась бы от прежнего профиля, а
+        // новый начинается со значений по умолчанию: UDP включён (ТЗ 59).
+        settings.udpRelayEnabled = Settings.UDP_RELAY_DEFAULT
         settings.showServerPicker = true
     }
 }
