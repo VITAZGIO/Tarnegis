@@ -31,6 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Проверить скрипты страниц
+        run: node src/tools/checkjs/checkjs.js
+
       - name: Go
         uses: actions/setup-go@v5
         with:
