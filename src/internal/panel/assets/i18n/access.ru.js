@@ -31,6 +31,7 @@ Object.assign(I18N.ru, {
   ev_rename_net:'Сеть {n} теперь называется «{t}»',
   ev_rename_net_clear:'У сети {n} убрано имя',
   ev_forget:'{d} убрано из сети',
+  ev_host:'{d} снова под чистым именем: {t}',
   ev_net_delete:'Сеть «{n}» удалена',
   ev_server_up:'Сервер {s} на связи',
   ev_server_down:'Сервер {s} пропал',

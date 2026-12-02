@@ -29,6 +29,16 @@ forwarding on the router is needed.
 - Devices connect **directly** when possible (faster), otherwise via the
   server.
 
+### Name with a tail
+
+If the `.mesh` name is already taken by another device, the new one gets a
+name with a tail (`name-1a2b.mesh`). The device list says under it which
+device holds the clean name. Often it is an old entry of the same computer —
+remove it in the server panel, and the device gets the clean name at once.
+The old name keeps leading to it for a week (the list shows «was: …»), so
+links, RDP and SSH do not break at once. If another device needs the old
+name, it gets it.
+
 ## Several servers
 
 A network can have several servers, all of them equal. Servers are linked in

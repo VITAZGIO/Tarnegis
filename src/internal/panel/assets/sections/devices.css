@@ -94,6 +94,7 @@ button.drow.on{background:color-mix(in srgb, var(--accent-muted) 22%, var(--card
 .dtop .pic svg{width:23px;height:23px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .dtop .nm{flex:1;min-width:0}
 .dtop .nm .n{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dtop .nm .h.was{font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dtop .nm .h{font:12px var(--mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dtop .nm input{width:100%;padding:5px 8px}
 .dpart{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}

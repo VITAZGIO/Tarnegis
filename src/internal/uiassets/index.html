@@ -250,6 +250,7 @@
   .devRow .rt{display:flex;flex-direction:column;align-items:flex-end;min-width:0;text-align:right}
   .devRow .dm,.devRow .ip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .devRow .dm{color:var(--accent);font-size:13px}
+  .devRow .was{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:11.5px}
   .devRow .ip{color:var(--dim);font-size:11.5px;margin-top:1px}
   .devRow.off,.devRow.off .dm{color:var(--dim)}
   .devRow.hit{outline:1px solid var(--ok);outline-offset:-1px}
@@ -2414,6 +2415,7 @@ const I18N = {
       'это порт 8080 здесь (Docker, веб-панели, SSH). Выключи на устройствах, к которым ходить не нужно, — '+
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
+    mesh_was:'раньше: {h}', mesh_busy:'имя занято другим устройством: {d}', mesh_busy_server:'имя занято сервером',
     mesh_click_copy_ip:'Нажми, чтобы скопировать адрес', mesh_grp_servers:'Серверы', copied_short:'Скопировано',
     to_top:'Наверх', dev_name:'Имя', dev_domain:'Домен', dev_domain_ip:'Домен · IP', mesh_no_peers:'Других устройств пока нет',
     mesh_new_confirm:'Создать новую сеть? Это устройство уйдёт из прежней, и остальным понадобится новый ключ.',
@@ -2827,6 +2829,7 @@ const I18N = {
     mesh_incoming_hint:'Then another device can open what listens here: e.g. "server.mesh:8080" is port 8080 on '+
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
+    mesh_was:'was: {h}', mesh_busy:'name taken by another device: {d}', mesh_busy_server:'name taken by a server',
     mesh_click_copy_ip:'Click to copy the address', mesh_grp_servers:'Servers', copied_short:'Copied',
     to_top:'Top', dev_name:'Name', dev_domain:'Domain', dev_domain_ip:'Domain · IP', mesh_no_peers:'No other devices yet',
     mesh_new_confirm:'Create a new network? This device will leave the old one, and the others will need the new key.',
@@ -5230,7 +5233,8 @@ function renderMesh(st){
     row.querySelector('.n').textContent = p.name + (p.direct ? ' · ' + tr('mesh_path_direct') +
       (p.directRttMs ? ' · ' + (p.directRttMs < 10 ? p.directRttMs.toFixed(1) : Math.round(p.directRttMs)) + ' ms' : '') : '') +
       (p.noCommon ? ' · ' + tr('mesh_no_common') + ' (' + (p.elsewhere || []).join(', ') + ')' :
-        (!p.direct && (p.servers || []).length > 1 ? ' · ' + tr('mesh_via') + ' ' + p.servers.join(', ') : ''));
+        (!p.direct && (p.servers || []).length > 1 ? ' · ' + tr('mesh_via') + ' ' + p.servers.join(', ') : '')) +
+      nameNote(p);
     const ipEl = row.querySelector('.ip');
     ipEl.textContent = p.ip;
     ipEl.title = tr('mesh_click_copy_ip');
@@ -5281,6 +5285,13 @@ function renderDevRows(peers){
     g.list.forEach((p, i) => box.appendChild(devRow(p, i % 2 === 0)));
   });
 }
+// nameNote — про имя (ТЗ 62): прежнее, пока ведёт сюда, или почему имя с
+// хвостом (чистое держит другое устройство или сервер).
+function nameNote(p){
+  if(p.was) return ' · ' + fillTr('mesh_was', {h: p.was + '.mesh'});
+  if(p.busy) return ' · ' + (p.busy === 'server' ? tr('mesh_busy_server') : fillTr('mesh_busy', {d: p.busy}));
+  return '';
+}
 // devRow — строка таблицы. Нажатие на строку копирует домен, на адрес —
 // адрес; «Скопировано» ложится поверх скопированного (flashCopied).
 function devRow(p, alt){
@@ -5289,9 +5300,11 @@ function devRow(p, alt){
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   row.className = 'devRow' + (alt ? ' alt' : '') + (p.online ? '' : ' off');
-  row.title = tr('mesh_click_copy');
+  row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '
+');
   row.innerHTML = '<span class="nm"></span><span class="rt"><span class="dm"></span><span class="ip"></span></span>';
   row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '');
+  if(p.was) dmNote(row, p);
   const dmEl = row.querySelector('.dm'), ipEl = row.querySelector('.ip');
   dmEl.textContent = dom;
   ipEl.textContent = p.ip || '';
@@ -5303,6 +5316,13 @@ function devRow(p, alt){
   row.onkeydown = ev => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); row.onclick(); } };
   ipEl.onclick = ev => { ev.stopPropagation(); copy(p.ip, ipEl); };
   return row;
+}
+// dmNote — под доменом строки таблицы тусклое «раньше: …» (ТЗ 62).
+function dmNote(row, p){
+  const n = document.createElement('span');
+  n.className = 'was';
+  n.textContent = fillTr('mesh_was', {h: p.was + '.mesh'});
+  row.querySelector('.dm').after(n);
 }
 setInterval(pollMesh, 3000);
 
