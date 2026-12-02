@@ -60,8 +60,9 @@ type Replica struct {
 	// текущего файла, уже переданные (обновляется по ходу передачи).
 	prog  *Progress
 	moved atomic.Int64
-	// back — сколько в этом проходе возвращено с сервера (только чтение).
-	back int
+	// back — сколько в этом проходе возвращено с сервера (только чтение),
+	// hid — сколько убрано по «Не отдавать».
+	back, hid int
 	// legacy — вести себя как клиент до ТЗ 61 (уровня не знает): только
 	// для теста «старый клиент на только чтение».
 	legacy bool
@@ -123,6 +124,9 @@ type Status struct {
 	// Write — подпапки, где писать можно.
 	ReadOnly bool     `json:"readOnly,omitempty"`
 	Write    []string `json:"write,omitempty"`
+	// Hide — что владелец этому устройству не отдаёт (ТЗ 63): пути из его
+	// правил, без имён скрытых файлов.
+	Hide []string `json:"hide,omitempty"`
 }
 
 // Progress — ход сверки по настоящей передаче: Files/Bytes — сколько
@@ -192,6 +196,9 @@ func (r *Replica) setStatus(s Status) {
 	if a := r.st.Access; a != nil && a.RO {
 		s.ReadOnly, s.Write = true, append([]string{}, a.Write...)
 	}
+	if a := r.st.Access; a != nil && len(a.Hide) > 0 {
+		s.Hide = append([]string{}, a.Hide...)
+	}
 	r.smu.Lock()
 	r.status = s
 	r.smu.Unlock()
@@ -251,6 +258,16 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 		r.st.Remote = map[string]remFile{}
 		r.st.Cursor = 0
 		r.st.Epoch = rep.Epoch
+		ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		rep, err = r.R.Index(ictx, r.Folder, 0, 0)
+		cancel()
+	}
+	prevHide := hideOf(r.st.Access)
+	if err == nil && r.st.Cursor > 0 && !sameStrings(prevHide, hideOf(rep.Access)) {
+		// Владелец поменял «Не отдавать» (ТЗ 63): открытое снова приходит
+		// только в полном индексе — номера этих файлов давно позади.
+		r.st.Remote = map[string]remFile{}
+		r.st.Cursor = 0
 		ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		rep, err = r.R.Index(ictx, r.Folder, 0, 0)
 		cancel()
@@ -353,11 +370,19 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 	did, pending, ops := false, 0, 0
 	var firstErr error
 	lastSave := time.Now()
-	r.back = 0
+	r.back, r.hid = 0, 0
 	for _, p := range list {
 		if ctx.Err() != nil {
 			firstErr = ctx.Err()
 			break
+		}
+		if r.hidden(p) {
+			// «Не отдавать» (ТЗ 63): полученное с сервера убрать, своё не
+			// трогать и никуда не слать.
+			if r.dropHidden(p, local[p]) {
+				did = true
+			}
+			continue
 		}
 		r.moved.Store(0)
 		act, aerr := r.reconcile(ctx, p, local[p], disk[p])
@@ -381,6 +406,10 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 	}
 	if firstErr == nil {
 		r.st.LastOK = r.clock().Unix()
+	}
+	if r.hid > 0 {
+		r.event("hidden", fmt.Sprintf("«%s»: владелец больше не отдаёт часть папки — убрано с этого устройства: %d",
+			filepath.Base(r.Path), r.hid))
 	}
 	if r.back > 0 {
 		// Одна строка на проход, без имён файлов.
@@ -411,7 +440,7 @@ func (r *Replica) startProgress(list []string, local map[string]string, disk map
 	work := map[string]int64{}
 	pr := &Progress{Started: time.Now().UnixMilli()}
 	for _, p := range list {
-		if isDir(p) {
+		if isDir(p) || r.hidden(p) {
 			continue
 		}
 		lh, rm := local[p], r.st.Remote[p]
@@ -700,6 +729,11 @@ func (r *Replica) pushDelete(ctx context.Context, p string, s repFile) error {
 // заменить (оно есть на сервере).
 func (r *Replica) pull(ctx context.Context, p, lh string, s repFile, rm remFile) error {
 	dst := full(r.Path, p)
+	if !rm.Del && rm.Hash == "" {
+		// Сервер о файле молчит (его нет в индексе, например скрыт для
+		// этого устройства, ТЗ 63): скачивать нечего, удалять — не повод.
+		return nil
+	}
 	if isDir(p) {
 		if rm.Del {
 			if lh != "" {

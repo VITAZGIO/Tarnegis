@@ -576,6 +576,101 @@ func (h *Hub) Index(id string, since int64, wait time.Duration, done <-chan stru
 	}
 }
 
+// TreeItem — строка дерева папки (ТЗ 63): папка или файл. У папки Count —
+// сколько в ней файлов (со вложенными), Size — их размер.
+type TreeItem struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	Dir   bool   `json:"dir,omitempty"`
+	Count int    `json:"count,omitempty"`
+	Size  int64  `json:"size"`
+}
+
+// maxTree — сколько строк отдаёт Tree за раз.
+const maxTree = 2000
+
+// Tree — что лежит прямо в dir ("" — корень) по индексу сервера, папки
+// первыми; q — поиск по имени во всей папке (тогда dir не важен). Диск не
+// читается. more — список обрезан.
+func (h *Hub) Tree(id, dir, q string) (items []TreeItem, more bool, err error) {
+	f, err := h.folder(id)
+	if err != nil {
+		return nil, false, err
+	}
+	dir = strings.Trim(strings.ReplaceAll(dir, `\`, "/"), "/")
+	if dir != "" {
+		if _, ok := cleanRel(dir); !ok {
+			return nil, false, errors.New("плохой путь")
+		}
+	}
+	q = strings.ToLower(strings.TrimSpace(q))
+	by := map[string]*TreeItem{}
+	add := func(p string, isdir bool) *TreeItem {
+		it := by[p]
+		if it == nil {
+			it = &TreeItem{Name: path.Base(p), Path: p, Dir: isdir}
+			by[p] = it
+		}
+		return it
+	}
+	f.mu.Lock()
+	for p, fi := range f.ix.Files {
+		if fi.Deleted || f.ig.Match(p, isDir(p)) {
+			continue
+		}
+		rel := strings.TrimSuffix(p, "/")
+		if q != "" {
+			if strings.Contains(strings.ToLower(path.Base(rel)), q) {
+				it := add(rel, isDir(p))
+				if !isDir(p) {
+					it.Size = fi.Size
+				}
+			}
+			continue
+		}
+		pre := ""
+		if dir != "" {
+			pre = dir + "/"
+			if !strings.HasPrefix(rel, pre) {
+				continue
+			}
+		}
+		rest := rel[len(pre):]
+		if rest == "" {
+			continue
+		}
+		if i := strings.IndexByte(rest, '/'); i >= 0 {
+			it := add(pre+rest[:i], true)
+			if !isDir(p) {
+				it.Count++
+				it.Size += fi.Size
+			}
+		} else if isDir(p) {
+			add(pre+rest, true)
+		} else {
+			it := add(pre+rest, false)
+			it.Size = fi.Size
+		}
+	}
+	f.mu.Unlock()
+	for _, it := range by {
+		items = append(items, *it)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Dir != items[j].Dir {
+			return items[i].Dir
+		}
+		return strings.ToLower(items[i].Path) < strings.ToLower(items[j].Path)
+	})
+	if len(items) > maxTree {
+		items, more = items[:maxTree], true
+	}
+	if items == nil {
+		items = []TreeItem{}
+	}
+	return items, more, nil
+}
+
 // maxDirs — сколько подпапок отдаёт Dirs (выбор подпапки на странице).
 const maxDirs = 5000
 
@@ -679,6 +774,38 @@ func (h *Hub) OpenVersion(id, blob string) (*os.File, error) {
 }
 
 var errChanged = errors.New("файл на сервере уже другой")
+
+var (
+	errNoVersion = errors.New("такой версии уже нет")
+	errResolved  = errors.New("конфликт уже решён")
+)
+
+// versionPath — путь файла версии blob ("" — нет такой).
+func (h *Hub) versionPath(id, blob string) string {
+	f, err := h.folder(id)
+	if err != nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, v := range f.ix.Versions {
+		if v.Blob == blob {
+			return v.Path
+		}
+	}
+	return ""
+}
+
+// conflictOrig — основной файл, если p — копия конфликта ("" — нет).
+func (h *Hub) conflictOrig(id, p string) string {
+	f, err := h.folder(id)
+	if err != nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ix.Conflicts[p].Orig
+}
 
 // partPath — куда копится загрузка (dev, rel, hash) — у каждой своё место,
 // докачка продолжает с конца.
