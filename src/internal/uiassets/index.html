@@ -5300,8 +5300,7 @@ function devRow(p, alt){
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   row.className = 'devRow' + (alt ? ' alt' : '') + (p.online ? '' : ' off');
-  row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '
-');
+  row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '\n');
   row.innerHTML = '<span class="nm"></span><span class="rt"><span class="dm"></span><span class="ip"></span></span>';
   row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '');
   if(p.was) dmNote(row, p);
