@@ -60,6 +60,12 @@ type Device struct {
 	AutoUpdT int64  `json:"autoUpdT,omitempty"`
 	UpdSt    string `json:"updSt,omitempty"`
 	Mine     bool   `json:"mine,omitempty"`
+	// ТЗ 62: прежнее имя, пока ещё ведёт к устройству (WasUntil — до
+	// какого времени, unix), и кто держит чистое имя, если у устройства
+	// имя с хвостом ("server" — имя сервера). Старый meshd не присылает.
+	WasHost  string `json:"wasHost,omitempty"`
+	WasUntil int64  `json:"wasUntil,omitempty"`
+	Busy     string `json:"busy,omitempty"`
 }
 
 // ProfileRef — сервер, для которого у устройства есть профиль (ключ

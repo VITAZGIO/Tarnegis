@@ -89,6 +89,13 @@ func findPeer(addr string, list []mesh.Peer) (mesh.Peer, bool) {
 			return p, true
 		}
 	}
+	// Прежнее имя (ТЗ 62): устройство вернуло себе чистое, запись помнит
+	// старое — пока его не носит другое устройство.
+	for _, p := range list {
+		if err != nil && p.IP.IsValid() && p.Was != "" && p.Was == name {
+			return p, true
+		}
+	}
 	return mesh.Peer{}, false
 }
 

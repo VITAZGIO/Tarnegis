@@ -191,6 +191,11 @@ type Peer struct {
 	Servers   []string `json:"servers,omitempty"`
 	Elsewhere []string `json:"elsewhere,omitempty"`
 	NoCommon  bool     `json:"noCommon,omitempty"`
+	// Was — прежнее имя (ТЗ 62): устройство вернуло себе чистое, а старое
+	// ещё неделю ведёт к нему. Busy — почему у него имя с хвостом: чистое
+	// держит устройство с этим именем ("server" — это имя сервера).
+	Was  string `json:"was,omitempty"`
+	Busy string `json:"busy,omitempty"`
 }
 
 // ServerStatus — одно управляющее соединение с сервером сети.
@@ -456,6 +461,8 @@ type wirePeer struct {
 	Online   bool         `json:"online"`
 	LastSeen int64        `json:"lastSeen,omitempty"`
 	On       []wireServer `json:"on,omitempty"`
+	Was      string       `json:"was,omitempty"`
+	Busy     string       `json:"busy,omitempty"`
 }
 
 // wireServer — сервер в welcome и в отчёте op on.
@@ -1333,7 +1340,7 @@ func (c *Client) rebuildLocked() {
 			if e.p.Host == "" || (live && !e.live) {
 				last, id := e.p.LastSeen, e.p.ID
 				e.p = Peer{ID: wp.ID, Name: wp.Name, Host: wp.Host, IP: ip, LastSeen: wp.LastSeen,
-					Platform: wp.Platform, OS: wp.OS, Via: wp.Via}
+					Platform: wp.Platform, OS: wp.OS, Via: wp.Via, Was: wp.Was, Busy: wp.Busy}
 				if last > e.p.LastSeen {
 					e.p.LastSeen = last
 				}
@@ -1345,6 +1352,9 @@ func (c *Client) rebuildLocked() {
 			}
 			if e.p.ID == "" {
 				e.p.ID = wp.ID
+			}
+			if e.p.Was == "" && wp.Host == e.p.Host {
+				e.p.Was = wp.Was // прежнее имя знает хотя бы один сервер
 			}
 			if live {
 				e.live = true
@@ -1375,6 +1385,7 @@ func (c *Client) rebuildLocked() {
 			if c.status.Self.Host == "" {
 				c.status.Self.Host = p.Host
 			}
+			c.status.Self.Was, c.status.Self.Busy = p.Was, p.Busy
 		}
 		if !e.live && !p.Self {
 			for id, name := range e.others {
@@ -1657,6 +1668,16 @@ func (c *Client) Resolve(name string) (netip.Addr, bool) {
 		if p.Host == name {
 			return p.IP, true
 		}
+	}
+	// Прежнее имя (ТЗ 62) — только если его не носит ни одно устройство:
+	// настоящее имя всегда главнее.
+	for _, p := range c.status.Peers {
+		if p.Was != "" && p.Was == name {
+			return p.IP, true
+		}
+	}
+	if c.status.Self.Was == name && name != "" && c.status.Self.IP.IsValid() {
+		return c.status.Self.IP, true
 	}
 	return netip.Addr{}, false
 }

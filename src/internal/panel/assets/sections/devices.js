@@ -186,6 +186,10 @@ function renderDetail(){
   const hh = el('div', 'h');
   hh.appendChild(d ? copyable(el('span', '', d.host + '.mesh'), d.host + '.mesh', {hint: 'copy_name_hint'}) : document.createTextNode(c.username || ''));
   nm.appendChild(hh);
+  // ТЗ 62: прежнее имя, пока ведёт сюда, или почему имя с хвостом.
+  const note = d && (d.wasHost ? fill('dev_was', {h: d.wasHost + '.mesh'})
+    : d.busy ? (d.busy === 'server' ? t('dev_busy_server') : fill('dev_busy', {d: d.busy})) : '');
+  if (note) nm.appendChild(el('div', 'h was', note));
   top.appendChild(nm);
   if (d){
     const pencil = el('button', 'icon-btn');

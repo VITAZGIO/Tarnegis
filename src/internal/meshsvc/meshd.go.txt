@@ -157,6 +157,12 @@ const (
 	// forgetAfter — устройство, которое не появлялось столько времени,
 	// забывается, и его адрес может достаться новому.
 	forgetAfter = 180 * 24 * time.Hour
+	// wasKeep — сколько прежнее имя устройства с хвостом ещё ведёт к нему,
+	// когда оно получило чистое имя (ТЗ 62): неделя — чтобы ссылки,
+	// конфиги SSH и записи удалённого стола успели пережить переезд, даже
+	// если устройство пару дней было выключено. Имя, нужное другому
+	// устройству, отдаётся ему сразу.
+	wasKeep = 7 * 24 * time.Hour
 	// pingEvery — как часто сервер сам меряет задержку до устройства.
 	pingEvery = 15 * time.Second
 	// quietPingEvery/quietIdle — то же для дополнительного соединения
@@ -353,6 +359,11 @@ type peer struct {
 	// этот и тот (имя того сервера; meshd 7). Старые устройства поле не
 	// читают — и так звонят через этот сервер.
 	Relay string `json:"relay,omitempty"`
+	// Was — прежнее имя (ТЗ 62): ещё ведёт к этому устройству. Busy —
+	// почему имя с хвостом: чистое держит устройство с этим именем.
+	// Старые устройства поля не читают.
+	Was  string `json:"was,omitempty"`
+	Busy string `json:"busy,omitempty"`
 }
 
 // ---------- состояние ----------
@@ -405,11 +416,21 @@ type device struct {
 	AutoUpd  string `json:"autoUpd,omitempty"`
 	AutoUpdT int64  `json:"autoUpdT,omitempty"`
 	UpdSt    string `json:"updSt,omitempty"`
+	// WasHost — прежнее имя с хвостом, когда устройство вернуло себе
+	// чистое (ТЗ 62); до WasUntil (unix) оно тоже ведёт сюда, если его не
+	// занял никто другой.
+	WasHost  string `json:"wasHost,omitempty"`
+	WasUntil int64  `json:"wasUntil,omitempty"`
 
 	// claims — устройство само называет адрес (новый клиент): при споре ему
 	// хватает сообщения readdress, старого приходится переподключать.
-	claims      bool
-	quiet       bool
+	claims bool
+	quiet  bool
+	// keepClaim — разбирается op self: имя, которое устройство назвало,
+	// принять как есть, если свободно (ТЗ 62). Это имя оно уже взяло у
+	// другого сервера сети; поменять его здесь на чистое — и два сервера с
+	// разным видом на чистое имя перекидывали бы устройство туда-сюда.
+	keepClaim   bool
 	ctrl        *ctrlConn
 	connectedAt time.Time
 	direct      []directLink // прямые соединения (по отчёту устройства)
@@ -741,7 +762,7 @@ func (s *server) peersLocked(n *network, me *device) []peer {
 			continue
 		}
 		p := peer{ID: peerID(d.ID), Name: d.displayName(), Host: d.Host, IP: d.IP, Online: d.ctrl != nil,
-			Platform: d.Platform, OS: d.OS, Via: d.Via}
+			Platform: d.Platform, OS: d.OS, Via: d.Via, Was: s.wasLocked(n, d), Busy: s.busyLocked(n, d)}
 		for _, o := range d.On {
 			p.On = append(p.On, serverSeen{ID: o.ID, Name: o.Name})
 		}
@@ -1545,6 +1566,11 @@ type adminDevice struct {
 	AutoUpdT int64  `json:"autoUpdT,omitempty"`
 	UpdSt    string `json:"updSt,omitempty"`
 	Mine     bool   `json:"mine,omitempty"`
+	// ТЗ 62: прежнее имя, пока ведёт сюда (WasUntil — до какого времени), и
+	// кто держит чистое имя, если у устройства хвост.
+	WasHost  string `json:"wasHost,omitempty"`
+	WasUntil int64  `json:"wasUntil,omitempty"`
+	Busy     string `json:"busy,omitempty"`
 }
 
 type adminNetwork struct {
@@ -1657,6 +1683,10 @@ func (s *server) adminState() adminState {
 				AutoUpdT:  d.AutoUpdT,
 				UpdSt:     d.UpdSt,
 				Mine:      s.mineLocked(d),
+				Busy:      s.busyLocked(n, d),
+			}
+			if w := s.wasLocked(n, d); w != "" {
+				ad.WasHost, ad.WasUntil = w, d.WasUntil
 			}
 			if d.ctrl != nil {
 				ad.ConnectedAt = unixOrZero(d.connectedAt)
@@ -1717,6 +1747,8 @@ func (s *server) rename(netID, devID, alias string) error {
 	d.AliasT = s.now().Unix()
 	s.hostLocked(netID, n, d, "")
 	s.emitLocked(event{Type: "rename", Net: netID, Device: devID, Text: d.displayName()})
+	// Прежнее имя освободилось — кто-то мог ждать его чистым (ТЗ 62).
+	s.reclaimLocked(netID, n)
 	// Новый клиент запомнит имя и отнесёт его на остальные серверы сети.
 	if d.ctrl != nil {
 		d.ctrl.send(msg{Op: "alias", Alias: d.Alias, AliasT: d.AliasT, Host: d.Host})
@@ -1752,6 +1784,9 @@ func (s *server) forget(netID, devID string) error {
 		n.EmptySince = s.now().Unix()
 	}
 	s.emitLocked(event{Type: "forget", Net: netID, Device: devID, Text: d.displayName()})
+	// Имя убранного свободно: устройство с тем же именем и хвостом получает
+	// чистое сразу (ТЗ 62).
+	s.reclaimLocked(netID, n)
 	s.broadcastLocked(n)
 	s.markDirty()
 	return nil
@@ -2760,33 +2795,64 @@ func (s *server) claimLocked(nid string, n *network, d *device, ip, host string,
 	s.hostLocked(nid, n, d, host)
 }
 
+// baseHost — чистое имя устройства (от его имени для людей).
+func baseHost(d *device) string {
+	if b := hostLabel(d.displayName()); b != "" {
+		return b
+	}
+	return "device"
+}
+
+// tailOf — хвосты из id устройства: короткий и длинный.
+func tailOf(d *device) (string, string) {
+	h := sha256.Sum256([]byte(d.ID))
+	t := hex.EncodeToString(h[:4])
+	return t[:4], t
+}
+
+// tailed — host — чистое имя устройства d с его же хвостом.
+func tailed(d *device, host string) bool {
+	base := baseHost(d)
+	t4, t8 := tailOf(d)
+	return host == base+"-"+t4 || host == base+"-"+t8
+}
+
+// holderHostLocked — кто, кроме d, держит имя h.
+func holderHostLocked(n *network, h string, d *device) *device {
+	for _, o := range n.Devices {
+		if o != d && o.Host == h {
+			return o
+		}
+	}
+	return nil
+}
+
 // hostLocked выбирает имя устройства: названное им самим (если оно от его
 // же имени), иначе от имени; занято более сильным — с хвостом из id.
+// Чистое имя свободно — берётся оно, даже если устройство называет своё с
+// хвостом (ТЗ 62): иначе однажды полученный хвост оставался навсегда.
+// Кроме op self (keepClaim): там имя уже решено другим сервером сети.
 func (s *server) hostLocked(nid string, n *network, d *device, claim string) {
-	base := hostLabel(d.displayName())
-	if base == "" {
-		base = "device"
-	}
+	base := baseHost(d)
 	want := base
 	if claim != "" && hostLabel(claim) == claim && (claim == base || strings.HasPrefix(claim, base+"-")) {
 		want = claim
 	}
 	servers := s.serverLabelsLocked()
-	holderOf := func(h string) *device {
-		for _, o := range n.Devices {
-			if o != d && o.Host == h {
-				return o
-			}
-		}
-		return nil
+	if want != base && !d.keepClaim && !servers[base] && holderHostLocked(n, base, d) == nil {
+		want = base
 	}
-	h := sha256.Sum256([]byte(d.ID))
-	tail := hex.EncodeToString(h[:4])
-	for _, c := range []string{want, base, base + "-" + tail[:4], base + "-" + tail} {
+	prev := d.Host
+	if prev == "" {
+		prev = claim
+	}
+	defer s.hostChangedLocked(nid, n, d, prev)
+	t4, t8 := tailOf(d)
+	for _, c := range []string{want, base, base + "-" + t4, base + "-" + t8} {
 		if servers[c] {
 			continue
 		}
-		o := holderOf(c)
+		o := holderHostLocked(n, c, d)
 		if o == nil {
 			d.Host = c
 			return
@@ -2802,6 +2868,90 @@ func (s *server) hostLocked(nid string, n *network, d *device, claim string) {
 		}
 	}
 	d.Host = s.uniqueHostLocked(n, d.ID, d.displayName())
+}
+
+// hostChangedLocked — после выбора имени d (prev — что было или что оно
+// называло): имя, которое теперь держит d, ничьим прежним больше не
+// служит; переезд со своего хвоста на чистое — прежнее имя живёт ещё
+// wasKeep, в журнал — строка.
+func (s *server) hostChangedLocked(nid string, n *network, d *device, prev string) {
+	for _, o := range n.Devices {
+		if o != d && o.WasHost != "" && o.WasHost == d.Host {
+			o.WasHost, o.WasUntil = "", 0
+		}
+	}
+	if d.WasHost == d.Host {
+		d.WasHost, d.WasUntil = "", 0
+	}
+	if prev == "" || prev == d.Host || d.Host != baseHost(d) || !tailed(d, prev) {
+		return
+	}
+	d.WasHost, d.WasUntil = prev, s.now().Add(wasKeep).Unix()
+	s.emitLocked(event{Type: "host", Net: nid, Device: d.ID, Text: prev + ".mesh → " + d.Host + ".mesh"})
+}
+
+// reclaimLocked — устройства на своём имени с хвостом получают чистое,
+// если оно освободилось (убрали устройство, переименовали). Сильные —
+// первыми: из двух одноимённых чистое достаётся тому же, кому досталось бы
+// при споре, и туда-сюда имена не ходят. Новому клиенту — readdress со
+// своим адресом и новым именем; старый (сам имени не называет) узнает его
+// при следующем подключении, остальные видят новое имя сразу, а прежнее
+// ещё неделю ведёт к нему.
+func (s *server) reclaimLocked(nid string, n *network) {
+	servers := s.serverLabelsLocked()
+	var list []*device
+	for _, d := range n.Devices {
+		if tailed(d, d.Host) {
+			list = append(list, d)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return wins(list[i], sinceOf(list[i]), list[j]) })
+	changed := false
+	for _, d := range list {
+		base := baseHost(d)
+		if servers[base] || holderHostLocked(n, base, d) != nil {
+			continue
+		}
+		prev := d.Host
+		d.Host = base
+		s.hostChangedLocked(nid, n, d, prev)
+		changed = true
+		if d.ctrl != nil && d.claims {
+			d.ctrl.send(msg{Op: "readdress", IP: d.IP, Host: d.Host, Since: d.Since})
+		}
+	}
+	if changed {
+		s.broadcastLocked(n)
+		s.markDirty()
+	}
+}
+
+// wasLocked — прежнее имя d, если оно ещё живо и его не держит другое
+// устройство.
+func (s *server) wasLocked(n *network, d *device) string {
+	if d.WasHost == "" || d.WasHost == d.Host || s.now().Unix() >= d.WasUntil {
+		return ""
+	}
+	if holderHostLocked(n, d.WasHost, d) != nil || s.serverLabelsLocked()[d.WasHost] {
+		return ""
+	}
+	return d.WasHost
+}
+
+// busyLocked — почему у d имя с хвостом: имя устройства, которое держит
+// чистое (или «сервер», если это имя сервера). "" — хвоста нет.
+func (s *server) busyLocked(n *network, d *device) string {
+	if !tailed(d, d.Host) {
+		return ""
+	}
+	base := baseHost(d)
+	if o := holderHostLocked(n, base, d); o != nil {
+		return o.displayName()
+	}
+	if s.serverLabelsLocked()[base] {
+		return "server"
+	}
+	return ""
 }
 
 // readdressLocked — устройство o проиграло свой адрес: новый из его
@@ -2859,7 +3009,9 @@ func (s *server) selfMessage(nid string, n *network, d *device, c *ctrlConn, in 
 	}
 	d.claims = true
 	s.aliasLocked(d, in.Alias, in.AliasT)
+	d.keepClaim = true
 	s.claimLocked(nid, n, d, in.IP, in.Host, in.Since)
+	d.keepClaim = false
 	c.send(msg{Op: "self", IP: d.IP, Host: d.Host, Since: d.Since, Alias: d.Alias, AliasT: d.AliasT})
 	s.broadcastLocked(n)
 	s.markDirty()

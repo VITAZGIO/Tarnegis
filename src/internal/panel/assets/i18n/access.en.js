@@ -31,6 +31,7 @@ Object.assign(I18N.en, {
   ev_rename_net:'Network {n} is now called “{t}”',
   ev_rename_net_clear:'Network {n} name removed',
   ev_forget:'{d} removed from the network',
+  ev_host:'{d} has its clean name back: {t}',
   ev_net_delete:'Network “{n}” deleted',
   ev_server_up:'Server {s} is online',
   ev_server_down:'Server {s} went offline',

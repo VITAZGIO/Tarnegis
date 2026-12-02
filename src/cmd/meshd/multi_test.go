@@ -108,9 +108,11 @@ func TestСпорЗаИмяХвостИзID(t *testing.T) {
 	if hosts[0][0] != "noutbuk" || !strings.HasPrefix(hosts[0][1], "noutbuk-") {
 		t.Fatalf("имена %v: старому — noutbuk, новому — с хвостом", hosts[0])
 	}
-	// Хвост устройство приносит с собой — и сохраняет его.
+	// Хвост, который устройство приносит с собой через op self (его решил
+	// другой сервер), сохраняется. При подключении (hello) и свободном
+	// чистом имени — чистое (ТЗ 62, cleanname_test.go).
 	s, _ := testServer(t)
-	d := claim(s, "net", emptyNet(s, "net"), "new", "Ноутбук", "198.19.1.2", hosts[0][1], now-5)
+	d := selfClaim(s, "net", emptyNet(s, "net"), "new", "Ноутбук", "198.19.1.2", hosts[0][1], now-5)
 	if d.Host != hosts[0][1] {
 		t.Fatalf("своё имя с хвостом не принято: %q", d.Host)
 	}

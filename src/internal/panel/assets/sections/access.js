@@ -162,6 +162,7 @@ function evText(e){
       if (e.device) return fill('ev_rename_dev', {d: e.text || d});
       return e.text ? fill('ev_rename_net', {n: evNet(e.net), t: e.text}) : fill('ev_rename_net_clear', {n: evNet(e.net)});
     case 'forget': return fill('ev_forget', {d});
+    case 'host': return fill('ev_host', {d, t: e.text || ''});
     case 'net-delete': return fill('ev_net_delete', {n: e.text || evNet(e.net)});
     case 'server-up': return fill('ev_server_up', {s: e.text || d});
     case 'server-down': return fill('ev_server_down', {s: e.text || d});

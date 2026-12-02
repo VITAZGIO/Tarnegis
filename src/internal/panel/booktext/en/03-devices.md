@@ -79,6 +79,13 @@ device card.
 The system has an icon in front of it: Windows, Android or Linux. An unknown
 system has no icon.
 
+**A name with a tail** (`name-1a2b.mesh`) means the clean name is taken. The
+device card says by whom: "name taken by another device: …" (or by a server).
+Remove the old entry — the device gets the clean name at once, and for a week
+the card shows "was: name-1a2b.mesh" under it: the old name keeps leading to
+the same device all that time unless another device takes it. The log gets a
+line about the move.
+
 ## Freeze, disconnect, delete
 
 Each device has three actions. They differ in strength:
