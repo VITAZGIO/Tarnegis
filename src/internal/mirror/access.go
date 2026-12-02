@@ -15,7 +15,12 @@ import (
 //
 // Файл access.json рядом с индексом сервера папок:
 //
-//	{"v":1,"folders":{"<папка>":["<id>",…]},"old":["<папка>",…],"names":{"<id>":"имя"}}
+//	{"v":1,"folders":{"<папка>":["<id>",…]},"old":["<папка>",…],"names":{"<id>":"имя"},
+//	 "levels":{"<папка>":{"<id>":{"ro":true,"write":["подпапка",…]}}}}
+//
+// levels (ТЗ 61) — только у «только чтение»; нет записи — «чтение и
+// запись», поэтому старый файл без levels читается как раньше: никто
+// ничего не теряет.
 //
 // Обновление (папки, которые раздавались до этой версии), чтобы никого не
 // отрезать: при первом открытии все уже раздаваемые папки попадают в old —
@@ -39,6 +44,8 @@ type accessFile struct {
 	// Names — последнее известное имя устройства (для списка владельца,
 	// когда устройства уже нет в сети устройств).
 	Names map[string]string `json:"names,omitempty"`
+	// Levels — «только чтение» по папкам и устройствам (rights.go).
+	Levels map[string]map[string]Rights `json:"levels,omitempty"`
 }
 
 // maxGrants — сколько устройств в списке одной папки.
@@ -72,6 +79,29 @@ func (a *Access) fix() {
 	if a.d.Names == nil {
 		a.d.Names = map[string]string{}
 	}
+	if a.d.Levels == nil {
+		a.d.Levels = map[string]map[string]Rights{}
+	}
+	// Уровень без доступа к папке ничего не значит — убрать.
+	for f, m := range a.d.Levels {
+		for id, r := range m {
+			if !r.RO || !a.hasLocked(f, id) {
+				delete(m, id)
+			}
+		}
+		if len(m) == 0 {
+			delete(a.d.Levels, f)
+		}
+	}
+}
+
+func (a *Access) hasLocked(folder, id string) bool {
+	for _, d := range a.d.Folders[folder] {
+		if d == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Access) saveLocked() error { return writeJSONAtomic(a.path, &a.d) }
@@ -182,6 +212,7 @@ func (a *Access) Set(folder, id, name string, on bool) error {
 			a.d.Names[id] = name
 		}
 	} else {
+		a.dropLevelLocked(folder, id)
 		list := a.d.Folders[folder][:0]
 		for _, d := range a.d.Folders[folder] {
 			if d != id {
@@ -242,6 +273,7 @@ func (a *Access) Remove(folder string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.d.Folders, folder)
+	delete(a.d.Levels, folder)
 	a.dropOldLocked(folder)
 	return a.saveLocked()
 }
@@ -249,4 +281,80 @@ func (a *Access) Remove(folder string) error {
 // Guard — проверка для Hub.Visible: id устройства запроса — по id(r).
 func (a *Access) Guard(id func(*http.Request) string) func(*http.Request, string) bool {
 	return func(r *http.Request, folder string) bool { return a.Allowed(folder, id(r)) }
+}
+
+func (a *Access) dropLevelLocked(folder, id string) {
+	if m := a.d.Levels[folder]; m != nil {
+		delete(m, id)
+		if len(m) == 0 {
+			delete(a.d.Levels, folder)
+		}
+	}
+}
+
+// Level — что устройство id может менять в папке. Нет записи — всё
+// («чтение и запись»), так же у старых папок и пустого id.
+func (a *Access) Level(folder, id string) Rights {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r, ok := a.d.Levels[folder][id]
+	if !ok || id == "" {
+		return Rights{}
+	}
+	return Rights{RO: true, Write: append([]string{}, r.Write...)}
+}
+
+// ErrNoGrant — уровень ставится только устройству, которому папка дана.
+var ErrNoGrant = errors.New("сначала дайте устройству доступ к папке")
+
+// SetLevel — уровень устройства id у папки: ro=false — «чтение и запись»
+// (список подпапок забывается), ro=true — «только чтение» с записываемыми
+// подпапками write.
+func (a *Access) SetLevel(folder, id string, ro bool, write []string) error {
+	if folder == "" || id == "" || len(id) > 64 {
+		return errors.New("нужны папка и id устройства")
+	}
+	w, err := CleanWrite(write)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !ro {
+		a.dropLevelLocked(folder, id)
+		return a.saveLocked()
+	}
+	// Старая папка (видна всем без списка) — тоже ErrNoGrant: сначала
+	// галочка, она делает папку обычной.
+	if !a.hasLocked(folder, id) {
+		return ErrNoGrant
+	}
+	if a.d.Levels[folder] == nil {
+		a.d.Levels[folder] = map[string]Rights{}
+	}
+	a.d.Levels[folder][id] = Rights{RO: true, Write: w}
+	return a.saveLocked()
+}
+
+// Levels — «только чтение» папки: id → уровень.
+func (a *Access) Levels(folder string) map[string]Rights {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := map[string]Rights{}
+	for id, r := range a.d.Levels[folder] {
+		out[id] = Rights{RO: true, Write: append([]string{}, r.Write...)}
+	}
+	return out
+}
+
+// LevelGuard — проверка для Hub.Level: id устройства запроса — по id(r).
+func (a *Access) LevelGuard(id func(*http.Request) string) func(*http.Request, string) Rights {
+	return func(r *http.Request, folder string) Rights { return a.Level(folder, id(r)) }
+}
+
+// ReadOnlyCount — сколько устройств видят папку только на чтение.
+func (a *Access) ReadOnlyCount(folder string) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.d.Levels[folder])
 }

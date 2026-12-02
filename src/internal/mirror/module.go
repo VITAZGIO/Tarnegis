@@ -40,8 +40,11 @@ func init() {
 	addons.Register("mirror", func() addons.Module { return &module{} })
 	addons.RegisterRoutes("mirror",
 		addons.Route{Path: "/api/mirror", Methods: "GET, POST",
-			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>».",
+			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>».",
 			H:    handleAPI},
+		addons.Route{Path: "/api/mirror/dirs", Methods: "GET",
+			Desc: "Подпапки раздаваемой папки ?id=hub:<id> (для выбора записываемых подпапок): {dirs:[\"a\",\"a/b\",…]}.",
+			H:    handleDirs},
 		addons.Route{Path: "/api/mirror/versions", Methods: "GET",
 			Desc: "Версии и корзина папки ?id=<hub:id|id подключённой>[&p=путь] (30 дней).",
 			H:    handleVersions},
@@ -82,9 +85,9 @@ func notify(kind, text string) {
 
 // Sub — подключённая папка этого устройства.
 type Sub struct {
-	ID     string `json:"id"`
-	Peer   string `json:"peer"` // адрес сервера в сети устройств
-	Host   string `json:"host"` // имя сервера (адрес мог смениться)
+	ID   string `json:"id"`
+	Peer string `json:"peer"` // адрес сервера в сети устройств
+	Host string `json:"host"` // имя сервера (адрес мог смениться)
 	// PeerID — постоянный id сервера в сети (mesh.Peer.ID, ТЗ 57): по нему
 	// папка находит сервер после смены имени и адреса. Пусто — подключена
 	// старой версией; id дописывается, как только сервер найден.
@@ -181,6 +184,14 @@ func (m *module) Start() error {
 			return true // сам к себе
 		}
 		return m.acl.Allowed(folder, id)
+	}
+	// Уровень (ТЗ 61): только чтение и записываемые подпапки — по тому же id.
+	h.Level = func(r *http.Request, folder string) Rights {
+		id := callerOf(r).ID
+		if id == "" || id == selfID() {
+			return Rights{}
+		}
+		return m.acl.Level(folder, id)
 	}
 	m.migrate()
 	m.ctx, m.cancel = context.WithCancel(context.Background())
@@ -393,6 +404,23 @@ func (m *module) grant(device, folder string, on bool) error {
 		}
 	}
 	return nil
+}
+
+// setLevel — уровень устройства у папки (ТЗ 61): level "rw" или "ro" с
+// записываемыми подпапками write.
+func (m *module) setLevel(device, folder, level string, write []string) error {
+	if device == "" {
+		return errors.New("нужен device — id устройства")
+	}
+	if level != "rw" && level != "ro" {
+		return errors.New("level: rw или ro")
+	}
+	if _, err := m.hub.folder(folder); err != nil {
+		return errors.New("нет такой раздаваемой папки")
+	}
+	m.migrate()
+	defer m.hub.Changed() // ждущие опросы получат новый уровень сразу
+	return m.acl.SetLevel(folder, device, level == "ro", write)
 }
 
 func (m *module) find() {
@@ -793,13 +821,19 @@ func (m *module) state() map[string]any {
 		// версии, пока видна всем (ждёт id устройств от meshd).
 		Devices []string `json:"devices"`
 		Old     bool     `json:"old,omitempty"`
+		// Levels — «только чтение» (ТЗ 61): id → {ro, write}; ReadOnly —
+		// сколько таких устройств.
+		Levels   map[string]Rights `json:"levels"`
+		ReadOnly int               `json:"readOnly"`
 		// Snap — снимки папки (ТЗ 36).
 		Snap *SnapList `json:"snap,omitempty"`
 	}
 	m.migrate()
 	serve := []serveItem{}
 	for _, f := range m.hub.Folders() {
-		it := serveItem{HubFolder: f, Conflicts: []Conflict{}, Devices: m.acl.Devices(f.ID), Old: m.acl.IsOld(f.ID)}
+		lv := m.acl.Levels(f.ID)
+		it := serveItem{HubFolder: f, Conflicts: []Conflict{}, Devices: m.acl.Devices(f.ID), Old: m.acl.IsOld(f.ID),
+			Levels: lv, ReadOnly: len(lv)}
 		if n, b, cs, err := m.hub.Counts(f.ID); err == nil {
 			it.Files, it.Bytes, it.Conflicts = n, b, cs
 		}
@@ -883,6 +917,8 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			Blob   string   `json:"blob"`
 			Device string   `json:"device"`
 			On     bool     `json:"on"`
+			Level  string   `json:"level"` // level: rw | ro
+			Write  []string `json:"write"`
 			// ТЗ 36.
 			Existing string `json:"existing"`
 			Daily    bool   `json:"daily"`
@@ -922,6 +958,12 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 				err = m.grant(req.Device, hubID, req.On)
 			default:
 				err = errors.New("id: hub:<id папки> или *")
+			}
+		case "level":
+			if !isHub {
+				err = errors.New("id: hub:<id папки>")
+			} else {
+				err = m.setLevel(req.Device, hubID, req.Level, req.Write)
 			}
 		case "ignore":
 			err = m.hub.SetIgnore(hubID, req.List)
@@ -1006,7 +1048,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("нет такой папки")
 			}
 		default:
-			err = errors.New("op: serve, unserve, grant, ignore, join, leave, mode, sync, resolve, restore, snap_cfg, snap_root, snap_now или snap_restore")
+			err = errors.New("op: serve, unserve, grant, level, ignore, join, leave, mode, sync, resolve, restore, snap_cfg, snap_root, snap_now или snap_restore")
 		}
 		if err != nil {
 			out := map[string]any{"error": err.Error()}
@@ -1024,6 +1066,26 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, m.state())
+}
+
+// handleDirs — подпапки раздаваемой папки (выбор записываемых, ТЗ 61).
+func handleDirs(w http.ResponseWriter, r *http.Request) {
+	m := current()
+	if m == nil {
+		http.Error(w, "приложение не запущено", http.StatusServiceUnavailable)
+		return
+	}
+	id, ok := strings.CutPrefix(r.URL.Query().Get("id"), "hub:")
+	if !ok {
+		writeJSON(w, map[string]string{"error": "подпапки — только у раздаваемой папки (id hub:<id>)"})
+		return
+	}
+	ds, err := m.hub.Dirs(id)
+	if err != nil {
+		writeJSON(w, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"dirs": ds})
 }
 
 // handleSnapshots — список снимков раздаваемой папки.

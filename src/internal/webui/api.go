@@ -138,7 +138,7 @@ var confirm = map[string]string{
 	"/api/calendar/delete":         "удаляет событие",
 	"/api/calendar/account":        "меняет или забывает аккаунт",
 	"/api/clipboard/delete":        "удаляет записи буфера",
-	"/api/mirror":                  "unserve/leave/resolve/restore меняют папки и файлы",
+	"/api/mirror":                  "unserve/leave/resolve/restore меняют папки и файлы; grant/level меняют, что видно и что можно менять другим устройствам",
 	"/api/ssh":                     "delete удаляет сервер",
 	"/api/files/remote":            "put/op меняют файлы другого устройства",
 	"/api/files/shares":            "открывает или закрывает папки для других устройств",

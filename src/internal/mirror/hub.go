@@ -40,6 +40,9 @@ type Hub struct {
 	// Visible — видна ли папка тому, кто пришёл (ТЗ 18, access.go); nil —
 	// всем. Невидимая папка во всём протоколе — как несуществующая.
 	Visible func(r *http.Request, folder string) bool
+	// Level — что тому, кто пришёл, можно менять в папке (ТЗ 61, rights.go);
+	// nil — всё. Проверяется на каждой записи протокола, под замком папки.
+	Level func(r *http.Request, folder string) Rights
 
 	mu      sync.Mutex
 	folders map[string]*hfolder
@@ -530,6 +533,8 @@ type IndexReply struct {
 	Conflicts []Conflict          `json:"conflicts"`
 	Ignore    []string            `json:"ignore"`
 	Dirs      bool                `json:"dirs,omitempty"` // сервер понимает записи пустых папок
+	// Access — «только чтение» для того, кто спросил (ТЗ 61); нет — можно всё.
+	Access *Rights `json:"access,omitempty"`
 }
 
 // Index — файлы с Ver > since. wait > 0 — ждать изменений до wait (долгий
@@ -569,6 +574,43 @@ func (h *Hub) Index(id string, since int64, wait time.Duration, done <-chan stru
 		}
 		t.Stop()
 	}
+}
+
+// maxDirs — сколько подпапок отдаёт Dirs (выбор подпапки на странице).
+const maxDirs = 5000
+
+// Dirs — подпапки папки по индексу (записи папок и папки живых файлов),
+// по порядку, без «/» на конце.
+func (h *Hub) Dirs(id string) ([]string, error) {
+	f, err := h.folder(id)
+	if err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	set := map[string]bool{}
+	for p, fi := range f.ix.Files {
+		if fi.Deleted || f.ig.Match(p, isDir(p)) {
+			continue
+		}
+		d := strings.TrimSuffix(p, "/")
+		if !isDir(p) {
+			d = path.Dir(p)
+		}
+		for d != "." && d != "" && !set[d] {
+			set[d] = true
+			d = path.Dir(d)
+		}
+	}
+	f.mu.Unlock()
+	out := make([]string, 0, len(set))
+	for d := range set {
+		out = append(out, d)
+	}
+	sort.Strings(out)
+	if len(out) > maxDirs {
+		out = out[:maxDirs]
+	}
+	return out, nil
 }
 
 // Counts — сколько файлов в папке и сколько они занимают (байт): по индексу,
@@ -660,12 +702,51 @@ func (h *Hub) PartSize(id, dev, rel, hash string) (int64, error) {
 // WritePart дописывает кусок загрузки с места off (докачка). Место не
 // совпало — ошибка и сколько есть.
 func (h *Hub) WritePart(id, dev, rel, hash string, off int64, r io.Reader) (int64, error) {
+	return h.writePart(id, dev, rel, hash, off, r, nil)
+}
+
+// guardEvery — как часто загрузка перепроверяет право писать (ТЗ 61):
+// уровень понизили — загрузка обрывается на ближайшем куске.
+const guardEvery = 256 << 10
+
+// guardReader — загрузка, пока can() разрешает; иначе ErrReadOnly.
+type guardReader struct {
+	r    io.Reader
+	can  func() bool
+	left int64
+}
+
+func (g *guardReader) Read(p []byte) (int, error) {
+	if g.left <= 0 {
+		if !g.can() {
+			return 0, ErrReadOnly
+		}
+		g.left = guardEvery
+	}
+	if int64(len(p)) > g.left {
+		p = p[:g.left]
+	}
+	n, err := g.r.Read(p)
+	g.left -= int64(n)
+	return n, err
+}
+
+// writePart — WritePart с проверкой права писать rel (can nil — можно).
+// Отказ — и начатый кусок удаляется: недогруженное не станет файлом.
+func (h *Hub) writePart(id, dev, rel, hash string, off int64, r io.Reader, can func(string) bool) (int64, error) {
 	f, err := h.folder(id)
 	if err != nil {
 		return 0, err
 	}
 	if _, ok := cleanRel(rel); !ok || len(hash) != 64 {
 		return 0, errors.New("плохой путь или хеш")
+	}
+	if can != nil {
+		if !can(rel) {
+			h.dropPart(f, dev, rel, hash)
+			return 0, ErrReadOnly
+		}
+		r = &guardReader{r: r, can: func() bool { return can(rel) }}
 	}
 	f.mu.Lock()
 	left, why := h.roomLocked(f)
@@ -696,7 +777,23 @@ func (h *Hub) WritePart(id, dev, rel, hash string, off int64, r io.Reader) (int6
 	if n > 0 && h.OnUsage != nil {
 		h.OnUsage(f.ID, n)
 	}
+	if errors.Is(err, ErrReadOnly) {
+		pf.Close()
+		h.dropPart(f, dev, rel, hash)
+		return 0, err
+	}
 	return off + n, err
+}
+
+// dropPart — убрать начатую загрузку (с учётом места).
+func (h *Hub) dropPart(f *hfolder, dev, rel, hash string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.partPath(dev, rel, hash)
+	if _, err := os.Stat(p); err != nil {
+		return
+	}
+	_ = h.trackLocked(f, func() error { return os.Remove(p) })
 }
 
 // CheckRoom — влезет ли загрузка n байт в папку id (n <= 0 — неизвестно).
@@ -731,6 +828,13 @@ func (h *Hub) Commit(id, dev, rel, hash string, base int64) (CommitReply, error)
 // >= 0): недогруженный кусок (короче size) тогда не считается испорченным —
 // ответ Need, и устройство докачивает с места, где оборвалось.
 func (h *Hub) CommitSized(id, dev, rel, hash string, base, size int64) (CommitReply, error) {
+	return h.commit(id, dev, rel, hash, base, size, nil)
+}
+
+// commit — CommitSized с проверкой права писать rel (can nil — можно),
+// ещё раз под замком папки: понижение уровня останавливает и загрузку,
+// уже дошедшую до конца (кусок удаляется, файлом он не станет).
+func (h *Hub) commit(id, dev, rel, hash string, base, size int64, can func(string) bool) (CommitReply, error) {
 	f, err := h.folder(id)
 	if err != nil {
 		return CommitReply{}, err
@@ -739,8 +843,15 @@ func (h *Hub) CommitSized(id, dev, rel, hash string, base, size int64) (CommitRe
 	if !ok || len(hash) != 64 {
 		return CommitReply{}, errors.New("плохой путь или хеш")
 	}
+	if can != nil && !can(rel) {
+		h.dropPart(f, dev, rel, hash)
+		return CommitReply{}, ErrReadOnly
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if can != nil && !can(rel) {
+		return CommitReply{}, ErrReadOnly
+	}
 	var reply CommitReply
 	err = h.trackLocked(f, func() error {
 		var e error
@@ -965,6 +1076,10 @@ func freeConflictName(rel, dev string, now time.Time, taken func(string) bool) s
 // Delete — удалить rel, если клиент удалял именно текущую версию base.
 // Иначе файл уже изменили — конфликт, ничего не удаляется.
 func (h *Hub) Delete(id, dev, rel string, base int64) (CommitReply, error) {
+	return h.delete(id, dev, rel, base, nil)
+}
+
+func (h *Hub) delete(id, dev, rel string, base int64, can func(string) bool) (CommitReply, error) {
 	f, err := h.folder(id)
 	if err != nil {
 		return CommitReply{}, err
@@ -975,6 +1090,9 @@ func (h *Hub) Delete(id, dev, rel string, base int64) (CommitReply, error) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if can != nil && !can(rel) {
+		return CommitReply{}, ErrReadOnly
+	}
 	var reply CommitReply
 	err = h.trackLocked(f, func() error {
 		var e error
@@ -1101,19 +1219,27 @@ func (h *Hub) Conflicts(id string) ([]Conflict, error) {
 // копию в корзину), "copy" (копию сделать основным, прежний — в версии),
 // "both" (оставить оба, убрать из списка).
 func (h *Hub) Resolve(id, dev, cpath, keep string) error {
+	return h.resolve(id, dev, cpath, keep, nil)
+}
+
+func (h *Hub) resolve(id, dev, cpath, keep string, can func(string) bool) error {
 	f, err := h.folder(id)
 	if err != nil {
 		return err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return h.trackLocked(f, func() error { return h.resolveLocked(f, dev, cpath, keep) })
+	return h.trackLocked(f, func() error { return h.resolveLocked(f, dev, cpath, keep, can) })
 }
 
-func (h *Hub) resolveLocked(f *hfolder, dev, cpath, keep string) error {
+func (h *Hub) resolveLocked(f *hfolder, dev, cpath, keep string, can func(string) bool) error {
 	c, ok := f.ix.Conflicts[cpath]
 	if !ok {
 		return errors.New("конфликт уже решён")
+	}
+	// Решение меняет и копию, и основной файл — нужно право на оба.
+	if can != nil && (!can(cpath) || !can(c.Orig)) {
+		return ErrReadOnly
 	}
 	if err := h.refresh(f, cpath); err != nil {
 		return err
@@ -1198,6 +1324,10 @@ func (h *Hub) Versions(id, rel string) ([]Version, error) {
 // Restore — вернуть версию blob на её место; текущее содержимое при этом
 // само уходит в версии, так что восстановление тоже можно отменить.
 func (h *Hub) Restore(id, dev, blob string) (string, error) {
+	return h.restore(id, dev, blob, nil)
+}
+
+func (h *Hub) restore(id, dev, blob string, can func(string) bool) (string, error) {
 	f, err := h.folder(id)
 	if err != nil {
 		return "", err
@@ -1207,13 +1337,13 @@ func (h *Hub) Restore(id, dev, blob string) (string, error) {
 	var rel string
 	err = h.trackLocked(f, func() error {
 		var e error
-		rel, e = h.restoreLocked(f, dev, blob)
+		rel, e = h.restoreLocked(f, dev, blob, can)
 		return e
 	})
 	return rel, err
 }
 
-func (h *Hub) restoreLocked(f *hfolder, dev, blob string) (string, error) {
+func (h *Hub) restoreLocked(f *hfolder, dev, blob string, can func(string) bool) (string, error) {
 	var v *Version
 	for i := range f.ix.Versions {
 		if f.ix.Versions[i].Blob == blob {
@@ -1225,6 +1355,9 @@ func (h *Hub) restoreLocked(f *hfolder, dev, blob string) (string, error) {
 		return "", errors.New("такой версии уже нет")
 	}
 	rel := v.Path
+	if can != nil && !can(rel) {
+		return "", ErrReadOnly
+	}
 	if err := h.refresh(f, rel); err != nil {
 		return "", err
 	}

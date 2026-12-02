@@ -287,6 +287,15 @@ func (e *env) noLoss() {
 	add(e.root)
 	for _, c := range e.clients {
 		add(c.Path)
+		// Корзина устройства «только чтение» (ТЗ 61) — тоже сохранённое.
+		_ = filepath.WalkDir(filepath.Join(c.Path, trashDir), func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if b, err := os.ReadFile(p); err == nil {
+					have[sum(string(b))] = true
+				}
+			}
+			return nil
+		})
 	}
 	vs, _ := os.ReadDir(filepath.Join(e.hubDir, e.fid, "versions"))
 	for _, v := range vs {

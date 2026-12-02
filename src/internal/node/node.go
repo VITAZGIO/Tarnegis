@@ -484,6 +484,11 @@ func (h *Host) hubOf(nd *netData) (*mirror.Hub, http.Handler, error) {
 		hub.Visible = func(r *http.Request, folder string) bool {
 			return acl.Allowed(folder, nodeapi.PeerID(callerOf(r).Device))
 		}
+		// Уровень «только чтение» (ТЗ 61) — по тому же id; без записи в
+		// access.json — можно всё, как раньше.
+		hub.Level = func(r *http.Request, folder string) mirror.Rights {
+			return acl.Level(folder, nodeapi.PeerID(callerOf(r).Device))
+		}
 		// Квота — в самом сервере папок: проверка до записи и точный учёт
 		// сразу после неё (и при копии уже лежащего содержимого).
 		hub.Room = func(folder string, used int64) (int64, string) { return h.room(nd, folder, used) }

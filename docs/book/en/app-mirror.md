@@ -56,6 +56,40 @@ Folders on the rented server («Plugins» → «Mirrored folders») work the sam
 in the panel under the folders, «Who sees the folders» → «Folders…» at a
 device.
 
+### Read only
+
+A ticked folder in the device card has a choice: **«Read and write»**
+(as usual) or **«Read only»**. Read only is for a device that must not mess
+anything up: it gets the whole folder but cannot change anything in it.
+
+- Changes on such a device go nowhere: a changed file is replaced by the
+  server version, a deleted one is downloaded again, a new one is removed.
+  The old copy stays on that device in the `.~mirror-trash` folder inside the
+  synced folder (30 days) — a mistake can be looked at there. The log gets
+  one line per pass: how many were put back.
+- **Writable subfolders** — where this device may write: «Add» under the
+  choice, pick a subfolder from the list or type its path. Inside it
+  everything works as usual: create, change, delete, conflicts, versions —
+  and other devices see the result. A subfolder that does not exist yet may
+  be added in advance: it appears when the device writes to it.
+- Subfolder `out` opens `out` and everything inside, but not `out-old` and
+  not a file named `out`. Moving a file from the read-only part into the
+  subfolder makes a copy: the original comes back.
+- The folder server checks it, by the device id from the device network.
+  Settings on the device itself widen nothing; «receive only» in a subfolder
+  works as usual.
+- Remove a subfolder or set «Read only» — writing stops at once, including
+  an upload already in progress.
+
+On the device the folder shows «Read only» and where writing is allowed. On
+the «Sharing» tab each folder shows how many devices only read it. After an
+upgrade all earlier ticks are «Read and write».
+
+An older version of the program on a read-only device does not know about
+it: the server refuses its changes, it shows «files waiting» with an error
+and retries every 15 seconds, and deletes nothing locally. Update the
+program on that device — then its changes are put back from the server.
+
 ## Connect a folder on another device
 
 1. Add the app. The **«Folders»** tab shows «Server found» — once the owner

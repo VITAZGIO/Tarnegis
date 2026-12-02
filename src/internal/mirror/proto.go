@@ -35,6 +35,12 @@ import (
 // Доступ (ТЗ 18, Hub.Visible): папки, которой устройству не дали, для него
 // нет — /folders её не называет, а любой другой запрос с её id отвечает
 // ровно так же, как про несуществующую папку.
+//
+// Уровень (ТЗ 61, Hub.Level): /index называет «только чтение» и
+// записываемые подпапки (access); запись туда, где нельзя, — 403
+// {"error","readonly":true}. Старый клиент access не знает и получает
+// отказ на каждой своей записи — повторяет её не чаще прохода сверки, у
+// себя ничего не удаляет (см. отчёт ТЗ 61).
 
 // Handler — протокол сервера. who — имя устройства, которое пришло.
 func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
@@ -79,6 +85,11 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 			errOut(w, http.StatusNotFound, err)
 			return
 		}
+		if h.Level != nil && f != noFolder {
+			if rt := h.Level(r, f); rt.RO {
+				rep.Access = &rt
+			}
+		}
 		jsonOut(w, 200, rep)
 	})
 	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +123,10 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 		http.ServeContent(w, r, "", st.ModTime(), fh)
 	})
 	mux.HandleFunc("/part", func(w http.ResponseWriter, r *http.Request) {
+		if can := h.can(r, q(r, "f")); can != nil && !can(q(r, "p")) {
+			roOut(w)
+			return
+		}
 		n, err := h.PartSize(q(r, "f"), who(r), q(r, "p"), q(r, "hash"))
 		if err != nil {
 			errOut(w, http.StatusNotFound, err)
@@ -125,11 +140,21 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 			return
 		}
 		off, _ := strconv.ParseInt(q(r, "off"), 10, 64)
-		if err := h.CheckRoom(q(r, "f"), r.ContentLength); err != nil {
+		f := q(r, "f")
+		can := h.can(r, f)
+		if can != nil && !can(q(r, "p")) {
+			roOut(w)
+			return
+		}
+		if err := h.CheckRoom(f, r.ContentLength); err != nil {
 			errOut(w, quotaCode(err, http.StatusNotFound), err)
 			return
 		}
-		n, err := h.WritePart(q(r, "f"), who(r), q(r, "p"), q(r, "hash"), off, r.Body)
+		n, err := h.writePart(f, who(r), q(r, "p"), q(r, "hash"), off, r.Body, can)
+		if errors.Is(err, ErrReadOnly) {
+			roOut(w)
+			return
+		}
 		if err != nil {
 			code := quotaCode(err, 500)
 			if errors.Is(err, errOffset) {
@@ -163,6 +188,10 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 			}
 			b.F = h.see(r, b.F)
 			v, err := fn(r, b)
+			if errors.Is(err, ErrReadOnly) {
+				roOut(w)
+				return
+			}
 			if err != nil {
 				errOut(w, quotaCode(err, 500), err)
 				return
@@ -175,16 +204,16 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 		if b.Size != nil {
 			size = *b.Size
 		}
-		return h.CommitSized(b.F, who(r), b.P, b.Hash, b.Base, size)
+		return h.commit(b.F, who(r), b.P, b.Hash, b.Base, size, h.can(r, b.F))
 	}))
 	mux.HandleFunc("/delete", post(func(r *http.Request, b body) (any, error) {
-		return h.Delete(b.F, who(r), b.P, b.Base)
+		return h.delete(b.F, who(r), b.P, b.Base, h.can(r, b.F))
 	}))
 	mux.HandleFunc("/resolve", post(func(r *http.Request, b body) (any, error) {
-		return map[string]bool{"ok": true}, h.Resolve(b.F, who(r), b.Path, b.Keep)
+		return map[string]bool{"ok": true}, h.resolve(b.F, who(r), b.Path, b.Keep, h.can(r, b.F))
 	}))
 	mux.HandleFunc("/restore", post(func(r *http.Request, b body) (any, error) {
-		p, err := h.Restore(b.F, who(r), b.Blob)
+		p, err := h.restore(b.F, who(r), b.Blob, h.can(r, b.F))
 		return map[string]string{"path": p}, err
 	}))
 	mux.HandleFunc("/versions", func(w http.ResponseWriter, r *http.Request) {
@@ -208,6 +237,22 @@ func (h *Hub) see(r *http.Request, f string) string {
 		return f
 	}
 	return noFolder
+}
+
+// can — проверка права запроса r писать в папку f (ТЗ 61); nil — можно
+// всё. Уровень читается заново при каждом вызове: понижение действует
+// сразу, и на загрузке, которая уже идёт.
+func (h *Hub) can(r *http.Request, f string) func(string) bool {
+	if h.Level == nil || f == "" || f == noFolder {
+		return nil
+	}
+	return func(rel string) bool { return h.Level(r, f).Can(rel) }
+}
+
+// roOut — отказ «только чтение»: 403 и readonly, чтобы клиент не принял
+// его за конфликт, пропавшую папку или обрыв связи.
+func roOut(w http.ResponseWriter) {
+	jsonOut(w, http.StatusForbidden, map[string]any{"error": ErrReadOnly.Error(), "readonly": true})
 }
 
 // watchVisible — канал для долгого опроса: закрывается, когда запрос
