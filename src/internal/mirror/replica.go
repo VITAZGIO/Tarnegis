@@ -60,6 +60,11 @@ type Replica struct {
 	// текущего файла, уже переданные (обновляется по ходу передачи).
 	prog  *Progress
 	moved atomic.Int64
+	// back — сколько в этом проходе возвращено с сервера (только чтение).
+	back int
+	// legacy — вести себя как клиент до ТЗ 61 (уровня не знает): только
+	// для теста «старый клиент на только чтение».
+	legacy bool
 }
 
 // Режимы папки.
@@ -90,6 +95,9 @@ type repState struct {
 	Remote    map[string]remFile `json:"remote"`
 	Conflicts []Conflict         `json:"conflicts"`
 	LastOK    int64              `json:"lastOk,omitempty"`
+	// Access — уровень этого устройства по последнему ответу сервера (ТЗ
+	// 61); nil — можно всё (и у старого сервера).
+	Access *Rights `json:"access,omitempty"`
 }
 
 type cached struct {
@@ -111,6 +119,10 @@ type Status struct {
 	// Progress — идёт проход, в котором есть что передать (ТЗ 57): сколько
 	// файлов и байт из скольких. Нет — передавать нечего.
 	Progress *Progress `json:"progress,omitempty"`
+	// ReadOnly — владелец дал этому устройству только чтение (ТЗ 61);
+	// Write — подпапки, где писать можно.
+	ReadOnly bool     `json:"readOnly,omitempty"`
+	Write    []string `json:"write,omitempty"`
 }
 
 // Progress — ход сверки по настоящей передаче: Files/Bytes — сколько
@@ -177,6 +189,9 @@ func (r *Replica) Status() Status {
 }
 
 func (r *Replica) setStatus(s Status) {
+	if a := r.st.Access; a != nil && a.RO {
+		s.ReadOnly, s.Write = true, append([]string{}, a.Write...)
+	}
 	r.smu.Lock()
 	r.status = s
 	r.smu.Unlock()
@@ -250,6 +265,7 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 			r.st.Cursor = rep.Seq
 		}
 		r.noteConflicts(rep.Conflicts)
+		r.st.Access = rep.Access
 	}
 
 	r.ig = ig
@@ -278,13 +294,13 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 		// Сервера нет: считаем, сколько ждёт, и ничего не трогаем.
 		n := 0
 		for p, h := range local {
-			if r.st.Synced[p].Hash != h && r.Mode != ModeRecv {
+			if r.st.Synced[p].Hash != h && r.Mode != ModeRecv && r.writable(p) {
 				n++
 			}
 		}
 		if r.Mode == ModeBoth {
 			for p, s := range r.st.Synced {
-				if _, ok := local[p]; !ok && s.Hash != "" && !ig.Match(p, false) {
+				if _, ok := local[p]; !ok && s.Hash != "" && !ig.Match(p, false) && r.writable(p) {
 					n++
 				}
 			}
@@ -337,6 +353,7 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 	did, pending, ops := false, 0, 0
 	var firstErr error
 	lastSave := time.Now()
+	r.back = 0
 	for _, p := range list {
 		if ctx.Err() != nil {
 			firstErr = ctx.Err()
@@ -364,6 +381,11 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 	}
 	if firstErr == nil {
 		r.st.LastOK = r.clock().Unix()
+	}
+	if r.back > 0 {
+		// Одна строка на проход, без имён файлов.
+		r.event("readonly", fmt.Sprintf("«%s»: только чтение — возвращено с сервера: %d (прежние — в %s)",
+			filepath.Base(r.Path), r.back, trashDir))
 	}
 	if err := r.save(); err != nil && firstErr == nil {
 		firstErr = err
@@ -406,6 +428,10 @@ func (r *Replica) startProgress(list []string, local map[string]string, disk map
 		}
 		if r.Mode == ModeRecv {
 			up = false
+		}
+		if up && !r.writable(p) {
+			// Только чтение: вместо отправки — вернуть серверное.
+			up, down = false, true
 		}
 		if !down && !up {
 			continue
@@ -517,6 +543,11 @@ func (r *Replica) reconcile(ctx context.Context, p, lh string, lst stat) (bool, 
 		return false, nil
 	}
 	localChanged := lh != s.Hash
+	if localChanged && !r.writable(p) {
+		// Только чтение (ТЗ 61): своё здесь не уходит никуда — вернуть
+		// серверное, прежнее — в корзину устройства.
+		return true, r.putBack(ctx, p, lh, rm)
+	}
 	remoteChanged := rm.Ver != s.Ver
 	canSend, canRecv := r.Mode != ModeRecv, r.Mode != ModeSend
 	if isDir(p) && rm.Del && lh != "" && canRecv && !(s.Ver == rm.Ver && (s.Hash == "" || s.Size == keptDir)) {
@@ -532,9 +563,9 @@ func (r *Replica) reconcile(ctx context.Context, p, lh string, lst stat) (bool, 
 	}
 	switch {
 	case localChanged && canSend && lh != "":
-		return true, r.push(ctx, p, lh, lst, s)
+		return true, r.denied(ctx, p, lh, rm, r.push(ctx, p, lh, lst, s))
 	case localChanged && lh == "" && r.Mode == ModeBoth && !remoteChanged:
-		return true, r.pushDelete(ctx, p, s)
+		return true, r.denied(ctx, p, lh, rm, r.pushDelete(ctx, p, s))
 	case remoteChanged && canRecv, r.Mode == ModeRecv && lh == "" && rh != "":
 		return true, r.pull(ctx, p, lh, s, rm)
 	}
@@ -807,7 +838,7 @@ func (r *Replica) removeDir(ctx context.Context, p, lh string, rm remFile) error
 	}
 	switch {
 	case back != "":
-		if r.Mode == ModeRecv {
+		if r.Mode == ModeRecv || !r.writable(p) {
 			r.st.Synced[p] = repFile{Ver: rm.Ver, Hash: DirHash, Size: keptDir}
 			return nil
 		}
@@ -984,7 +1015,12 @@ func (r *Replica) settle(p, old, safe, want string, recovering bool) {
 // recover разбирает то, что оставил оборванный проход: отодвинутые файлы
 // и временные файлы.
 func (r *Replica) recover() {
+	r.pruneTrash()
+	trash := filepath.Join(r.Path, trashDir)
 	_ = filepath.WalkDir(r.Path, func(fp string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && fp == trash {
+			return fs.SkipDir // корзина устройства — там всё своё, не трогаем
+		}
 		if err != nil || d.IsDir() || !strings.HasPrefix(d.Name(), tmpPrefix) {
 			return nil
 		}

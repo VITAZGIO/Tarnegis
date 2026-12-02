@@ -64,6 +64,18 @@
   .chk input{width:18px;height:18px;margin:0;flex:none}
   .chk .tx{flex:1;min-width:0}
   .back{display:none}
+  /* Уровень доступа (ТЗ 61): под строкой папки — переключатель и подпапки. */
+  .facc{border-bottom:1px solid var(--line)}
+  .facc .chk{border-bottom:0}
+  .lvl{padding:0 2px 10px 30px;display:flex;flex-direction:column;gap:6px}
+  .lvl select{max-width:100%}
+  .wl{display:flex;flex-wrap:wrap;gap:6px}
+  .wl .w{display:inline-flex;align-items:center;gap:4px;max-width:100%;border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 8px;
+         background:var(--card2);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+  .wl .w button{border:0;background:transparent;color:var(--dim);cursor:pointer;padding:0 4px;font:inherit;font-size:14px;line-height:1}
+  .wadd{display:flex;gap:6px;flex-wrap:wrap}
+  .wadd input{flex:1;min-width:0;width:140px}
+  .ro{font-size:12px;color:var(--warn)}
   /* Зазор между карточками папок (раньше стояли вплотную). */
   #subs > .card + .card,#found > .card + .card,#serve > .card + .card{margin-top:10px}
   #found > .card:last-child,#snapRootCard,#serve > .card:last-child{margin-bottom:10px}
@@ -412,6 +424,9 @@ function draw(r){
       <button class="ico" data-a="leave" title="${esc(L('Отключить (файлы останутся)', 'Disconnect (files stay)'))}">${icon('close')}</button></div>
       <div class="p">${esc(shortPath(s.path))}</div>
       <div class="st ${cls}">${esc(txt)}${s.status.lastOk ? ' · ' + esc(L('сверено ', 'checked ')) + esc(when(s.status.lastOk)) : ''}</div>
+      ${st.readOnly ? `<div class="ro">${tipHTML(L('Только чтение', 'Read only') + (st.write && st.write.length ? ' · ' + L('писать можно: ', 'writable: ') + st.write.join(', ') : ''),
+        L('Так решил владелец папки. Правки здесь вне записываемых подпапок заменяются серверной версией, прежнее — в папке .~mirror-trash (30 дней).',
+          'Set by the folder owner. Changes here outside writable subfolders are replaced by the server version, the old copy goes to the .~mirror-trash folder (30 days).'))}</div>` : ''}
       ${progHTML(st.progress)}
       <div class="ctl"><select title="${esc(L('Режим', 'Mode'))}">${Object.entries(MODES).map(([k, v]) => `<option value="${k}"${k === s.mode ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
     c.querySelector('select').onchange = ev => post({op: 'mode', id: s.id, mode: ev.target.value});
@@ -582,12 +597,71 @@ function askNonEmpty(ne){
 let SEL = null; // id выбранного устройства
 const devName = id => { const d = ((S && S.access && S.access.devices) || []).find(x => x.id === id); return d ? d.name : id; };
 
-// whoHas — строка у раздаваемой папки: каким устройствам она видна.
+// whoHas — строка у раздаваемой папки: каким устройствам она видна и
+// сколько из них только читают (ТЗ 61).
 function whoHas(f){
   if(f.old) return L('Видна всем устройствам сети, как раньше: сеть пока не сообщает id устройств.', 'Visible to every device of the network, as before: the network does not report device ids yet.');
   const ds = f.devices || [];
   if(!ds.length) return L('Не видна ни одному устройству — отметь их во вкладке «Доступ».', 'Visible to no device — tick them on the «Access» tab.');
-  return L('Видна: ', 'Visible to: ') + ds.map(devName).join(', ');
+  const ro = f.readOnly ? ' · ' + L('только чтение: ', 'read-only: ') + f.readOnly : '';
+  return L('Видна: ', 'Visible to: ') + ds.map(devName).join(', ') + ro;
+}
+
+// Уровень доступа устройства к папке (ТЗ 61): «Чтение и запись» или
+// «Только чтение» с записываемыми подпапками. DIRS — подпапки раздаваемых
+// папок для выбора (грузятся один раз на папку), WADD — недописанное поле.
+const DIRS = {}, WADD = {};
+async function loadDirs(fid){
+  if(DIRS[fid]) return DIRS[fid];
+  const r = await fetch(`/api/mirror/dirs?id=${encodeURIComponent('hub:' + fid)}&t=${T}`, {headers: {'X-Token': T}})
+    .then(x => x.json()).catch(() => ({}));
+  return DIRS[fid] = r.dirs || [];
+}
+// ACC_ERR — последняя ошибка сохранения: карточка перерисовывается, а
+// текст ошибки должен остаться. ok — перед перерисовкой после успеха.
+let ACC_ERR = '';
+async function setLevel(dev, f, level, write, ok){
+  ACC_ERR = '';
+  const r = await api('/api/mirror', {op: 'level', device: dev, id: 'hub:' + f.id, level, write}).catch(e => ({error: e.message}));
+  if(r.error){ ACC_ERR = L('Не сохранилось: ', 'Not saved: ') + r.error; drawDevCard(true); return; }
+  if(ok) ok();
+  draw(r);
+}
+function levelBlock(d, f){
+  const lv = (f.levels || {})[d.id];
+  const box = document.createElement('div');
+  box.className = 'lvl';
+  const key = d.id + '/' + f.id;
+  box.innerHTML = `<select title="${esc(L('Что можно этому устройству', 'What this device may do'))}">
+      <option value="rw">${esc(L('Чтение и запись', 'Read and write'))}</option>
+      <option value="ro"${lv ? ' selected' : ''}>${esc(L('Только чтение', 'Read only'))}</option></select>` +
+    (lv ? `<div class="hint">${tipHTML(L('Писать можно только в эти подпапки:', 'Writing is allowed only in these subfolders:'),
+      L('Остальное устройство только читает: его правки там не уходят на сервер и заменяются серверной версией, а прежнее остаётся в корзине на самом устройстве. Подпапки, которой ещё нет, можно добавить — она появится, когда устройство в неё запишет.',
+        'The device only reads the rest: its changes there do not reach the server and are replaced by the server version, the old copy stays in a trash on the device itself. A subfolder that does not exist yet may be added — it appears when the device writes to it.'))}</div>
+      <div class="wl">${lv.write && lv.write.length ? lv.write.map((w, i) => `<span class="w">${esc(w)}<button type="button" data-rm="${i}" title="${esc(L('Убрать', 'Remove'))}" aria-label="${esc(L('Убрать', 'Remove'))}">×</button></span>`).join('')
+        : `<span class="hint">${esc(L('нет — только чтение всей папки', 'none — the whole folder is read-only'))}</span>`}</div>
+      <div class="wadd"><input list="dl-${esc(f.id)}" placeholder="${esc(L('подпапка', 'subfolder'))}" value="${esc(WADD[key] || '')}">
+        <datalist id="dl-${esc(f.id)}"></datalist><button class="btn" type="button">${icon('add')}${esc(L('Добавить', 'Add'))}</button></div>` : '');
+  box.querySelector('select').onchange = ev => setLevel(d.id, f, ev.target.value, lv ? lv.write : []);
+  if(!lv) return box;
+  const cur = lv.write || [];
+  for(const b of box.querySelectorAll('[data-rm]')) b.onclick = () => setLevel(d.id, f, 'ro', cur.filter((_, i) => i !== +b.dataset.rm));
+  const inp = box.querySelector('.wadd input'), dl = box.querySelector('datalist');
+  inp.oninput = () => { WADD[key] = inp.value; };
+  // Выбор из подпапок папки; не нашлась — можно вписать путь руками.
+  inp.onfocus = async () => {
+    const ds = await loadDirs(f.id);
+    dl.innerHTML = ds.filter(x => !cur.includes(x)).map(x => `<option value="${esc(x)}">`).join('');
+  };
+  const add = async () => {
+    const w = inp.value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if(!w){ inp.focus(); return; }
+    WADD[key] = w;
+    await setLevel(d.id, f, 'ro', [...cur, w], () => { delete WADD[key]; });
+  };
+  box.querySelector('.wadd button').onclick = add;
+  inp.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); add(); } };
+  return box;
 }
 
 function drawAccess(){
@@ -617,7 +691,7 @@ function drawAccess(){
     b.innerHTML = `${icon(kind)}<span class="tx">${esc(d.name)}${note ? ' · <span class="n">' + esc(note) + '</span>' : ''}</span>
       <span class="n">${d.folders}/${S.serve.length}</span>`;
     b.title = L('папок видно: ', 'folders visible: ') + d.folders;
-    b.onclick = () => { SEL = d.id; drawAccess(); };
+    b.onclick = () => { SEL = d.id; ACC_ERR = ''; drawAccess(); };
     box.appendChild(b);
   }
   if(SEL && !a.devices.some(d => d.id === SEL)) SEL = null;
@@ -625,8 +699,11 @@ function drawAccess(){
   drawDevCard();
 }
 
-function drawDevCard(){
+function drawDevCard(force){
   const box = $('accCard');
+  // Человек вписывает подпапку — не перерисовывать под рукой (раз в 5 с).
+  const a = document.activeElement;
+  if(!force && a && box.contains(a) && a.tagName === 'INPUT' && a.type !== 'checkbox') return;
   const d = SEL && S.access.devices.find(x => x.id === SEL);
   if(!d){ box.innerHTML = `<div class="empty" style="padding:20px">${esc(L('Выбери устройство в списке.', 'Pick a device in the list.'))}</div>`; return; }
   const hint = d.server
@@ -636,10 +713,12 @@ function drawDevCard(){
       <b>${esc(d.name)}</b>${d.ip ? ' <span class="hint">' + esc(d.ip) + '</span>' : ''}<span class="sp"></span>
       <button class="btn" data-all="1">${esc(L('Все', 'All'))}</button><button class="btn" data-all="0">${esc(L('Ни одной', 'None'))}</button></div>
     <div class="hint" style="margin:6px 0">${esc(hint)}</div>
-    <div class="rows"></div><div class="msg err" data-e></div></div>`;
-  box.querySelector('.back').onclick = () => { SEL = null; drawAccess(); };
+    <div class="rows"></div><div class="msg err" data-e>${esc(ACC_ERR)}</div></div>`;
+  box.querySelector('.back').onclick = () => { SEL = null; ACC_ERR = ''; drawAccess(); };
   const rows = box.querySelector('.rows'), err = box.querySelector('[data-e]');
   for(const f of S.serve){
+    const row = document.createElement('div');
+    row.className = 'facc';
     const lab = document.createElement('label');
     lab.className = 'chk';
     const on = !f.old && (f.devices || []).includes(d.id);
@@ -656,7 +735,9 @@ function drawDevCard(){
       if(r.error){ cb.checked = !want; err.textContent = L('Не сохранилось: ', 'Not saved: ') + r.error; return; }
       draw(r);
     };
-    rows.appendChild(lab);
+    row.appendChild(lab);
+    if(on) row.appendChild(levelBlock(d, f));
+    rows.appendChild(row);
   }
   for(const b of box.querySelectorAll('[data-all]')) b.onclick = async () => {
     err.textContent = '';
