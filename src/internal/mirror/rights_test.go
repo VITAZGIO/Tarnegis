@@ -30,7 +30,7 @@ func withLevels(e *env) *Access {
 
 func setLevel(t *testing.T, e *env, acl *Access, dev string, ro bool, write ...string) {
 	t.Helper()
-	if err := acl.SetLevel(e.fid, dev, ro, write); err != nil {
+	if err := acl.SetLevel(e.fid, dev, ro, write, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.hub.Changed()
@@ -47,7 +47,7 @@ func TestПраваПути(t *testing.T) {
 		{"AI/", true, true},
 		{"AI/deep/er/y", true, true},
 		{`AI\x.md`, true, true}, // «\» — тот же «/», как у сервера
-		{"AI", false, false},    // файл на месте подпапки
+		{"AI", true, true},      // «можно менять» бывает и файлом (ТЗ 63)
 		{"AI-old/x", false, false},
 		{"AIx", false, false},
 		{"AIx/y", false, false},
@@ -580,10 +580,10 @@ func TestПраваСтарыйФайлДоступа(t *testing.T) {
 	if !a.Allowed("f1", "d1") || a.Level("f1", "d1").RO || a.ReadOnlyCount("f1") != 0 {
 		t.Fatal("старый файл: не «чтение и запись»")
 	}
-	if err := a.SetLevel("f1", "d1", true, []string{"AI"}); err != nil {
+	if err := a.SetLevel("f1", "d1", true, []string{"AI"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetLevel("f1", "чужой", true, nil); err != ErrNoGrant {
+	if err := a.SetLevel("f1", "чужой", true, nil, nil); err != ErrNoGrant {
 		t.Fatalf("уровень без доступа: %v", err)
 	}
 	a2, _ := OpenAccess(p, nil)
@@ -598,7 +598,7 @@ func TestПраваСтарыйФайлДоступа(t *testing.T) {
 	if a2.Level("f1", "d1").RO {
 		t.Fatal("после снятия и новой галочки остался уровень")
 	}
-	a2.SetLevel("f1", "d2", true, nil)
+	a2.SetLevel("f1", "d2", true, nil, nil)
 	a2.Remove("f1")
 	if a2.Level("f1", "d2").RO {
 		t.Fatal("папку убрали, уровень остался")
@@ -606,7 +606,7 @@ func TestПраваСтарыйФайлДоступа(t *testing.T) {
 	// Старые папки (видны всем) — сначала галочка.
 	p3 := filepath.Join(t.TempDir(), "access.json")
 	a3, _ := OpenAccess(p3, []string{"f9"})
-	if err := a3.SetLevel("f9", "d1", true, nil); err != ErrNoGrant {
+	if err := a3.SetLevel("f9", "d1", true, nil, nil); err != ErrNoGrant {
 		t.Fatalf("старая папка: %v", err)
 	}
 }

@@ -159,3 +159,63 @@ func (r *Replica) pruneTrash() {
 		_ = os.Remove(root)
 	}
 }
+
+// «Не отдавать» (ТЗ 63): скрытых путей для этого устройства на сервере
+// нет. Полученное раньше (на диске то же, что пришло с сервера) убирается
+// с устройства — в корзину не кладётся: смысл в том, чтобы его здесь не
+// было, а на сервере оно цело. Своё (новое или изменённое здесь) остаётся
+// и никуда не уходит. Сняли исключение — файлы вернутся полным индексом.
+
+func hideOf(a *Rights) []string {
+	if a == nil {
+		return nil
+	}
+	return a.Hide
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// hidden — p скрыт от этого устройства (по последнему ответу сервера).
+func (r *Replica) hidden(p string) bool {
+	return !r.legacy && r.st.Access != nil && r.st.Access.Hidden(p)
+}
+
+// dropHidden — разобрать скрытый путь p (lh — хеш на диске). true — что-то
+// убрано.
+func (r *Replica) dropHidden(p, lh string) bool {
+	s := r.st.Synced[p]
+	delete(r.st.Remote, p)
+	if lh == "" {
+		delete(r.st.Synced, p)
+		return false
+	}
+	if isDir(p) {
+		// Папку — только пустую (файлы в ней уже разобраны) и только ту,
+		// что пришла с сервера.
+		if s.Hash == DirHash && os.Remove(full(r.Path, p)) == nil {
+			delete(r.st.Synced, p)
+			return true
+		}
+		return false
+	}
+	if s.Hash == "" || lh != s.Hash {
+		delete(r.st.Synced, p) // своё — остаётся здесь
+		return false
+	}
+	if err := os.Remove(full(r.Path, p)); err != nil {
+		return false // занят — в следующий раз
+	}
+	delete(r.st.Synced, p)
+	r.hid++
+	return true
+}

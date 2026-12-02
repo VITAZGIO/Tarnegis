@@ -86,13 +86,18 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 			return
 		}
 		if h.Level != nil && f != noFolder {
-			if rt := h.Level(r, f); rt.RO {
+			if rt := h.Level(r, f); !rt.Empty() {
 				rep.Access = &rt
+				hideIndex(&rep, rt)
 			}
 		}
 		jsonOut(w, 200, rep)
 	})
 	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
+		if hid := h.hidden(r, q(r, "f")); hid != nil && hid(q(r, "p")) {
+			errOut(w, http.StatusConflict, errChanged) // как про файл, которого нет
+			return
+		}
 		fh, err := h.Open(q(r, "f"), q(r, "p"), q(r, "hash"))
 		if err != nil {
 			code := http.StatusNotFound
@@ -112,6 +117,10 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 		http.ServeContent(w, r, "", st.ModTime(), fh)
 	})
 	mux.HandleFunc("/blob", func(w http.ResponseWriter, r *http.Request) {
+		if hid := h.hidden(r, q(r, "f")); hid != nil && hid(h.versionPath(q(r, "f"), q(r, "b"))) {
+			errOut(w, http.StatusNotFound, errNoVersion)
+			return
+		}
 		fh, err := h.OpenVersion(q(r, "f"), q(r, "b"))
 		if err != nil {
 			errOut(w, http.StatusNotFound, err)
@@ -210,9 +219,15 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 		return h.delete(b.F, who(r), b.P, b.Base, h.can(r, b.F))
 	}))
 	mux.HandleFunc("/resolve", post(func(r *http.Request, b body) (any, error) {
+		if hid := h.hidden(r, b.F); hid != nil && hid(b.Path) {
+			return nil, errResolved // скрытого конфликта для устройства нет
+		}
 		return map[string]bool{"ok": true}, h.resolve(b.F, who(r), b.Path, b.Keep, h.can(r, b.F))
 	}))
 	mux.HandleFunc("/restore", post(func(r *http.Request, b body) (any, error) {
+		if hid := h.hidden(r, b.F); hid != nil && hid(h.versionPath(b.F, b.Blob)) {
+			return nil, errNoVersion
+		}
 		p, err := h.restore(b.F, who(r), b.Blob, h.can(r, b.F))
 		return map[string]string{"path": p}, err
 	}))
@@ -221,6 +236,15 @@ func (h *Hub) Handler(who func(*http.Request) string) http.Handler {
 		if err != nil {
 			errOut(w, http.StatusNotFound, err)
 			return
+		}
+		if hid := h.hidden(r, q(r, "f")); hid != nil {
+			out := vs[:0]
+			for _, v := range vs {
+				if !hid(v.Path) {
+					out = append(out, v)
+				}
+			}
+			vs = out
 		}
 		jsonOut(w, 200, vs)
 	})
@@ -247,6 +271,48 @@ func (h *Hub) can(r *http.Request, f string) func(string) bool {
 		return nil
 	}
 	return func(rel string) bool { return h.Level(r, f).Can(rel) }
+}
+
+// hidden — «Не отдавать» запроса r в папке f (ТЗ 63): путь скрыт сам или
+// это копия конфликта скрытого файла. nil — скрытого нет.
+func (h *Hub) hidden(r *http.Request, f string) func(string) bool {
+	if h.Level == nil || f == "" || f == noFolder {
+		return nil
+	}
+	rt := h.Level(r, f)
+	if len(rt.Hide) == 0 {
+		return nil
+	}
+	return func(p string) bool {
+		if p == "" || rt.Hidden(p) {
+			return true
+		}
+		o := h.conflictOrig(f, p)
+		return o != "" && rt.Hidden(o)
+	}
+}
+
+// hideIndex убирает из ответа /index скрытое (ТЗ 63): пути под Hide и
+// копии конфликтов скрытых файлов. Скрытый путь для устройства просто не
+// меняется — ни появления, ни удаления оно не видит.
+func hideIndex(rep *IndexReply, rt Rights) {
+	if len(rt.Hide) == 0 {
+		return
+	}
+	copyOf := map[string]string{}
+	cs := rep.Conflicts[:0]
+	for _, c := range rep.Conflicts {
+		copyOf[c.Path] = c.Orig
+		if !rt.Hidden(c.Path) && !rt.Hidden(c.Orig) {
+			cs = append(cs, c)
+		}
+	}
+	rep.Conflicts = cs
+	for p := range rep.Files {
+		if rt.Hidden(p) || (copyOf[p] != "" && rt.Hidden(copyOf[p])) {
+			delete(rep.Files, p)
+		}
+	}
 }
 
 // roOut — отказ «только чтение»: 403 и readonly, чтобы клиент не принял

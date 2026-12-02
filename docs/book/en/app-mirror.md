@@ -67,14 +67,15 @@ anything up: it gets the whole folder but cannot change anything in it.
   The old copy stays on that device in the `.~mirror-trash` folder inside the
   synced folder (30 days) — a mistake can be looked at there. The log gets
   one line per pass: how many were put back.
-- **Writable subfolders** — where this device may write: «Add» under the
-  choice, pick a subfolder from the list or type its path. Inside it
-  everything works as usual: create, change, delete, conflicts, versions —
-  and other devices see the result. A subfolder that does not exist yet may
-  be added in advance: it appears when the device writes to it.
-- Subfolder `out` opens `out` and everything inside, but not `out-old` and
-  not a file named `out`. Moving a file from the read-only part into the
-  subfolder makes a copy: the original comes back.
+- **«May change»** — folders or files where this device may write: «Add»
+  opens the folder tree (search, expandable folders); pick a folder or a
+  file, or type a path. Inside, everything works as usual: create, change,
+  delete, conflicts, versions — and other devices see the result. A folder
+  that does not exist yet may be typed in advance: it appears when the
+  device writes to it.
+- Folder `out` opens `out` and everything inside, but not `out-old`. Moving
+  a file from the read-only part into `out` makes a copy: the original comes
+  back.
 - The folder server checks it, by the device id from the device network.
   Settings on the device itself widen nothing; «receive only» in a subfolder
   works as usual.
@@ -84,6 +85,23 @@ anything up: it gets the whole folder but cannot change anything in it.
 On the device the folder shows «Read only» and where writing is allowed. On
 the «Sharing» tab each folder shows how many devices only read it. After an
 upgrade all earlier ticks are «Read and write».
+
+### Do not give
+
+Under the level there is a **«Do not give»** list: folders and files this
+device does not get at all. It works with either level and uses the same
+tree.
+
+- The server does not show, serve or accept writes to these paths for that
+  device; conflict copies of such files are hidden too.
+- The device removes copies it already has (not to its trash: the point is
+  that they are not there; everything stays on the server). Its own files
+  created there stay and are not sent. The device shows «Hidden by the
+  owner» on the folder.
+- «Do not give» wins over «May change»; one path cannot be in both lists.
+  Remove the exclusion — the files come back on the next sync.
+- An older version of the program simply stops getting hidden files: its
+  earlier copies stay with it, and it deletes nothing on the server.
 
 An older version of the program on a read-only device does not know about
 it: the server refuses its changes, it shows «files waiting» with an error

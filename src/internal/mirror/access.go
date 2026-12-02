@@ -85,7 +85,7 @@ func (a *Access) fix() {
 	// Уровень без доступа к папке ничего не значит — убрать.
 	for f, m := range a.d.Levels {
 		for id, r := range m {
-			if !r.RO || !a.hasLocked(f, id) {
+			if r.Empty() || !a.hasLocked(f, id) {
 				delete(m, id)
 			}
 		}
@@ -301,16 +301,21 @@ func (a *Access) Level(folder, id string) Rights {
 	if !ok || id == "" {
 		return Rights{}
 	}
-	return Rights{RO: true, Write: append([]string{}, r.Write...)}
+	return r.copy()
+}
+
+func (r Rights) copy() Rights {
+	return Rights{RO: r.RO, Write: append([]string{}, r.Write...), Hide: append([]string{}, r.Hide...)}
 }
 
 // ErrNoGrant — уровень ставится только устройству, которому папка дана.
 var ErrNoGrant = errors.New("сначала дайте устройству доступ к папке")
 
 // SetLevel — уровень устройства id у папки: ro=false — «чтение и запись»
-// (список подпапок забывается), ro=true — «только чтение» с записываемыми
-// подпапками write.
-func (a *Access) SetLevel(folder, id string, ro bool, write []string) error {
+// (список «можно менять» забывается), ro=true — «только чтение» с тем,
+// что можно менять (write). hide — «Не отдавать» (ТЗ 63), при любом
+// уровне; один и тот же путь в обоих списках — ошибка.
+func (a *Access) SetLevel(folder, id string, ro bool, write, hide []string) error {
 	if folder == "" || id == "" || len(id) > 64 {
 		return errors.New("нужны папка и id устройства")
 	}
@@ -318,9 +323,24 @@ func (a *Access) SetLevel(folder, id string, ro bool, write []string) error {
 	if err != nil {
 		return err
 	}
+	hd, err := CleanWrite(hide)
+	if err != nil {
+		return err
+	}
+	if !ro {
+		w = nil
+	}
+	for _, x := range w {
+		k, _ := pathKey(x)
+		for _, y := range hd {
+			if k2, _ := pathKey(y); k == k2 {
+				return errors.New("один путь не может быть и в «Можно менять», и в «Не отдавать»: " + x)
+			}
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !ro {
+	if !ro && len(hd) == 0 {
 		a.dropLevelLocked(folder, id)
 		return a.saveLocked()
 	}
@@ -332,17 +352,18 @@ func (a *Access) SetLevel(folder, id string, ro bool, write []string) error {
 	if a.d.Levels[folder] == nil {
 		a.d.Levels[folder] = map[string]Rights{}
 	}
-	a.d.Levels[folder][id] = Rights{RO: true, Write: w}
+	a.d.Levels[folder][id] = Rights{RO: ro, Write: w, Hide: hd}
 	return a.saveLocked()
 }
 
-// Levels — «только чтение» папки: id → уровень.
+// Levels — уровни папки, отличные от «чтение и запись без исключений»:
+// id → уровень.
 func (a *Access) Levels(folder string) map[string]Rights {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := map[string]Rights{}
 	for id, r := range a.d.Levels[folder] {
-		out[id] = Rights{RO: true, Write: append([]string{}, r.Write...)}
+		out[id] = r.copy()
 	}
 	return out
 }
@@ -356,5 +377,11 @@ func (a *Access) LevelGuard(id func(*http.Request) string) func(*http.Request, s
 func (a *Access) ReadOnlyCount(folder string) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return len(a.d.Levels[folder])
+	n := 0
+	for _, r := range a.d.Levels[folder] {
+		if r.RO {
+			n++
+		}
+	}
+	return n
 }

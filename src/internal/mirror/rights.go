@@ -21,10 +21,48 @@ import (
 // каждое проверяется само: из только-чтения файл не «уедет», а только
 // скопируется.
 
-// Rights — что устройству можно менять в папке.
+// Rights — что устройству можно менять в папке и чего оно не получает.
+// Write и Hide — пути внутри папки (папки или файлы, ТЗ 63).
+//
+// Hide («Не отдавать», ТЗ 63) — работает при любом уровне: этих путей для
+// устройства нет — /index их не называет, чтение отвечает как про
+// отсутствующий файл, запись — 403 readonly. Hide главнее Write.
 type Rights struct {
 	RO    bool     `json:"ro,omitempty"`
 	Write []string `json:"write,omitempty"`
+	Hide  []string `json:"hide,omitempty"`
+}
+
+// Empty — «чтение и запись» без исключений (хранить нечего).
+func (r Rights) Empty() bool { return !r.RO && len(r.Hide) == 0 }
+
+// under — путь k (вид pathKey) — это w (файл или запись папки) или лежит
+// внутри w. «AI» не накрывает «AI-old».
+func under(k, w string) bool {
+	wk, ok := pathKey(w)
+	if !ok {
+		return false
+	}
+	wk = strings.TrimSuffix(wk, "/")
+	return k == wk || strings.HasPrefix(k, wk+"/")
+}
+
+// Hidden — rel не отдаётся устройству (ТЗ 63). Плохой путь при непустом
+// списке — тоже скрыт: лучше лишний отказ, чем лишний файл.
+func (r Rights) Hidden(rel string) bool {
+	if len(r.Hide) == 0 {
+		return false
+	}
+	k, ok := pathKey(rel)
+	if !ok {
+		return true
+	}
+	for _, h := range r.Hide {
+		if under(k, h) {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrReadOnly — запись туда устройству не разрешена (сервер отвечает 403
@@ -98,6 +136,9 @@ func asciiLower(s string) string {
 // «AI» открывает «AI/» и всё внутри, но не «AI-old», не «AIx» и не файл
 // «AI».
 func (r Rights) Can(rel string) bool {
+	if r.Hidden(rel) {
+		return false
+	}
 	if !r.RO {
 		return true
 	}
@@ -106,8 +147,7 @@ func (r Rights) Can(rel string) bool {
 		return false
 	}
 	for _, w := range r.Write {
-		wk, ok := pathKey(w + "/")
-		if ok && strings.HasPrefix(k, wk) {
+		if under(k, w) {
 			return true
 		}
 	}

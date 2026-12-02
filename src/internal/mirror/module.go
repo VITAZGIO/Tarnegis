@@ -43,7 +43,7 @@ func init() {
 			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>».",
 			H:    handleAPI},
 		addons.Route{Path: "/api/mirror/dirs", Methods: "GET",
-			Desc: "Подпапки раздаваемой папки ?id=hub:<id> (для выбора записываемых подпапок): {dirs:[\"a\",\"a/b\",…]}.",
+			Desc: "Дерево раздаваемой папки по индексу сервера ?id=hub:<id>[&p=<папка>][&q=<поиск>]: {items:[{name,path,dir,count,size}],more,dirs:[…]} — дети папки p (поиск q — по всей папке), папки первыми.",
 			H:    handleDirs},
 		addons.Route{Path: "/api/mirror/versions", Methods: "GET",
 			Desc: "Версии и корзина папки ?id=<hub:id|id подключённой>[&p=путь] (30 дней).",
@@ -408,7 +408,7 @@ func (m *module) grant(device, folder string, on bool) error {
 
 // setLevel — уровень устройства у папки (ТЗ 61): level "rw" или "ro" с
 // записываемыми подпапками write.
-func (m *module) setLevel(device, folder, level string, write []string) error {
+func (m *module) setLevel(device, folder, level string, write, hide []string) error {
 	if device == "" {
 		return errors.New("нужен device — id устройства")
 	}
@@ -420,7 +420,7 @@ func (m *module) setLevel(device, folder, level string, write []string) error {
 	}
 	m.migrate()
 	defer m.hub.Changed() // ждущие опросы получат новый уровень сразу
-	return m.acl.SetLevel(folder, device, level == "ro", write)
+	return m.acl.SetLevel(folder, device, level == "ro", write, hide)
 }
 
 func (m *module) find() {
@@ -833,7 +833,7 @@ func (m *module) state() map[string]any {
 	for _, f := range m.hub.Folders() {
 		lv := m.acl.Levels(f.ID)
 		it := serveItem{HubFolder: f, Conflicts: []Conflict{}, Devices: m.acl.Devices(f.ID), Old: m.acl.IsOld(f.ID),
-			Levels: lv, ReadOnly: len(lv)}
+			Levels: lv, ReadOnly: m.acl.ReadOnlyCount(f.ID)}
 		if n, b, cs, err := m.hub.Counts(f.ID); err == nil {
 			it.Files, it.Bytes, it.Conflicts = n, b, cs
 		}
@@ -919,6 +919,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			On     bool     `json:"on"`
 			Level  string   `json:"level"` // level: rw | ro
 			Write  []string `json:"write"`
+			Hide   []string `json:"hide"` // «Не отдавать» (ТЗ 63)
 			// ТЗ 36.
 			Existing string `json:"existing"`
 			Daily    bool   `json:"daily"`
@@ -963,7 +964,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			if !isHub {
 				err = errors.New("id: hub:<id папки>")
 			} else {
-				err = m.setLevel(req.Device, hubID, req.Level, req.Write)
+				err = m.setLevel(req.Device, hubID, req.Level, req.Write, req.Hide)
 			}
 		case "ignore":
 			err = m.hub.SetIgnore(hubID, req.List)
@@ -1080,12 +1081,14 @@ func handleDirs(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"error": "подпапки — только у раздаваемой папки (id hub:<id>)"})
 		return
 	}
-	ds, err := m.hub.Dirs(id)
+	// Дерево (ТЗ 63): p — чьих детей показать, q — поиск по имени.
+	items, more, err := m.hub.Tree(id, r.URL.Query().Get("p"), r.URL.Query().Get("q"))
 	if err != nil {
 		writeJSON(w, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, map[string]any{"dirs": ds})
+	ds, _ := m.hub.Dirs(id) // для старых страниц
+	writeJSON(w, map[string]any{"items": items, "more": more, "dirs": ds})
 }
 
 // handleSnapshots — список снимков раздаваемой папки.
