@@ -151,6 +151,16 @@ func TestWindowHandler(t *testing.T) {
 	if r := call(open, `{"key":"sample","url":"/apps.html"}`); r["ok"] != false {
 		t.Fatalf("выключенное открылось: %v", r)
 	}
+	if r := call(open, `{"key":"sample:pc1","url":"/addons/sample.html"}`); r["ok"] != false {
+		t.Fatalf("окно выключенного приложения открылось: %v", r)
+	}
+	opened = ""
+	w0 := httptest.NewRecorder()
+	WindowHandler(open, func(id string) bool { return id == "rdp" })(w0,
+		httptest.NewRequest("POST", "/api/window", bytes.NewBufferString(`{"key":"rdp:pc1","url":"/addons/rdp.html"}`)))
+	if opened != "rdp:pc1 /addons/rdp.html" {
+		t.Fatalf("окно сеанса включённого приложения: %s, %q", w0.Body.String(), opened)
+	}
 	if r := call(open, `{"key":"book","url":"//evil.example/"}`); r["ok"] != false {
 		t.Fatalf("чужой адрес принят: %v", r)
 	}

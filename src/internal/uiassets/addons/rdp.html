@@ -153,6 +153,8 @@
    read ждёт данные до 20 с, write шлёт нажатия и мышь. */
 let CONF = {relay: '', hosts: []}, EDIT = null;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
+// SESS — эта страница — отдельное окно одного сеанса (ПК): id машины.
+const SESS = Q.get('session') || '';
 
 /*<logic> Расчёты без экрана — их проверяет rdp_logic_test.go. */
 const K = {ctrl: 0xffe3, alt: 0xffe9, shift: 0xffe1, win: 0xffeb, esc: 0xff1b, tab: 0xff09, bs: 0xff08, enter: 0xff0d, del: 0xffff,
@@ -340,7 +342,7 @@ function drawList(){
       <div class="hint" data-st="n${i}" style="grid-column:1/-1" hidden></div></div>`);
   $('list').innerHTML = own.length || net.length ? own.concat(net).join('')
     : `<div class="empty" style="padding:20px">${esc(L('Машин пока нет — открой «Добавить устройство».', 'No machines yet — open «Add a device».'))}</div>`;
-  $('list').querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(CONF.hosts.find(h => h.id === b.dataset.go)));
+  $('list').querySelectorAll('[data-go]').forEach(b => b.onclick = () => openSess(CONF.hosts.find(h => h.id === b.dataset.go)));
   const wakeUp = async (key, body) => {
     const st = $('list').querySelector(`[data-st="${key}"]`); st.hidden = false; st.className = 'hint'; st.textContent = L('Отправляю…', 'Sending…');
     const r = await api('/api/rdp', Object.assign({op: 'wake'}, body)).catch(e => ({error: String(e)}));
@@ -391,6 +393,21 @@ let client = null, keyboard = null, mouse = null, cur = null, creds = null, retr
 let resizeT = 0, watchT = 0, kbdOn = false, lmbHeld = false, pos = {x: 0, y: 0}, fullH = 0;
 let up = null, xfer = null; // работающий клиент (null — не на связи); идущая отправка файлов
 let route = null, asked = ''; // куда подключились; какой размер уже просили у Windows
+
+// openSess — на ПК сеанс открывается своим окном (его можно развернуть на весь
+// экран, а программа остаётся рядом); одна машина — одно окно. Окно не
+// открылось (Linux в браузере, старая служба) или телефон — здесь же.
+async function openSess(h){
+  if(!ANDROID && !SESS){
+    const key = 'rdp:' + h.id;
+    const r = await api('/api/window', {key, title: h.name + ' — ' + L('Удалённый стол', 'Remote desktop'),
+      url: pageURL('addons/rdp.html', {solo: '1', key, session: h.id})}).catch(() => null);
+    if(r && r.ok) return;
+  }
+  start(h);
+}
+// closeSess — окно сеанса закрыть (после «Отключить» или «Отмена» у пароля).
+const closeSess = () => closeWindow('rdp:' + SESS);
 
 function start(h){
   cur = h; retries = 0; route = null;
@@ -504,6 +521,7 @@ function stop(){
   $('sess').hidden = true; $('home').hidden = false; creds = null; lmbHeld = false; $('kbd').blur();
   immersive(false);
   if(document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if(SESS) closeSess();
 }
 
 /* ---------- ввод ---------- */
@@ -855,7 +873,7 @@ $('fAdd').textContent = L('Добавить', 'Add');
 $('lcUser').textContent = L('Пользователь Windows', 'Windows user'); $('lcPass').textContent = L('Пароль', 'Password');
 $('lcRem').textContent = L('Запомнить на этом устройстве', 'Remember on this device');
 $('cGo').textContent = L('Подключиться', 'Connect'); $('pickNo').textContent = L('Отмена', 'Cancel'); $('cNo').textContent = L('Отмена', 'Cancel');
-$('cNo').onclick = () => { $('cred').hidden = true; };
+$('cNo').onclick = () => { $('cred').hidden = true; if(SESS) closeSess(); };
 $('cGo').onclick = async () => {
   creds = {user: $('cUser').value.trim(), pass: $('cPass').value};
   $('cred').hidden = true;
@@ -869,7 +887,17 @@ $('cGo').onclick = async () => {
 };
 photoOptions('');
 $('cPass').addEventListener('keydown', e => { if(e.key === 'Enter') $('cGo').click(); });
-load();
+if(SESS){
+  // Окно одного сеанса: списка машин нет, сразу подключение.
+  $('home').hidden = true;
+  api('/api/rdp').catch(() => null).then(c => {
+    if(c && c.hosts) CONF = c;
+    const h = CONF.hosts.find(x => x.id === SESS);
+    if(h){ document.title = h.name + ' — ' + L('Удалённый стол', 'Remote desktop'); start(h); return; }
+    $('sess').hidden = false; drawTools();
+    say(L('Этой машины больше нет в «Удалённом столе».', 'This machine is no longer in Remote desktop.'));
+  });
+} else load();
 </script>
 </body>
 </html>
