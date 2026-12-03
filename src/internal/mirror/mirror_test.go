@@ -427,6 +427,14 @@ func TestConcurrentEdit(t *testing.T) {
 	if err := a.Resolve(context.Background(), cs[0], "copy"); err != nil {
 		t.Fatal(err)
 	}
+	// Конфликт пропадает со страницы сразу, не дожидаясь прохода сверки;
+	// повторное нажатие — не ошибка.
+	if st := a.Status(); st.State != "ok" || len(st.Conflicts) != 0 {
+		t.Fatalf("решённый конфликт остался в статусе: %+v", st)
+	}
+	if err := a.Resolve(context.Background(), cs[0], "copy"); err != nil {
+		t.Fatalf("повторное решение: %v", err)
+	}
 	e.settle()
 	e.converged()
 	if read(t, a.Path, "note.md") != vb || len(conflictsIn(tree(t, e.root))) != 0 {

@@ -60,6 +60,11 @@ type Replica struct {
 	// текущего файла, уже переданные (обновляется по ходу передачи).
 	prog  *Progress
 	moved atomic.Int64
+	// solved — конфликты, решённые со страницы (под smu). Сервер их уже
+	// снял, но список в состоянии обновится только в следующем проходе, а
+	// идущий может качать файлы ещё долго: до тех пор Status их не показывает.
+	// Запись уходит, когда свежий индекс сервера этот конфликт не содержит.
+	solved map[string]bool
 	// back — сколько в этом проходе возвращено с сервера (только чтение),
 	// hid — сколько убрано по «Не отдавать».
 	back, hid int
@@ -186,9 +191,16 @@ func (r *Replica) Status() Status {
 		}
 		s.Progress = &p
 	}
-	if s.Conflicts == nil {
-		s.Conflicts = []Conflict{}
+	cs := []Conflict{}
+	for _, c := range s.Conflicts {
+		if !r.solved[c.Path] {
+			cs = append(cs, c)
+		}
 	}
+	if s.State == "conflict" && len(cs) == 0 && len(s.Conflicts) > 0 {
+		s.State = "ok"
+	}
+	s.Conflicts = cs
 	return s
 }
 
@@ -525,6 +537,24 @@ func (r *Replica) noteConflicts(cs []Conflict) {
 		}
 	}
 	r.st.Conflicts = cs
+	// Сервер больше не числит решённый конфликт — помнить его незачем.
+	r.smu.Lock()
+	for p := range r.solved {
+		if !hasConflict(cs, p) {
+			delete(r.solved, p)
+		}
+	}
+	r.smu.Unlock()
+}
+
+// old2 — есть ли конфликт p в списке.
+func hasConflict(cs []Conflict, p string) bool {
+	for _, c := range cs {
+		if c.Path == p {
+			return true
+		}
+	}
+	return false
 }
 
 // localHash — хеш файла; без rehash верим размеру и времени прошлой
@@ -1084,9 +1114,22 @@ func (r *Replica) recover() {
 }
 
 // Resolve — решить конфликт на сервере (keep: orig, copy, both).
+// Решённый (и уже решённый раньше) сразу пропадает из Status, не дожидаясь
+// конца идущего прохода сверки.
 func (r *Replica) Resolve(ctx context.Context, cpath, keep string) error {
 	var out map[string]bool
-	return r.R.post(ctx, "/resolve", map[string]any{"f": r.Folder, "path": cpath, "keep": keep}, &out)
+	err := r.R.post(ctx, "/resolve", map[string]any{"f": r.Folder, "path": cpath, "keep": keep}, &out)
+	var re *RemoteError
+	if err != nil && !(errors.As(err, &re) && re.Text == errResolved.Error()) {
+		return err
+	}
+	r.smu.Lock()
+	if r.solved == nil {
+		r.solved = map[string]bool{}
+	}
+	r.solved[cpath] = true
+	r.smu.Unlock()
+	return nil
 }
 
 // Forget — удалить файл состояния (папку отключили; сами файлы остаются).
