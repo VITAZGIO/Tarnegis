@@ -168,6 +168,7 @@ object AndroidApi : mobile.API {
             "/api/adblock/stats" -> mobile.Mobile.adStatsJSON()
             "/api/update/check" -> updateCheck()
             "/api/update/download" -> updateDownload()
+            "/api/update/progress" -> updProg.toString()
             // Обновление сети устройств (ТЗ 40): решает Go (mobile/netupdate.go).
             "/api/update/net" -> TunnelService.netUpdate(app, method, obj(body).optString("version"))
             "/api/update/now" -> TunnelService.netUpdateNow(app, obj(body).optString("version"))
@@ -789,6 +790,11 @@ object AndroidApi : mobile.API {
     // («начал») и шлём прогресс отдельными событиями kind:"update" — как
     // core/log/stats (см. emitLog выше), страница слушает их в /events.
     @Volatile private var downloading = false
+    // Последнее состояние скачивания: события теряются (страницу перезагрузили
+    // поворотом или сменой темы, поток /events переподключился), а скачивание
+    // идёт дальше — страница спрашивает его у /api/update/progress.
+    @Volatile private var updProg = JSONObject().put("downloading", false)
+    @Volatile private var updVersion = ""
 
     /**
      * Скачивает APK сама программа (она исключена из VPN, идёт к GitHub
@@ -799,6 +805,8 @@ object AndroidApi : mobile.API {
         if (u.apkUrl.isBlank()) return err(str(R.string.err_no_apk))
         if (downloading) return JSONObject().put("ok", true).toString()
         downloading = true
+        updVersion = u.latest
+        emitUpdateProgress(0, 0, false, null)
         Thread({
             val dir = java.io.File(app.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
@@ -846,8 +854,44 @@ object AndroidApi : mobile.API {
     private fun emitUpdateProgress(done: Long, total: Long, finished: Boolean, error: String?) {
         val o = JSONObject().put("kind", "update").put("done", done).put("total", total).put("finished", finished)
         if (error != null) o.put("error", error)
+        updProg = JSONObject(o.toString()).put("downloading", !finished).put("version", updVersion)
         mobile.Mobile.emit(o.toString())
+        updateNotice(done, total, finished, error)
     }
+
+    /** Уведомление с полоской, пока качается обновление: видно и вне
+     * программы, и после перезагрузки страницы. Готово — убирается (дальше
+     * установщик Android); ошибка — остаётся, пока не смахнут. */
+    private fun updateNotice(done: Long, total: Long, finished: Boolean, error: String?) {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (finished && error == null) {
+            nm.cancel(UPD_NOTICE)
+            return
+        }
+        val l = Lang.wrap(app)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel(UPD_CHANNEL, l.getString(R.string.upd_dl_channel), android.app.NotificationManager.IMPORTANCE_LOW)
+        )
+        val b = android.app.Notification.Builder(app, UPD_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(l.getString(R.string.upd_dl_title, updVersion))
+            .setOnlyAlertOnce(true)
+        if (error != null) {
+            b.setContentText(l.getString(R.string.upd_dl_failed) + ": " + error).setOngoing(false).setAutoCancel(true)
+        } else {
+            val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+            b.setProgress(100, pct, total <= 0).setOngoing(true)
+                .setContentText(if (total > 0) "$pct %" else "${done / (1024 * 1024)} MB")
+        }
+        try {
+            nm.notify(UPD_NOTICE, b.build())
+        } catch (_: SecurityException) {
+            // Нет разрешения на уведомления — прогресс виден на странице.
+        }
+    }
+
+    private const val UPD_CHANNEL = "update_download"
+    private const val UPD_NOTICE = 4021
 
     private fun installApk(file: java.io.File) {
         try {
