@@ -22,6 +22,7 @@ package tunnel
 import (
 	"context"
 	"net"
+	"net/netip"
 	"runtime"
 	"slices"
 	"strings"
@@ -33,10 +34,21 @@ import (
 // заметно больше, так что между проверками адрес не забывается.
 const directRefresh = 10 * time.Minute
 
-// fakeNet — подставные адреса режима VPN (RFC 2544, в интернете их нет).
-// Если резолвер вдруг ответил ими, значит, он смотрел в наш же DNS, —
-// запомнить такой адрес как «напрямую» значило бы сломать чужие соединения.
-var fakeNet = &net.IPNet{IP: net.IPv4(198, 18, 0, 0), Mask: net.CIDRMask(15, 32)}
+// fakeRange — подставные адреса режима VPN, наш DNS и адреса адаптера
+// (198.18.0.0/16, RFC 2544, в интернете их нет). Если резолвер ответил ими,
+// значит, он смотрел в наш же DNS, — такой ответ выбрасывается.
+//
+// Вторая половина того же /15 — сеть устройств (mesh.Range, 198.19.0.0/16):
+// её адрес в ответе настоящий (публичное имя может указывать на устройство
+// сети, ТЗ 64) и отдаётся как есть. Куда вести соединение на него, решает
+// ядро: в сеть устройств, при выключенной сети — отказ, но не через сервер.
+var fakeRange = netip.MustParsePrefix("198.18.0.0/16")
+
+// isFakeAddr — адрес наш подставной (или наш DNS), а не настоящий.
+func isFakeAddr(ip net.IP) bool {
+	a, ok := netip.AddrFromSlice(ip)
+	return ok && fakeRange.Contains(a.Unmap())
+}
 
 // lookupIP — разрешение имени; переменная, чтобы тесты обходились без DNS.
 var lookupIP = func(ctx context.Context, r *net.Resolver, name string) ([]net.IP, error) {
@@ -106,7 +118,7 @@ func (t *Tunnel) resolveDirectNames(ctx context.Context) {
 			continue // имени нет или DNS молчит — проверим в следующий раз
 		}
 		ips = slices.DeleteFunc(ips, func(ip net.IP) bool {
-			return fakeNet.Contains(ip) || ip.IsUnspecified()
+			return isFakeAddr(ip) || ip.IsUnspecified()
 		})
 		if len(ips) == 0 {
 			continue

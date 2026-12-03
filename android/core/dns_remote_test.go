@@ -69,3 +69,27 @@ func TestDNSRemoteRealAddress(t *testing.T) {
 		t.Errorf("без резолвера через сервер — отказ, а не подставной адрес: %v", rc)
 	}
 }
+
+// ТЗ 64: имя, которое на деле ведёт в сеть устройств, вместо подставного
+// получает настоящий адрес 198.19.x.y; остальные — подставной, как раньше.
+func TestDNSMeshRealInsteadOfFake(t *testing.T) {
+	pool, err := NewFakePool("198.18.128.0/17")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &DNS{
+		Pool: pool,
+		MeshReal: func(name string) []net.IP {
+			if name == "vpn.example.ru" {
+				return []net.IP{net.ParseIP("198.19.26.228")}
+			}
+			return nil
+		},
+	}
+	if ips, _, rc := answerA(t, d, "vpn.example.ru"); len(ips) != 1 || ips[0] != "198.19.26.228" || rc != dnsmessage.RCodeSuccess {
+		t.Errorf("имя сети устройств: %v, %v", ips, rc)
+	}
+	if ips, _, _ := answerA(t, d, "site.example.ru"); len(ips) != 1 || !pool.Contains(ips[0]) {
+		t.Errorf("обычное имя должно получить подставной: %v", ips)
+	}
+}

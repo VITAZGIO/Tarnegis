@@ -354,6 +354,16 @@ func (l *Layer) startStack(dev core.Device) error {
 			}
 			return t.LookupViaServer(name)
 		},
+		// С галочкой «Подставные адреса» имя, которое на самом деле ведёт
+		// в сеть устройств (публичное имя с адресом 198.19.x.y), получает
+		// настоящий адрес: иначе соединение ушло бы через сервер (ТЗ 64).
+		MeshReal: func(name string) []net.IP {
+			t := l.current.Load()
+			if t == nil {
+				return nil
+			}
+			return t.MeshViaServer(name)
+		},
 		Local: func(name string) ([]net.IP, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
