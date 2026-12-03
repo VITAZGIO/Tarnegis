@@ -753,9 +753,19 @@ function drawDevCard(force){
 }
 $('accReload').onclick = () => refresh(true);
 
+// text — начало файла для сравнения версий. Не текст (Word, картинка) —
+// так и сказать; сервер не ответил за 20 с — тоже, вместо вечного «…».
 async function text(id, p){
-  const r = await fetch(`/api/mirror/file?id=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}&t=${T}`, {headers: {'X-Token': T}});
-  return r.ok ? r.text() : L('(не удалось открыть: ', '(cannot open: ') + r.statusText + ')';
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 20000);
+  try {
+    const r = await fetch(`/api/mirror/file?id=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}&t=${T}`, {headers: {'X-Token': T}, signal: ac.signal});
+    if(!r.ok) return L('(не удалось открыть: ', '(cannot open: ') + r.statusText + ')';
+    const b = new Uint8Array(await r.arrayBuffer());
+    if(b.subarray(0, 8192).includes(0)) return L('(не текст — сравни, открыв файл в папке)', '(not text — open the file in the folder to compare)');
+    return new TextDecoder().decode(b);
+  } catch(e) {
+    return ac.signal.aborted ? L('(сервер папки не ответил)', '(the folder server did not answer)') : L('(не удалось открыть: ', '(cannot open: ') + e.message + ')';
+  } finally { clearTimeout(to); }
 }
 
 async function drawConflicts(){
@@ -780,7 +790,15 @@ async function drawConflicts(){
     const pres = card.querySelectorAll('pre');
     text(id, c.orig).then(t => pres[0].textContent = t);
     text(id, c.path).then(t => pres[1].textContent = t);
-    for(const b of card.querySelectorAll('[data-k]')) b.onclick = () => post({op: 'resolve', id, path: c.path, keep: b.dataset.k});
+    // Решение идёт через сервер папки и может занять секунды — кнопки
+    // гаснут и видно, что нажатие принято.
+    const btns = card.querySelectorAll('[data-k]');
+    for(const b of btns) b.onclick = async () => {
+      btns.forEach(x => x.disabled = true);
+      msg(L('Решаю конфликт…', 'Resolving the conflict…'));
+      const ok = await post({op: 'resolve', id, path: c.path, keep: b.dataset.k}).catch(e => { msg(e.message, 'err'); return false; });
+      if(!ok) btns.forEach(x => x.disabled = false);
+    };
     box.appendChild(card);
   }
 }

@@ -6820,7 +6820,7 @@ $('updateDownloadBtn').onclick = async () => {
   if(!ANDROID){
     $('updateDownloadBtn').disabled = false;
     $('updateNote').textContent = tr('update_downloaded').replace('{path}', r.path);
-  }
+  } else updPoll();
 };
 
 $('updateInstallBtn').onclick = async () => {
@@ -6915,6 +6915,7 @@ async function androidUpdateAsk(){
   const txt = bar.querySelector('.txt');
   const [yes, no] = bar.querySelectorAll('button');
   txt.textContent = tr('upd_ask').replace('{v}', v);
+  yes.hidden = false;
   yes.textContent = tr('netupd_offer_yes');
   no.textContent = tr('upd_ask_no');
   yes.onclick = async () => {
@@ -6929,6 +6930,7 @@ async function androidUpdateAsk(){
     }
     // Дальше прогресс идёт событиями kind:'update' (onUpdateProgress), в
     // конце открывается установщик Android.
+    else updPoll();
   };
   no.onclick = () => {
     try { localStorage.setItem('updDeclined', v); } catch(e) {}
@@ -6938,6 +6940,39 @@ async function androidUpdateAsk(){
   bar.style.display = 'flex';
 }
 if(ANDROID) setTimeout(androidUpdateAsk, 2500);
+
+// updPoll — телефон: события о скачивании теряются (страницу перезагрузили
+// поворотом или сменой темы, поток событий переподключился), и процент
+// пропадал, хотя файл качался. Пока идёт скачивание — раз в секунду
+// спрашиваем его состояние сами; то же при открытии страницы, если оно уже
+// идёт (тогда возвращаем и строку внизу).
+// started — скачивание начали отсюда (конец показать); false — открытие
+// страницы (старый конец не показывать).
+let updPollT = 0;
+async function updPoll(started = true){
+  clearTimeout(updPollT);
+  const p = await api('/api/update/progress').catch(() => null);
+  if(!p || p.kind !== 'update') return;
+  if(!p.downloading){
+    if(started) onUpdateProgress(p);
+    return;
+  }
+  if(!updAskBar){
+    // Строка внизу — только прогресс: «Скрыть», без «Обновить».
+    const bar = netOfferBar();
+    const [yes, no] = bar.querySelectorAll('button');
+    yes.hidden = true;
+    no.disabled = false;
+    no.textContent = '✕';
+    no.onclick = () => { bar.hidden = true; bar.style.display = 'none'; updAskBar = null; };
+    bar.hidden = false; bar.style.display = 'flex';
+    updAskBar = bar;
+    $('updateDownloadBtn').disabled = true;
+  }
+  onUpdateProgress(p);
+  updPollT = setTimeout(updPoll, 1000);
+}
+if(ANDROID) updPoll(false);
 
 // Галочка «Автообновление» — сохраняется сразу.
 $('autoUpdate').addEventListener('change', async e => {

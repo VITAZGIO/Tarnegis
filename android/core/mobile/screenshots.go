@@ -6,7 +6,8 @@ package mobile
 //
 // Отправляется только:
 //   - картинка из папки скриншотов (Pictures/Screenshots, DCIM/Screenshots и
-//     то, как её называют производители);
+//     то, как её называют производители), а с галочкой «Фото с камеры» — и
+//     снимок камеры (DCIM/Camera и похожие);
 //   - добавленная после включения галочки и после запуска программы, и не
 //     раньше минуты назад — включение не рассылает старые скриншоты, а
 //     переиндексация галереи не рассылает их снова;
@@ -65,10 +66,46 @@ func isScreenshotPath(path, name string) bool {
 	return false
 }
 
-// want — отправлять ли картинку id, добавленную в added. since — когда
+// cameraDirs — папки снимков камеры (в нижнем регистре).
+var cameraDirs = map[string]bool{"camera": true, "opencamera": true, "100andro": true, "камера": true}
+
+// isCameraPath — путь похож на снимок камеры телефона: папка камеры внутри
+// DCIM, или прямо DCIM с именем, которое дают камеры.
+func isCameraPath(path, name string) bool {
+	p := strings.ToLower(strings.ReplaceAll(path, "\\", "/"))
+	segs := strings.Split(p, "/")
+	inDCIM := false
+	for _, seg := range segs {
+		seg = strings.TrimSpace(seg)
+		if seg == "dcim" {
+			inDCIM = true
+			continue
+		}
+		if inDCIM && cameraDirs[seg] {
+			return true
+		}
+	}
+	n := strings.ToLower(name)
+	if inDCIM && !isScreenshotPath(path, name) {
+		for _, pre := range []string{"img_", "img2", "pxl_", "dsc", "photo_"} {
+			if strings.HasPrefix(n, pre) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// want — отправлять ли скриншот id, добавленный в added. since — когда
 // включили галочку.
 func (f *shotFilter) want(id int64, path, name string, added, since, now time.Time) bool {
-	if !isScreenshotPath(path, name) {
+	return f.wantIf(isScreenshotPath(path, name), id, added, since, now)
+}
+
+// wantIf — общая часть: картинка подходит по папке (ok), свежая и ещё не
+// отправлялась.
+func (f *shotFilter) wantIf(ok bool, id int64, added, since, now time.Time) bool {
+	if !ok {
 		return false
 	}
 	// Дата добавления в MediaStore — в секундах: секунда запаса.
@@ -98,19 +135,26 @@ func (f *shotFilter) want(id int64, path, name string, added, since, now time.Ti
 	return true
 }
 
-// ScreenshotsOn — галочка «Скриншоты сразу в общий буфер» включена и буфер
+// ScreenshotsOn — включена галочка «Скриншоты…» или «Фото с камеры…» и буфер
 // работает: Kotlin только тогда смотрит в MediaStore.
-func ScreenshotsOn() bool { return clipshare.CurrentSettings().Screenshots }
+func ScreenshotsOn() bool {
+	s := clipshare.CurrentSettings()
+	return s.Screenshots || s.Photos
+}
 
 // ScreenshotWanted — отправлять ли новую картинку MediaStore: id — _ID,
 // path — RELATIVE_PATH (Android 10+) или DATA, name — DISPLAY_NAME,
 // addedSec — DATE_ADDED (секунды).
 func ScreenshotWanted(id int64, path, name string, addedSec int64) bool {
 	s := clipshare.CurrentSettings()
-	if !s.Screenshots {
-		return false
+	added, now := time.Unix(addedSec, 0), time.Now()
+	if s.Screenshots && isScreenshotPath(path, name) {
+		return shots.want(id, path, name, added, time.Unix(s.ScreenshotsSince, 0), now)
 	}
-	return shots.want(id, path, name, time.Unix(addedSec, 0), time.Unix(s.ScreenshotsSince, 0), time.Now())
+	if s.Photos && isCameraPath(path, name) {
+		return shots.wantIf(true, id, added, time.Unix(s.PhotosSince, 0), now)
+	}
+	return false
 }
 
 // ScreenshotLimit — ScreenshotMaxBytes для Kotlin.

@@ -49,6 +49,8 @@
   <div class="card" id="shots" hidden>
     <label class="f" style="gap:8px;align-items:center"><input type="checkbox" id="shotsOn"><b id="shotsT"></b></label>
     <div class="hint" id="shotsS"></div>
+    <label class="f" style="gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="photosOn"><b id="photosT"></b></label>
+    <div class="hint" id="photosS"></div>
     <div class="f"><button class="btn primary" id="shotsAsk" hidden></button></div>
   </div>
   <div class="card" id="list"></div>
@@ -192,22 +194,30 @@ async function shotsRender(){
   const perm = A.screenshotsPermitted();
   $('shotsT').textContent = L('Скриншоты сразу в общий буфер', 'Screenshots straight to the shared clipboard');
   $('shotsOn').checked = !!r.screenshots;
+  const noPerm = L('Нужен доступ ко всем фото: выбери «Разрешить все», а не «Только выбранные».', 'Access to all photos is needed: choose “Allow all”, not “Selected photos only”.');
   $('shotsS').textContent = !r.screenshots
     ? L('Новый скриншот сразу уйдёт картинкой на остальные устройства.', 'A new screenshot goes to the other devices as an image right away.')
     : perm ? L('✓ Включено. Работает и в фоне, пока запущен Tarnegis. Старые скриншоты не отправляются.', '✓ On. Works in the background while Tarnegis runs. Older screenshots are not sent.')
-    : L('Нужен доступ ко всем фото: выбери «Разрешить все», а не «Только выбранные».', 'Access to all photos is needed: choose “Allow all”, not “Selected photos only”.');
-  $('shotsAsk').hidden = !r.screenshots || perm;
+    : noPerm;
+  $('photosT').textContent = L('Фото с камеры сразу в общий буфер', 'Camera photos straight to the shared clipboard');
+  $('photosOn').checked = !!r.photos;
+  $('photosS').textContent = !r.photos
+    ? L('Новый снимок камеры уйдёт картинкой (уменьшенной, если большой).', 'A new camera photo goes as an image (scaled down if large).')
+    : perm ? L('✓ Включено. Старые фото не отправляются.', '✓ On. Older photos are not sent.')
+    : noPerm;
+  $('shotsAsk').hidden = !(r.screenshots || r.photos) || perm;
   $('shotsAsk').textContent = L('Разрешить доступ к фото', 'Allow photo access');
   $('shotsAsk').onclick = () => A.askScreenshots();
 }
-$('shotsOn').onchange = async () => {
-  const on = $('shotsOn').checked;
-  const r = await api('/api/clipboard/settings', {screenshots: on});
+$('photosOn').onchange = () => setShot('photos', $('photosOn').checked);
+$('shotsOn').onchange = () => setShot('screenshots', $('shotsOn').checked);
+async function setShot(key, on){
+  const r = await api('/api/clipboard/settings', {[key]: on});
   if(r && r.error){ msg(r.error); }
   const A = window.SSHTunnelAndroid;
   if(on && A && A.askScreenshots && !A.screenshotsPermitted()) A.askScreenshots();
   shotsRender();
-};
+}
 function pageRender(){ accRender(); shotsRender(); }
 pageRender();
 document.addEventListener('visibilitychange', pageRender);

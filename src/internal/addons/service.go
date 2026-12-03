@@ -331,7 +331,10 @@ func WindowHandler(open Opener, active func(id string) bool, closers ...Closer) 
 		}
 		// «book» и «serverpanel» (окно «Панель сервера») — свои окна программы,
 		// не плагины: проверка «добавлен и включён» к ним не относится.
-		if req.Key != "book" && req.Key != "serverpanel" && active != nil && !active(req.Key) {
+		// «приложение:что-то» — ещё одно окно того же приложения (сеанс
+		// удалённого стола «rdp:<машина>»): проверяется само приложение.
+		app, _, _ := strings.Cut(req.Key, ":")
+		if req.Key != "book" && req.Key != "serverpanel" && active != nil && !active(app) {
 			writeJSON(w, map[string]any{"ok": false, "error": "приложение не добавлено или выключено"})
 			return
 		}

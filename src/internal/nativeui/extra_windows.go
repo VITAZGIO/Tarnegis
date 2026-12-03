@@ -16,8 +16,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Rect — место и размер окна на экране (в пикселях экрана).
-type Rect struct{ X, Y, W, H int }
+// Rect — место и размер окна на экране (в пикселях экрана). Max — окно было
+// развёрнуто на весь экран; X…H тогда — его обычное место.
+type Rect struct {
+	X, Y, W, H int
+	Max        bool `json:",omitempty"`
+}
 
 // WindowOptions — отдельное окно (Книга, плагин).
 type WindowOptions struct {
@@ -41,9 +45,25 @@ var (
 )
 
 var (
-	pGetWindowRect    = user32.NewProc("GetWindowRect")
-	pGetSystemMetrics = user32.NewProc("GetSystemMetrics")
+	pGetWindowRect      = user32.NewProc("GetWindowRect")
+	pGetSystemMetrics   = user32.NewProc("GetSystemMetrics")
+	pIsZoomed           = user32.NewProc("IsZoomed")
+	pIsIconic           = user32.NewProc("IsIconic")
+	pGetWindowPlacement = user32.NewProc("GetWindowPlacement")
 )
+
+const swMaximize = 3
+
+// windowPlacement — WINDOWPLACEMENT: обычное место развёрнутого окна.
+type windowPlacement struct {
+	length, flags, showCmd uint32
+	minPos, maxPos         [2]int32
+	normal                 rect
+}
+
+// bigWindow — окно, которое в первый раз открывается развёрнутым: сеанс
+// удалённого стола («rdp:<машина>») нужен на весь экран.
+func bigWindow(key string) bool { return strings.HasPrefix(key, "rdp:") }
 
 const smCYFullScreen = 17
 
@@ -60,7 +80,11 @@ func OpenWindow(o WindowOptions) error {
 	if h, ok := extra[o.Key]; ok {
 		extraMu.Unlock()
 		pShowWindow.Call(h, swShow)
-		pShowWindow.Call(h, swRestore)
+		// Восстанавливаем только свёрнутое: развёрнутое на весь экран так и
+		// остаётся развёрнутым.
+		if ic, _, _ := pIsIconic.Call(h); ic != 0 {
+			pShowWindow.Call(h, swRestore)
+		}
 		pSetForegroundWin.Call(h)
 		return nil
 	}
@@ -122,7 +146,11 @@ func OpenWindow(o WindowOptions) error {
 		} else {
 			(&ui{hwnd: hwnd}).themeTitleBar()
 			// Новое окно — поверх главного: человек нажал и хочет его видеть.
-			pShowWindow.Call(hwnd, swShow)
+			show := uintptr(swShow)
+			if o.Place.Max || (o.Place.W == 0 && bigWindow(o.Key)) {
+				show = swMaximize
+			}
+			pShowWindow.Call(hwnd, show)
 			pSetForegroundWin.Call(hwnd)
 		}
 
@@ -136,7 +164,16 @@ func OpenWindow(o WindowOptions) error {
 			if (msg == wmClose || (o.Widget && msg == wmExitSizeMove)) && o.OnClose != nil {
 				var r rect
 				pGetWindowRect.Call(hw, uintptr(unsafe.Pointer(&r)))
-				o.OnClose(Rect{int(r.Left), int(r.Top), int(r.Right - r.Left), int(r.Bottom - r.Top)})
+				max := false
+				// Развёрнутое окно запоминается развёрнутым, а место — обычное,
+				// куда оно вернётся из развёрнутого.
+				if z, _, _ := pIsZoomed.Call(hw); z != 0 && !o.Widget {
+					wp := windowPlacement{length: uint32(unsafe.Sizeof(windowPlacement{}))}
+					if ok, _, _ := pGetWindowPlacement.Call(hw, uintptr(unsafe.Pointer(&wp))); ok != 0 {
+						r, max = wp.normal, true
+					}
+				}
+				o.OnClose(Rect{int(r.Left), int(r.Top), int(r.Right - r.Left), int(r.Bottom - r.Top), max})
 			}
 			ret, _, _ := pCallWindowProc.Call(old, hw, msg, wp, lp)
 			return ret
@@ -187,7 +224,7 @@ func placeOnCreate(p Rect, w, h int) func() {
 		pGetWindowRect.Call(u.hwnd, uintptr(unsafe.Pointer(&r)))
 		x = int(r.Left+r.Right)/2 - w/2
 		y = int(r.Top+r.Bottom)/2 - h/2
-		ok = onScreen(Rect{x, y, w, h})
+		ok = onScreen(Rect{X: x, Y: y, W: w, H: h})
 	}
 	if !ok {
 		return func() {}

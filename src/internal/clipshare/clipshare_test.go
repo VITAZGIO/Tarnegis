@@ -307,4 +307,9 @@ func TestНастройкаСкриншотов(t *testing.T) {
 	if s := h.setScreenshots(true, t1.Add(2*time.Hour)); s.ScreenshotsSince != t1.Add(2*time.Hour).Unix() {
 		t.Fatalf("новое включение — новое время: %+v", s)
 	}
+	// Фото с камеры — своя галочка и своё время; скриншоты не трогает.
+	on := true
+	if s := h.setFlags(nil, &on, t1.Add(3*time.Hour)); !s.Photos || s.PhotosSince != t1.Add(3*time.Hour).Unix() || !s.Screenshots {
+		t.Fatalf("фото: %+v", s)
+	}
 }
