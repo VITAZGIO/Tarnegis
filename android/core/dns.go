@@ -49,6 +49,13 @@ type DNS struct {
 	Remote        func(name string) bool
 	RemoteResolve LocalResolve
 
+	// MeshReal — для имени, которое иначе получило бы подставной адрес:
+	// адреса сети устройств (198.19.x.y), которыми оно разрешается на самом
+	// деле (публичное имя может указывать на устройство сети). Непусто —
+	// ответ ими как настоящими, и соединение пойдёт в сеть устройств, а не
+	// через сервер (ТЗ 64). nil или пусто — подставной, как раньше.
+	MeshReal func(name string) []net.IP
+
 	// Static отвечает за «свои» имена — устройства сети устройств
 	// («ноутбук.mesh»): ours=true значит «это имя моё», и тогда ответом будут
 	// ips (пусто — такого имени нет). Такие имена не получают подставной
@@ -212,6 +219,11 @@ func (d *DNS) resolve(name string) (ips []net.IP, fake bool, err error) {
 		}
 		ips, err = d.RemoteResolve(name)
 		return ips, false, err
+	}
+	if d.MeshReal != nil {
+		if ips := d.MeshReal(name); len(ips) > 0 {
+			return ips, false, nil
+		}
 	}
 	if d.Pool == nil {
 		return nil, false, errors.New("не задан пул подставных адресов")

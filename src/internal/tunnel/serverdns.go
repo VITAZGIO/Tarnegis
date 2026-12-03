@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sshtunnel/internal/mesh"
 )
 
 // serverResolvers — резолверы, которых спрашиваем через сервер, по порядку.
@@ -74,6 +76,34 @@ var lookupViaServer = func(ctx context.Context, t *Tunnel, name string) ([]net.I
 // версии наш DNS не отдаёт, см. android/core/dns.go). Адреса запоминаются
 // под это имя: соединение придёт с адресом, а правилам нужно имя.
 func (t *Tunnel) LookupViaServer(name string) ([]net.IP, error) {
+	return t.lookupViaServerWithin(name, 5*time.Second)
+}
+
+// meshCheckTimeout — сколько ждать сервер, когда имя иначе получило бы
+// подставной адрес (MeshViaServer): дольше — заметная задержка у каждого
+// нового имени, а на отказ всё равно ответ подставным, как раньше.
+const meshCheckTimeout = 2 * time.Second
+
+// MeshViaServer — адреса сети устройств (198.19.x.y), которыми имя
+// разрешается через сервер, или nil. Для режима подставных адресов (телефон,
+// галочка «Подставные адреса»): имя, указывающее на устройство сети, должно
+// получить настоящий адрес и пойти в сеть устройств, а не через сервер
+// (ТЗ 64). Ответ запоминается так же, как у LookupViaServer.
+func (t *Tunnel) MeshViaServer(name string) []net.IP {
+	ips, err := t.lookupViaServerWithin(name, meshCheckTimeout)
+	if err != nil {
+		return nil
+	}
+	var out []net.IP
+	for _, ip := range ips {
+		if mesh.IsTarget(ip.String()) {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
+func (t *Tunnel) lookupViaServerWithin(name string, timeout time.Duration) ([]net.IP, error) {
 	name = strings.TrimSuffix(strings.ToLower(name), ".")
 	now := time.Now()
 	c := &t.sdns
@@ -85,7 +115,7 @@ func (t *Tunnel) LookupViaServer(name string) ([]net.IP, error) {
 	}
 	c.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	ips, err := lookupViaServer(ctx, t, name)
 	if err != nil {
@@ -93,7 +123,7 @@ func (t *Tunnel) LookupViaServer(name string) ([]net.IP, error) {
 	}
 	var v4 []net.IP
 	for _, ip := range ips {
-		if ip4 := ip.To4(); ip4 != nil && !fakeNet.Contains(ip4) {
+		if ip4 := ip.To4(); ip4 != nil && !isFakeAddr(ip4) {
 			v4 = append(v4, ip4)
 		}
 	}
