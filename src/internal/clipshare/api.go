@@ -32,7 +32,7 @@ func init() {
 			Desc: "Удалить из истории {\"id\"} или всё {\"all\":true}.",
 			H:    handleDelete},
 		addons.Route{Path: "/api/clipboard/settings", Methods: "GET, POST",
-			Desc: "Настройки буфера этого устройства: GET — {screenshots, screenshotsSince}; POST {\"screenshots\":true|false} — новый скриншот на телефоне сразу уходит картинкой остальным (по умолчанию выключено).",
+			Desc: "Настройки буфера этого устройства: GET — {screenshots, screenshotsSince, photos, photosSince}; POST {\"screenshots\":true|false} — новый скриншот на телефоне сразу уходит картинкой остальным, {\"photos\":true|false} — то же для снимка камеры (оба по умолчанию выключены).",
 			H:    handleSettings},
 	)
 }

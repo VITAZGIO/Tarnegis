@@ -140,4 +140,9 @@
     <string name="import_skip_no_template">%1$s: no template profile with the key found (%2$s)</string>
     <string name="import_skip_key_copy">%1$s: the key was not copied (%2$s)</string>
     <string name="ring_track_default">track</string>
+    <string name="shots_no_access">Screenshot not sent: no photo access. Open Shared clipboard → Allow photo access.</string>
+    <string name="shots_unreadable">Could not read the picture — not sent</string>
+    <string name="upd_dl_channel">Update download</string>
+    <string name="upd_dl_title">Downloading Tarnegis %1$s</string>
+    <string name="upd_dl_failed">The update did not download</string>
 </resources>

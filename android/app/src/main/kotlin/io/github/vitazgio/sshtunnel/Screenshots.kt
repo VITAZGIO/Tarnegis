@@ -26,6 +26,10 @@ import android.widget.Toast
  * Android 14 не годится — он только про свою activity. Что отправлять (папка
  * скриншотов, свежесть, без повторов) решает ядро: mobile.ScreenshotWanted.
  * Галочка (по умолчанию выключена) — в ядре, POST /api/clipboard/settings.
+ * Вторая галочка — «Фото с камеры» (DCIM/Camera), то же самое.
+ *
+ * Молча ничего не делать нельзя: нет доступа к фото или картинка не
+ * прочиталась — короткое сообщение, иначе не понять, почему не дошло.
  */
 object Screenshots {
     @Volatile private var app: Context? = null
@@ -65,21 +69,42 @@ object Screenshots {
         return c.checkSelfPermission(permission()) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** Спросить доступ (страница «Общий буфер»). */
+    /** Спросить доступ (страница «Общий буфер»). Android запомнил отказ —
+     * окно с вопросом больше не появится, и кнопка молчала бы: тогда открываем
+     * страницу приложения в настройках (Разрешения → Фото и видео). */
     fun ask(a: Activity) {
         if (permitted(a)) return
+        val prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val askedBefore = prefs.getBoolean(KEY_ASKED, false)
+        if (askedBefore && !a.shouldShowRequestPermissionRationale(permission())) {
+            ClipAccess.openAppInfo(a)
+            return
+        }
+        prefs.edit().putBoolean(KEY_ASKED, true).apply()
         try {
             a.requestPermissions(arrayOf(permission()), REQ)
         } catch (_: Exception) {
+            ClipAccess.openAppInfo(a)
         }
     }
+
+    private const val PREFS = "screenshots"
+    private const val KEY_ASKED = "asked"
+    @Volatile private var warnedAccess = false
 
     const val REQ = 5201
 
     private fun scanNow() {
         val c = app ?: return
         if (!(try { mobile.Mobile.screenshotsOn() } catch (_: Throwable) { false })) return
-        if (!permitted(c)) return
+        if (!permitted(c)) {
+            // Галочка включена, а доступа нет — сказать один раз за запуск.
+            if (!warnedAccess) {
+                warnedAccess = true
+                toast(c, Lang.wrap(c).getString(R.string.shots_no_access))
+            }
+            return
+        }
         val q = Build.VERSION.SDK_INT >= 29
         val cols = if (q) arrayOf(
             MediaStore.Images.Media._ID, MediaStore.Images.Media.RELATIVE_PATH,
@@ -116,14 +141,28 @@ object Screenshots {
     }
 
     private fun send(c: Context, uri: Uri, name: String) {
-        val raw = try {
-            c.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (_: Throwable) {
-            null
-        } ?: return
-        val png = toPng(raw, mobile.Mobile.screenshotLimit()) ?: return
+        // Некоторые прошивки сообщают о картинке, пока она ещё дописывается
+        // (без флага IS_PENDING): не прочиталась или не разобралась — ещё раз.
+        var png: ByteArray? = null
+        for (attempt in 0 until 5) {
+            if (attempt > 0) Thread.sleep(700)
+            val raw = try {
+                c.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            png = toPng(raw, mobile.Mobile.screenshotLimit())
+            if (png != null) break
+        }
+        if (png == null) {
+            toast(c, Lang.wrap(c).getString(R.string.shots_unreadable))
+            return
+        }
         val base = name.substringBeforeLast('.', name).ifEmpty { "screenshot" }
-        val msg = Tools5.push(c, "image", "$base.png", "image/png", png)
+        toast(c, Tools5.push(c, "image", "$base.png", "image/png", png))
+    }
+
+    private fun toast(c: Context, msg: String) {
         main.post { Toast.makeText(c, msg, Toast.LENGTH_SHORT).show() }
     }
 

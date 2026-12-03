@@ -142,4 +142,9 @@
     <string name="import_skip_no_template">%1$s: не найден профиль-образец с ключом (%2$s)</string>
     <string name="import_skip_key_copy">%1$s: ключ не скопирован (%2$s)</string>
     <string name="ring_track_default">трек</string>
+    <string name="shots_no_access">Скриншот не отправлен: нет доступа к фото. Открой «Общий буфер» → «Разрешить доступ к фото».</string>
+    <string name="shots_unreadable">Картинку не удалось прочитать — не отправлена</string>
+    <string name="upd_dl_channel">Скачивание обновления</string>
+    <string name="upd_dl_title">Скачиваю Tarnegis %1$s</string>
+    <string name="upd_dl_failed">Обновление не скачалось</string>
 </resources>

@@ -91,3 +91,31 @@ func TestСкриншотыВыключеныПоУмолчанию(t *testing.T
 		t.Fatal("скриншоты уходят без галочки")
 	}
 }
+
+// Снимки камеры — для галочки «Фото с камеры»; скриншоты к ним не относятся.
+func TestФотоКамерыПапка(t *testing.T) {
+	yes := [][2]string{
+		{"DCIM/Camera/", "IMG_20261125_101010.jpg"},
+		{"/storage/emulated/0/DCIM/Camera/PXL_1.jpg", "PXL_1.jpg"},
+		{"DCIM/OpenCamera/", "x.jpg"},
+		{"DCIM/", "IMG_1.jpg"},
+		{"DCIM/100ANDRO/", "DSC_0001.JPG"},
+	}
+	for _, c := range yes {
+		if !isCameraPath(c[0], c[1]) {
+			t.Errorf("%q %q — не фото камеры", c[0], c[1])
+		}
+	}
+	no := [][2]string{
+		{"DCIM/Screenshots/", "Screenshot_1.png"},
+		{"Pictures/Telegram/", "IMG_1.jpg"},
+		{"Download/", "IMG_1.jpg"},
+		{"Pictures/Camera/", "x.jpg"},
+		{"", ""},
+	}
+	for _, c := range no {
+		if isCameraPath(c[0], c[1]) {
+			t.Errorf("%q %q — принято за фото камеры", c[0], c[1])
+		}
+	}
+}
