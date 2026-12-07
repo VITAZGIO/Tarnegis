@@ -20,6 +20,7 @@
 //	POST /sitecheck         SiteReq              → проверка сайта с сервера (probe.ServerResult)
 //	POST /machines/clear    {net}                → {"ok":true}  стереть историю машин сети
 //	POST /files/clear       {net}                → {"ok":true}  стереть общую папку сети (ТЗ 29)
+//	POST /space/delete      SpaceReq {net,space} → {"ok":true}  данные пространства (ТЗ 67)
 //	GET  /folder/snap/list?net=&id=              → SnapList     снимки папки (ТЗ 36)
 //	GET  /folder/snap/get?net=&id=&snap=         → zip          скачать снимок
 //	POST /folder/snap/cfg   SnapReq {net,id,daily,time,keep} → SnapList
@@ -147,6 +148,9 @@ type Caller struct {
 	Host   string `json:"host"`
 	Name   string `json:"name"`
 	User   string `json:"user"`
+	// Space — постоянный id пространства устройства (meshd 11, ТЗ 67);
+	// "" — пространство хозяина (и старый meshd).
+	Space string `json:"space,omitempty"`
 }
 
 // Config — настройки хоста (хранятся у него, меняет панель).
@@ -267,6 +271,27 @@ type Network struct {
 	LastActive map[string]int64 `json:"lastActive,omitempty"`
 	// Machines — история машин сети (ТЗ 15): чья и сколько места.
 	Machines *MachinesNet `json:"machines,omitempty"`
+	// Spaces — место данных каждого пространства (ТЗ 67): буфер, общая
+	// папка, история машин. Пространство хозяина (id "") — первым, если
+	// у него что-то есть. FilesBytes, Clipboard, Machines выше — по всем
+	// пространствам вместе.
+	Spaces []SpaceUse `json:"spaces,omitempty"`
+}
+
+// SpaceUse — данные одного пространства в сети на сервере (ТЗ 67).
+type SpaceUse struct {
+	ID            string    `json:"id"` // "" — хозяина
+	UsedBytes     int64     `json:"usedBytes"`
+	FilesBytes    int64     `json:"filesBytes"`
+	Clipboard     Clipboard `json:"clipboard"`
+	MachinesBytes int64     `json:"machinesBytes"`
+}
+
+// SpaceReq — данные пространства Space ("" — нельзя) в сети Net ("" — во
+// всех сетях хоста).
+type SpaceReq struct {
+	Net   string `json:"net"`
+	Space string `json:"space"`
 }
 
 // MachinesNet — история машин одной сети на сервере.
@@ -280,7 +305,8 @@ type MachinesNet struct {
 type MachinesReporter struct {
 	ID       string   `json:"id"` // PeerID
 	Name     string   `json:"name,omitempty"`
-	Shared   bool     `json:"shared"` // видно всем устройствам сети
+	Shared   bool     `json:"shared"` // видно всем устройствам пространства
+	Space    string   `json:"space,omitempty"` // id пространства (ТЗ 67)
 	Last     int64    `json:"last,omitempty"`
 	Machines []string `json:"machines"` // имена машин
 }
@@ -402,6 +428,9 @@ type API interface {
 	SnapRestore(ctx context.Context, r SnapReq) (RestoreResult, error)
 	// OpenSnapshot — архив снимка потоком (закрыть после чтения).
 	OpenSnapshot(ctx context.Context, net, id, snap string) (io.ReadCloser, int64, error)
+	// DeleteSpace — стереть данные пространства (ТЗ 67). Старый хост
+	// отвечает 404.
+	DeleteSpace(ctx context.Context, r SpaceReq) error
 }
 
 // AccessReq — дать (On) или забрать у устройства зеркальную папку сети
@@ -577,6 +606,10 @@ func (c *Client) SnapRestore(ctx context.Context, r SnapReq) (RestoreResult, err
 	return out, err
 }
 
+func (c *Client) DeleteSpace(ctx context.Context, r SpaceReq) error {
+	return c.do(ctx, http.MethodPost, "/space/delete", r, nil)
+}
+
 // OpenSnapshot — архив снимка потоком; второе — размер (-1 — неизвестен).
 func (c *Client) OpenSnapshot(ctx context.Context, n, id, snap string) (io.ReadCloser, int64, error) {
 	q := url.Values{"net": {n}, "id": {id}, "snap": {snap}}.Encode()
@@ -629,3 +662,7 @@ func ValidNet(id string) bool {
 	}
 	return true
 }
+
+// ValidSpace — id пространства от meshd: "" (хозяина) или, как id сети,
+// шестнадцатеричная строка до 64 знаков. Из него собирается путь на диске.
+func ValidSpace(id string) bool { return id == "" || ValidNet(id) }

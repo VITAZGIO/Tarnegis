@@ -451,6 +451,9 @@ type Policy struct {
 	// правила с группой "@home" не действуют ни для кого.
 	Spaces []string `json:"spaces,omitempty"`
 	Home   string   `json:"home,omitempty"`
+	// SpaceIDs — постоянный id пространства, имя → id (meshd 11, ТЗ 67):
+	// whois.spaceId для хоста плагинов. Старый meshd поле не знает.
+	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
 }
 
 // SetPolicy передаёт meshd права доступа устройств (он их сохраняет сам).

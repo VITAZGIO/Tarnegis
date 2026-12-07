@@ -12,7 +12,8 @@ package node
 // сервер, сама машина с Tarnegis и источником «это устройство»); ноутбук,
 // который выключали, получает дыры своего отсутствия закрытыми с сервера.
 //
-// Хранение: <сеть>/machines/<PeerID читателя>/ГГГГММДД.jsonl — строка на
+// Хранение (у каждого пространства своё, ТЗ 67; хозяйское — в папке сети):
+// <пространство>/machines/<PeerID читателя>/ГГГГММДД.jsonl — строка на
 // точку (не чаще раза в minGap на машину), meta.json — имена машин и «видно
 // всем». Старше MachinesDays дней — стирается, место считается в общей
 // квоте хоста (room/grow), как у остальных плагинов.
@@ -105,14 +106,15 @@ type machStore struct {
 	last map[string]int64     // читатель/машина → время последней точки
 }
 
-func (h *Host) machOf(nd *netData) *machStore {
-	nd.mu.Lock()
-	defer nd.mu.Unlock()
-	if nd.mach == nil {
-		nd.mach = &machStore{dir: filepath.Join(nd.dir, "machines"), meta: map[string]*machMeta{}, last: map[string]int64{}}
-		nd.mach.loadMeta()
+// machOf — история машин пространства sp.
+func (h *Host) machOf(sp *spaceData) *machStore {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	if sp.mach == nil {
+		sp.mach = &machStore{dir: filepath.Join(sp.dir, "machines"), meta: map[string]*machMeta{}, last: map[string]int64{}}
+		sp.mach.loadMeta()
 	}
-	return nd.mach
+	return sp.mach
 }
 
 func (m *machStore) loadMeta() {
@@ -178,7 +180,7 @@ func round1(v float64) float64 {
 func dayFile(t time.Time) string { return t.UTC().Format("20060102") + ".jsonl" }
 
 // push — принять показания устройства c.
-func (h *Host) machinesPush(w http.ResponseWriter, r *http.Request, nd *netData) {
+func (h *Host) machinesPush(w http.ResponseWriter, r *http.Request, nd *netData, sp *spaceData) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST", http.StatusMethodNotAllowed)
 		return
@@ -195,7 +197,7 @@ func (h *Host) machinesPush(w http.ResponseWriter, r *http.Request, nd *netData)
 	c := callerOf(r)
 	peer := nodeapi.PeerID(c.Device)
 	now := h.opt.Now()
-	ms := h.machOf(nd)
+	ms := h.machOf(sp)
 
 	var lines []byte
 	ms.mu.Lock()
@@ -322,7 +324,7 @@ type History struct {
 }
 
 // machinesHistory — GET /history?from=<PeerID|self>&machine=<id>&since=<unix>&step=<с>.
-func (h *Host) machinesHistory(w http.ResponseWriter, r *http.Request, nd *netData) {
+func (h *Host) machinesHistory(w http.ResponseWriter, r *http.Request, nd *netData, sp *spaceData) {
 	q := r.URL.Query()
 	me := nodeapi.PeerID(callerOf(r).Device)
 	now := h.opt.Now().Unix()
@@ -345,7 +347,7 @@ func (h *Host) machinesHistory(w http.ResponseWriter, r *http.Request, nd *netDa
 	if from == "self" {
 		from = me
 	}
-	ms := h.machOf(nd)
+	ms := h.machOf(sp)
 	ms.mu.Lock()
 	type rep struct {
 		id string
@@ -453,11 +455,11 @@ func (h *Host) machinesDays() int {
 }
 
 // pruneMachines — стереть дни старше срока хранения.
-func (h *Host) pruneMachines(nd *netData) {
-	if _, err := os.Stat(filepath.Join(nd.dir, "machines")); err != nil {
+func (h *Host) pruneMachines(nd *netData, sp *spaceData) {
+	if _, err := os.Stat(filepath.Join(sp.dir, "machines")); err != nil {
 		return
 	}
-	ms := h.machOf(nd)
+	ms := h.machOf(sp)
 	first := dayFile(h.opt.Now().Add(-time.Duration(h.machinesDays()) * 24 * time.Hour))
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
@@ -480,16 +482,16 @@ func (h *Host) pruneMachines(nd *netData) {
 }
 
 // machinesState — для панели.
-func (h *Host) machinesState(nd *netData) *nodeapi.MachinesNet {
-	dir := filepath.Join(nd.dir, "machines")
+func (h *Host) machinesState(sp *spaceData) *nodeapi.MachinesNet {
+	dir := filepath.Join(sp.dir, "machines")
 	if _, err := os.Stat(dir); err != nil {
 		return nil
 	}
-	ms := h.machOf(nd)
+	ms := h.machOf(sp)
 	out := &nodeapi.MachinesNet{Bytes: du(dir), Reporters: []nodeapi.MachinesReporter{}}
 	ms.mu.Lock()
 	for id, mm := range ms.meta {
-		r := nodeapi.MachinesReporter{ID: id, Name: mm.Name, Shared: mm.Shared, Last: mm.Last, Machines: []string{}}
+		r := nodeapi.MachinesReporter{ID: id, Name: mm.Name, Shared: mm.Shared, Last: mm.Last, Machines: []string{}, Space: sp.id}
 		for _, n := range mm.Machines {
 			r.Machines = append(r.Machines, n)
 		}
@@ -509,34 +511,39 @@ func (h *Host) machinesState(nd *netData) *nodeapi.MachinesNet {
 	return out
 }
 
-// ClearMachines — стереть историю машин сети (панель).
+// ClearMachines — стереть историю машин сети, всех пространств (панель).
 func (h *Host) ClearMachines(netID string) error {
 	nd, err := h.netFor(netID)
 	if err != nil {
 		return err
 	}
-	nd.mu.Lock()
-	ms := nd.mach
-	nd.mach = nil
-	nd.mu.Unlock()
-	if ms != nil {
-		ms.mu.Lock()
-		defer ms.mu.Unlock()
-	}
-	if err := os.RemoveAll(filepath.Join(nd.dir, "machines")); err != nil {
-		return err
+	for _, sp := range nd.allSpaces() {
+		sp.mu.Lock()
+		ms := sp.mach
+		sp.mach = nil
+		sp.mu.Unlock()
+		if ms != nil {
+			ms.mu.Lock()
+		}
+		err := os.RemoveAll(filepath.Join(sp.dir, "machines"))
+		if ms != nil {
+			ms.mu.Unlock()
+		}
+		if err != nil {
+			return err
+		}
 	}
 	h.event(nodeapi.Event{Plugin: nodeapi.PluginMachines, Net: nd.id, Text: "история машин стёрта из панели"})
 	h.recount()
 	return nil
 }
 
-func (h *Host) serveMachines(w http.ResponseWriter, r *http.Request, nd *netData) {
+func (h *Host) serveMachines(w http.ResponseWriter, r *http.Request, nd *netData, sp *spaceData) {
 	switch r.URL.Path {
 	case "/push":
-		h.machinesPush(w, r, nd)
+		h.machinesPush(w, r, nd, sp)
 	case "/history":
-		h.machinesHistory(w, r, nd)
+		h.machinesHistory(w, r, nd, sp)
 	default:
 		writeErr(w, http.StatusNotFound, "нет такого адреса")
 	}
