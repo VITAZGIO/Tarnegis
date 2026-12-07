@@ -521,6 +521,12 @@ func (p *p2p) autoConnect() {
 		if peer.Self || !peer.Online || serverNodes.Contains(peer.IP) {
 			continue
 		}
+		if peer.Other {
+			// Другое пространство (ТЗ 65): meshd сводит напрямую, только если
+			// правила пускают в обе стороны; обычно — только через сервер.
+			// Сами не пробуем: попытку сделает соединение (DialPeer, в фоне).
+			continue
+		}
 		p.connect(peer.IP.String(), true)
 	}
 }

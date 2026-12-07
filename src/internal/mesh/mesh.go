@@ -510,7 +510,11 @@ type wireAd struct {
 	Acct bool   `json:"acct,omitempty"`
 }
 
-const protoVersion = 2
+// protoVersion — версия протокола клиента в hello (поле v). 3 — понимает
+// пространства (meshd «spacesProto», ТЗ 65/66): метки space/other и
+// «входящие» записи. 4 (односторонние прямые соединения) клиент не умеет —
+// не слать.
+const protoVersion = 3
 
 func send(conn net.Conn, m wire) error {
 	m.V = protoVersion
