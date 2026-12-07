@@ -43,6 +43,7 @@ func (s *Server) nodeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/node/adblock/update", s.requireAuth(s.withNode(s.handleNodeAdblockUpdate)))
 	mux.HandleFunc("/api/node/sitecheck", s.requireAuth(s.withNode(s.handleNodeSitecheck)))
 	mux.HandleFunc("/api/node/machines/clear", s.requireAuth(s.withNode(s.handleNodeMachinesClear)))
+	mux.HandleFunc("/api/node/space/delete", s.requireAuth(s.withNode(s.handleNodeSpaceDelete)))
 }
 
 func (s *Server) handleNodeAdblockSet(w http.ResponseWriter, r *http.Request) {

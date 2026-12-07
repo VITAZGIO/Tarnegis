@@ -102,6 +102,7 @@ func (s *Server) handleAccessSimple(w http.ResponseWriter, r *http.Request) {
 	}
 	accessMu.Lock()
 	defer accessMu.Unlock()
+	req.AccessSettings.keepSpaceIDs(s.settings.Get().Access)
 	changes, err := planSimpleAccess(&req, s.clients.List())
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

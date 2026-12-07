@@ -105,6 +105,9 @@ type demoBackend struct {
 	// проверка сайта с сервера.
 	nodeAd        nodeapi.AdblockState
 	nodeMachClear map[string]bool
+	// nodeGoneSpace — данные удалённого пространства в первой сети (ТЗ 67);
+	// "" — стёрты.
+	nodeGoneSpace string
 	nodeSiteAt    int64
 	// egress — выход этого сервера через другой сервер (ТЗ 10): свой
 	// маленький стейт-машин для показа, не настоящий EgressManager (ему
@@ -145,6 +148,7 @@ func NewDemoHandler(version string) http.Handler {
 		nodeBackups:   map[string][]nodeapi.BackupSet{},
 		nodeOrphan:    "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0",
 		nodeMachClear: map[string]bool{},
+		nodeGoneSpace: "5e1f0c2a9b7d4e63",
 		nodeAd: nodeapi.AdblockState{AdblockConf: nodeapi.AdblockConf{
 			Sources: []string{"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"},
 			Allow:   []string{}, Deny: []string{}}},
@@ -550,6 +554,7 @@ func (d *demoBackend) nodeStatus() NodeStatus {
 		if d.nodeConfig.Sitecheck && d.nodeSiteAt > 0 && i == 0 {
 			net.LastActive[nodeapi.PluginSitecheck] = d.nodeSiteAt
 		}
+		net.Spaces = d.demoNodeSpaces(i, net)
 		st.Networks = append(st.Networks, net)
 	}
 	ad := d.nodeAd
@@ -575,7 +580,35 @@ func (d *demoBackend) nodeStatus() NodeStatus {
 		nets = append(nets, *n)
 	}
 	ns.Access = nodeAccess(nets, &st)
+	spaceNodeAccess(ns.Access, d.access, d.clients)
+	ns.Spaces = nodeSpaces(d.access, d.clients, nets, &st)
 	return ns
+}
+
+// demoNodeSpaces — место по пространствам (ТЗ 67): почти всё — хозяйское,
+// немного — у пространств показа, в первой сети — данные удалённого.
+func (d *demoBackend) demoNodeSpaces(i int, net nodeapi.Network) []nodeapi.SpaceUse {
+	own := nodeapi.SpaceUse{ID: "", FilesBytes: net.FilesBytes, Clipboard: net.Clipboard}
+	if net.Machines != nil {
+		own.MachinesBytes = net.Machines.Bytes
+	}
+	out := []nodeapi.SpaceUse{own}
+	for _, id := range d.access.spaceIDs() {
+		if net.Clipboard.Items > 0 {
+			u := nodeapi.SpaceUse{ID: id, Clipboard: nodeapi.Clipboard{Items: 2, Bytes: 3 << 10, Devices: 1}, FilesBytes: 5 << 20}
+			u.UsedBytes = u.Clipboard.Bytes + u.FilesBytes
+			out = append(out, u)
+		}
+	}
+	if i == 0 && d.nodeGoneSpace != "" {
+		out = append(out, nodeapi.SpaceUse{ID: d.nodeGoneSpace, FilesBytes: 18 << 20, UsedBytes: 18 << 20})
+	}
+	for k := range out {
+		if out[k].ID == "" {
+			out[k].UsedBytes = out[k].FilesBytes + out[k].Clipboard.Bytes + out[k].MachinesBytes
+		}
+	}
+	return out
 }
 
 // demoAdUpdate — «скачать» источники: выдуманный счёт имён.
@@ -1430,6 +1463,20 @@ func (d *demoBackend) routes() http.Handler {
 			return
 		}
 		d.nodeBackups[req.Net] = out
+		writeJSON(w, http.StatusOK, ok)
+	})
+	h("/api/node/space/delete", func(w http.ResponseWriter, r *http.Request) {
+		var req nodeapi.SpaceReq
+		if !decodePost(w, r, &req) {
+			return
+		}
+		if err := checkGoneSpace(d.access, req.Space); err != nil {
+			replyErr(w, err, nil)
+			return
+		}
+		if req.Space == d.nodeGoneSpace {
+			d.nodeGoneSpace = ""
+		}
 		writeJSON(w, http.StatusOK, ok)
 	})
 	h("/api/node/net/delete", func(w http.ResponseWriter, r *http.Request) {

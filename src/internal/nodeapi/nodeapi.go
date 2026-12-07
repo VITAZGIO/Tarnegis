@@ -305,7 +305,7 @@ type MachinesNet struct {
 type MachinesReporter struct {
 	ID       string   `json:"id"` // PeerID
 	Name     string   `json:"name,omitempty"`
-	Shared   bool     `json:"shared"` // видно всем устройствам пространства
+	Shared   bool     `json:"shared"`          // видно всем устройствам пространства
 	Space    string   `json:"space,omitempty"` // id пространства (ТЗ 67)
 	Last     int64    `json:"last,omitempty"`
 	Machines []string `json:"machines"` // имена машин

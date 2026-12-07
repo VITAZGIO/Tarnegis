@@ -14,22 +14,110 @@ package panel
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+
+	"sshtunnel/internal/nodeapi"
 )
 
 // defaultHome — имя пространства хозяина, пока его не переименовали.
 const defaultHome = "Основное"
 
 // spaceServerPorts — к каким портам серверов новое пространство ходит по
-// «Пригласить человека»: зеркальные папки (доступ у каждого устройства
-// свой), резервные копии (у каждой учётной записи свои), список блокировки
-// рекламы и проверка сайта. Общий буфер, файлы и машины на сервере — одни
-// на всю сеть, поэтому туда пространство не пускается (ТЗ 65, отчёт).
-const spaceServerPorts = "47836,47838,47845,47846"
+// «Пригласить человека»: все плагины хоста плагинов (nodeapi.Ports). С
+// meshd 11 общий буфер, общая папка и история машин у каждого пространства
+// свои (ТЗ 67), зеркальные папки — по устройствам, резервные копии — по
+// учётной записи.
+var spaceServerPorts = func() string {
+	ps := slices.Clone(nodeapi.Ports)
+	slices.Sort(ps)
+	var b []string
+	for _, p := range ps {
+		b = append(b, strconv.Itoa(p))
+	}
+	return strings.Join(b, ",")
+}()
+
+// spaceServerPortsOld — то же для meshd 10 (ТЗ 65): он не называет хосту
+// плагинов id пространства, и буфер, файлы и машины там — общие с
+// хозяином. Поэтому только плагины, где у каждого своё.
+const spaceServerPortsOld = "47836,47838,47845,47846"
+
+// legacySpaceID — id пространства, заведённого до ТЗ 67 (без записи в
+// SpaceIDs): из имени, одинаково на всех серверах. Копия cmd/meshd
+// legacySpaceID — тест сверяет.
+func legacySpaceID(name string) string {
+	h := sha256.Sum256([]byte("tarnegis space v1\x00" + name))
+	return hex.EncodeToString(h[:8])
+}
+
+// validSpaceID — id пространства (не хозяйского).
+func validSpaceID(id string) bool { return id != "" && nodeapi.ValidSpace(id) }
+
+// newSpaceID — случайный id нового пространства, не занятый никем из a.
+func newSpaceID(a AccessSettings) string {
+	for {
+		var b [8]byte
+		_, _ = rand.Read(b[:])
+		id := hex.EncodeToString(b[:])
+		taken := false
+		for sp, x := range a.spaceIDs() {
+			taken = taken || x == id || legacySpaceID(sp) == id
+		}
+		if !taken {
+			return id
+		}
+	}
+}
+
+// spaceIDs — id каждого пространства (без записи — из имени); nil — их нет.
+func (a AccessSettings) spaceIDs() map[string]string {
+	if len(a.Spaces) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(a.Spaces))
+	for _, sp := range a.Spaces {
+		id := a.SpaceIDs[sp]
+		if !validSpaceID(id) {
+			id = legacySpaceID(sp)
+		}
+		out[sp] = id
+	}
+	return out
+}
+
+// spaceIDOf — id пространства name ("" — хозяйское или нет такого).
+func (a AccessSettings) spaceIDOf(name string) string {
+	if !a.isSpace(name) {
+		return ""
+	}
+	return a.spaceIDs()[name]
+}
+
+// keepSpaceIDs — у пространств без id в a (страница или сервер старой
+// версии их не прислали) id из нынешних настроек cur: иначе id посчитался
+// бы из имени и пространство потеряло бы свои данные на серверах.
+func (a *AccessSettings) keepSpaceIDs(cur AccessSettings) {
+	for _, sp := range a.Spaces {
+		if validSpaceID(a.SpaceIDs[sp]) {
+			continue
+		}
+		if id := cur.SpaceIDs[sp]; validSpaceID(id) {
+			a.SpaceIDs = maps.Clone(a.SpaceIDs)
+			if a.SpaceIDs == nil {
+				a.SpaceIDs = map[string]string{}
+			}
+			a.SpaceIDs[sp] = id
+		}
+	}
+}
 
 // homeName — имя пространства хозяина для meshd и страницы.
 func (a AccessSettings) homeName() string {
@@ -61,6 +149,25 @@ func (a *AccessSettings) cleanSpaces() error {
 		}
 	}
 	a.Spaces = out
+	// id: у каждого пространства свой, без повторов; без записи — из
+	// имени (пространства до ТЗ 67), id убранных пропадают.
+	var ids map[string]string
+	used := map[string]bool{}
+	for _, sp := range out {
+		id := a.SpaceIDs[sp]
+		if !validSpaceID(id) {
+			id = legacySpaceID(sp)
+		}
+		for used[id] {
+			id = newSpaceID(AccessSettings{Spaces: out, SpaceIDs: ids})
+		}
+		used[id] = true
+		if ids == nil {
+			ids = map[string]string{}
+		}
+		ids[sp] = id
+	}
+	a.SpaceIDs = ids
 	return nil
 }
 
@@ -100,15 +207,18 @@ func checkSpaceGroups(a AccessSettings, name string, groups []string) error {
 // ---------- изменения (чистые функции: и панель, и демо) ----------
 
 // spaceChange — новые права и новые группы учётных записей (id → группы).
+// gone — id убранного пространства (его данные на серверах).
 type spaceChange struct {
 	access AccessSettings
 	groups map[string][]string
+	gone   string
 }
 
 func cloneAccess(a AccessSettings) AccessSettings {
 	a.Groups = slices.Clone(a.Groups)
 	a.Rules = slices.Clone(a.Rules)
 	a.Spaces = slices.Clone(a.Spaces)
+	a.SpaceIDs = maps.Clone(a.SpaceIDs)
 	return a
 }
 
@@ -135,10 +245,15 @@ func spaceAdd(a AccessSettings, name string) (AccessSettings, error) {
 	if len(a.Groups) >= maxAccessGroups {
 		return a, errors.New("слишком много групп")
 	}
+	id := newSpaceID(a)
 	a = cloneAccess(a)
 	a.Groups = append(a.Groups, name)
 	slices.Sort(a.Groups)
 	a.Spaces = append(a.Spaces, name)
+	if a.SpaceIDs == nil {
+		a.SpaceIDs = map[string]string{}
+	}
+	a.SpaceIDs[name] = id
 	return a, nil
 }
 
@@ -166,6 +281,13 @@ func spaceRename(a AccessSettings, clients []Client, name, to string) (spaceChan
 	if slices.Contains(a.Groups, to) || to == a.homeName() {
 		return spaceChange{}, errors.New("имя «" + to + "» уже занято")
 	}
+	// id остаётся за пространством: данные на серверах — под ним.
+	id := a.spaceIDOf(name)
+	if a.SpaceIDs == nil {
+		a.SpaceIDs = map[string]string{}
+	}
+	delete(a.SpaceIDs, name)
+	a.SpaceIDs[to] = id
 	swap := func(g string) string {
 		if g == name {
 			return to
@@ -212,7 +334,9 @@ func spaceDelete(a AccessSettings, clients []Client, name string, move bool) (sp
 		return spaceChange{}, errors.New("в пространстве «" + name + "» есть устройства (" +
 			strconv.Itoa(len(ch.groups)) + ") — подтверди перенос их в «" + a.homeName() + "»")
 	}
+	ch.gone = a.spaceIDOf(name)
 	a = cloneAccess(a)
+	delete(a.SpaceIDs, name) // id больше никому не выдаётся (случайный)
 	a.Groups = slices.DeleteFunc(a.Groups, func(g string) bool { return g == name })
 	a.Spaces = slices.DeleteFunc(a.Spaces, func(g string) bool { return g == name })
 	a.Rules = slices.DeleteFunc(a.Rules, func(r AccessRule) bool { return r.From == name || r.To == name })
@@ -244,11 +368,12 @@ func spaceMove(a AccessSettings, c Client, space string) ([]string, error) {
 
 // invitePlan — «Пригласить человека»: новое пространство и его правила.
 // Внутри — всё; хозяин → в него — всё; из него к хозяину — ничего; к
-// серверам — spaceServerPorts. Правила были выключены — сначала правило,
+// серверам — порты ports (spaceServerPorts; при meshd 10 —
+// spaceServerPortsOld). Правила были выключены — сначала правило,
 // которое оставляет хозяину всё, что было («@home → *»), и только потом
 // включение: ничей прежний доступ не урезается. change — что поменяется,
 // одной фразой (для подтверждения).
-func invitePlan(a AccessSettings, name string) (AccessSettings, string, error) {
+func invitePlan(a AccessSettings, name, ports string) (AccessSettings, string, error) {
 	a, err := spaceAdd(a, name)
 	if err != nil {
 		return a, "", err
@@ -258,7 +383,7 @@ func invitePlan(a AccessSettings, name string) (AccessSettings, string, error) {
 	add := []AccessRule{
 		{From: name, To: name},
 		{From: GroupHome, To: name},
-		{From: name, To: GroupServers, Ports: spaceServerPorts},
+		{From: name, To: GroupServers, Ports: ports},
 	}
 	if !a.Enabled {
 		add = append([]AccessRule{{From: GroupHome, To: GroupAll}}, add...)
@@ -277,6 +402,47 @@ func invitePlan(a AccessSettings, name string) (AccessSettings, string, error) {
 	return a, change, nil
 }
 
+// pluginsOpen — устройства пространства name могут ко всем плагинам хоста
+// плагинов на серверах (по правилам, как считает meshd).
+func pluginsOpen(a AccessSettings, name string) bool {
+	if !a.Enabled {
+		return true
+	}
+	p := buildPolicy(a, nil)
+	const probe = "\x00probe"
+	p.Users[probe] = []string{name}
+	for _, port := range nodeapi.Ports {
+		if policyMatch(p, probe, GroupServers, port) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// openPluginsPlan — «Открыть серверные плагины этому пространству» (для
+// пространств ТЗ 65): правило «пространство → серверы» на все порты хоста
+// плагинов. Прежнее правило «Пригласить человека» (spaceServerPortsOld)
+// расширяется, иначе добавляется новое; к хозяину — по-прежнему ничего.
+func openPluginsPlan(a AccessSettings, name string) (AccessSettings, error) {
+	if !a.isSpace(name) {
+		return a, errors.New("нет такого пространства: " + name)
+	}
+	if pluginsOpen(a, name) {
+		return a, errors.New("серверные плагины этому пространству уже открыты")
+	}
+	a = cloneAccess(a)
+	old := AccessRule{From: name, To: GroupServers, Ports: spaceServerPortsOld}
+	if i := slices.Index(a.Rules, old); i >= 0 {
+		a.Rules[i].Ports = spaceServerPorts
+		return a, nil
+	}
+	if len(a.Rules) >= maxAccessRules {
+		return a, errors.New("слишком много правил")
+	}
+	a.Rules = append(a.Rules, AccessRule{From: name, To: GroupServers, Ports: spaceServerPorts})
+	return a, nil
+}
+
 // ---------- HTTP ----------
 
 func (s *Server) spaceRoutes(mux *http.ServeMux) {
@@ -286,12 +452,17 @@ func (s *Server) spaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/access/space/delete", s.requireAuth(s.handleSpaceDelete))
 	mux.HandleFunc("/api/access/space/move", s.requireAuth(s.handleSpaceMove))
 	mux.HandleFunc("/api/access/invite-person", s.requireAuth(s.handleInvitePerson))
+	mux.HandleFunc("/api/access/space/open-plugins", s.requireAuth(s.handleSpaceOpenPlugins))
 }
 
 // SpaceView — пространство для страницы и API.
 type SpaceView struct {
-	Name    string           `json:"name"`
-	Home    bool             `json:"home,omitempty"`
+	Name string `json:"name"`
+	// ID — постоянный id (ТЗ 67): под ним данные на серверах; у хозяйского "".
+	ID   string `json:"id"`
+	Home bool   `json:"home,omitempty"`
+	// PluginsOpen — устройствам пространства доступны все серверные плагины.
+	PluginsOpen bool             `json:"pluginsOpen"`
 	Devices []SpaceViewEntry `json:"devices"`
 	Online  int              `json:"online"`
 }
@@ -305,11 +476,12 @@ type SpaceViewEntry struct {
 // spacesView — пространства: хозяйское первым. online — какие учётные
 // записи (SSH-пользователи) сейчас на связи.
 func spacesView(a AccessSettings, clients []Client, online map[string]bool) []SpaceView {
-	out := []SpaceView{{Name: a.homeName(), Home: true, Devices: []SpaceViewEntry{}}}
+	out := []SpaceView{{Name: a.homeName(), Home: true, PluginsOpen: true, Devices: []SpaceViewEntry{}}}
 	idx := map[string]int{}
+	ids := a.spaceIDs()
 	for _, sp := range a.Spaces {
 		idx[sp] = len(out)
-		out = append(out, SpaceView{Name: sp, Devices: []SpaceViewEntry{}})
+		out = append(out, SpaceView{Name: sp, ID: ids[sp], PluginsOpen: pluginsOpen(a, sp), Devices: []SpaceViewEntry{}})
 	}
 	for _, c := range clients {
 		i := idx[spaceOfGroups(a, c.Groups)] // "" → 0, хозяйское
@@ -439,12 +611,16 @@ func (s *Server) handleSpaceRename(w http.ResponseWriter, r *http.Request) {
 	s.applySpace(w, r, ch, nil)
 }
 
-// handleSpaceDelete — {"name","move"}: move — устройства пространства
-// перейти в пространство хозяина (без него непустое не убирается).
+// handleSpaceDelete — {"name","move","deleteData"}: move — устройства
+// пространства перейти в пространство хозяина (без него непустое не
+// убирается); deleteData — стереть и его данные у хоста плагинов этого
+// сервера (ТЗ 67). Без неё данные остаются в своей папке: страница хоста
+// плагинов показывает их как «данные удалённого пространства».
 func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
-		Move bool   `json:"move"`
+		Name       string `json:"name"`
+		Move       bool   `json:"move"`
+		DeleteData bool   `json:"deleteData"`
 	}
 	if !s.spaceSettings(w) || !decodePost(w, r, &req) {
 		return
@@ -456,7 +632,42 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 		badSpace(w, err)
 		return
 	}
-	s.applySpace(w, r, ch, nil)
+	if !req.DeleteData || ch.gone == "" || s.node == nil {
+		s.applySpace(w, r, ch, nil)
+		return
+	}
+	resp := map[string]any{"ok": true}
+	if !s.applySpace(w, r, ch, resp) {
+		return
+	}
+	if err := s.node.DeleteSpace(r.Context(), nodeapi.SpaceReq{Space: ch.gone}); err != nil {
+		resp["warning"] = "пространство убрано, но его данные на сервере не стёрты: " + err.Error()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleSpaceOpenPlugins — {"name"}: открыть пространству все серверные
+// плагины (пространства, заведённые до ТЗ 67). Нужен meshd 11: старый не
+// называет хосту плагинов пространство, и буфер был бы общим с хозяином.
+func (s *Server) handleSpaceOpenPlugins(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !s.spaceSettings(w) || !decodePost(w, r, &req) {
+		return
+	}
+	accessMu.Lock()
+	defer accessMu.Unlock()
+	a, err := openPluginsPlan(s.settings.Get().Access, req.Name)
+	if err != nil {
+		badSpace(w, err)
+		return
+	}
+	if s.meshdOlderThan(r.Context(), spacePluginsMeshdVersion) {
+		badSpace(w, errors.New("meshd на этом сервере старый и не разделяет серверные плагины по пространствам — сначала обнови его"))
+		return
+	}
+	s.applySpace(w, r, spaceChange{access: a}, nil)
 }
 
 // handleSpaceMove — {"id","space"}: учётную запись (устройство) — в
@@ -499,8 +710,17 @@ type invitePersonReq struct {
 // урезали бы доступ хозяину.
 const spacesMeshdVersion = 10
 
+// spacePluginsMeshdVersion — meshd, который называет хосту плагинов id
+// пространства (whois.spaceId, cmd/meshd version "11", ТЗ 67).
+const spacePluginsMeshdVersion = 11
+
 // meshdTooOld — здешний meshd отвечает и он старее пространств.
 func (s *Server) meshdTooOld(ctx context.Context) bool {
+	return s.meshdOlderThan(ctx, spacesMeshdVersion)
+}
+
+// meshdOlderThan — здешний meshd отвечает и его версия меньше want.
+func (s *Server) meshdOlderThan(ctx context.Context, want int) bool {
 	if s.mesh == nil || s.mesh.admin == nil {
 		return false
 	}
@@ -509,7 +729,7 @@ func (s *Server) meshdTooOld(ctx context.Context) bool {
 		return false
 	}
 	v, err := strconv.Atoi(st.Version)
-	return err == nil && v < spacesMeshdVersion
+	return err == nil && v < want
 }
 
 // handleInvitePerson — новое пространство, его правила, включённые правила
@@ -523,7 +743,14 @@ func (s *Server) handleInvitePerson(w http.ResponseWriter, r *http.Request) {
 	}
 	accessMu.Lock()
 	defer accessMu.Unlock()
-	a, change, err := invitePlan(s.settings.Get().Access, req.Name)
+	// meshd 10 не делит серверные плагины по пространствам — тогда только
+	// те, где у каждого своё (ТЗ 65); кнопка в списке откроет остальные
+	// после обновления.
+	ports := spaceServerPorts
+	if s.meshdOlderThan(r.Context(), spacePluginsMeshdVersion) {
+		ports = spaceServerPortsOld
+	}
+	a, change, err := invitePlan(s.settings.Get().Access, req.Name, ports)
 	if err != nil {
 		badSpace(w, err)
 		return
