@@ -264,7 +264,7 @@ func TestМаякТолькоОтИзвестных(t *testing.T) {
 	ln, _ := net.ListenPacket("udp4", "127.0.0.1:0")
 	c.beaconListen = func() (net.PacketConn, error) { return ln, nil }
 	c.status.Self.IP = netip.MustParseAddr("198.19.0.9")
-	c.cache.setList(cachedPeer{IP: "198.19.0.9"}, []cachedPeer{{IP: "198.19.0.5", Host: "x"}})
+	c.cache.setList(cachedPeer{IP: "198.19.0.9"}, []cachedPeer{{IP: "198.19.0.5", Host: "x"}}, nil)
 	c.cache.worked("198.19.0.5", "fp-x", "")
 	cert, fp, _ := p2pCert()
 	p, err := startP2P(context.Background(), c, cert, fp)
@@ -339,7 +339,7 @@ func TestКлючИСписокНаДиске(t *testing.T) {
 	}
 
 	pc := loadCache(dir)
-	pc.setList(cachedPeer{IP: "198.19.0.1", Host: "me"}, []cachedPeer{{IP: "198.19.0.2", Host: "a"}, {IP: "198.19.0.3", Host: "b"}})
+	pc.setList(cachedPeer{IP: "198.19.0.1", Host: "me"}, []cachedPeer{{IP: "198.19.0.2", Host: "a"}, {IP: "198.19.0.3", Host: "b"}}, nil)
 	pc.worked("198.19.0.2", "fpa", "192.168.1.5:4000")
 	pc.worked("198.19.0.9", "fpz", "1.2.3.4:5") // не из списка — не запоминается
 	if err := pc.save(); err != nil {
@@ -353,7 +353,7 @@ func TestКлючИСписокНаДиске(t *testing.T) {
 		t.Fatal("запомнилось устройство не из списка")
 	}
 	// Убрали b — его нет, а отпечаток a сохранился.
-	removed := back.setList(cachedPeer{IP: "198.19.0.1"}, []cachedPeer{{IP: "198.19.0.2", Host: "a"}})
+	removed := back.setList(cachedPeer{IP: "198.19.0.1"}, []cachedPeer{{IP: "198.19.0.2", Host: "a"}}, nil)
 	if len(removed) != 1 || removed[0] != "198.19.0.3" {
 		t.Fatalf("убранные: %v", removed)
 	}

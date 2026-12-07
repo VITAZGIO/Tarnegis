@@ -94,7 +94,7 @@ type Series struct {
 func meshServers() []mesh.Peer {
 	var out []mesh.Peer
 	for _, p := range devnet.Status().Peers {
-		if !p.Self && p.Online && p.Platform == "server" && p.IP.IsValid() {
+		if !p.Self && p.Online && p.Platform == "server" && p.IP.IsValid() && p.Own() {
 			out = append(out, p)
 		}
 	}

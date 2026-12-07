@@ -49,8 +49,8 @@ var kick = func() { go Sync() }
 var fetchPeers = func() []peerFile {
 	var out []peerFile
 	for _, p := range devnet.Status().Peers {
-		if p.Self || !p.Online || !p.IP.IsValid() {
-			continue
+		if p.Self || !p.Online || !p.IP.IsValid() || !p.Own() {
+			continue // чужое пространство (ТЗ 66) пароли не делит
 		}
 		resp, err := peerClient.Get("http://" + net.JoinHostPort(p.IP.String(), "47841") + "/vault")
 		if err != nil {

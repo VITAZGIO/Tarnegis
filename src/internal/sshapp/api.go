@@ -249,13 +249,15 @@ func handleDevices(w http.ResponseWriter, r *http.Request) {
 		IP       string `json:"ip"`
 		Platform string `json:"platform"`
 		Online   bool   `json:"online"`
+		Space    string `json:"space,omitempty"` // ТЗ 66: значок чужого пространства
+		Other    bool   `json:"other,omitempty"`
 	}
 	out := []dev{}
 	for _, p := range devnet.Status().Peers {
 		if p.Self || p.Platform == "server" {
 			continue
 		}
-		out = append(out, dev{p.Name, p.Host, p.IP.String(), p.Platform, p.Online})
+		out = append(out, dev{p.Name, p.Host, p.IP.String(), p.Platform, p.Online, p.Space, p.Other})
 	}
 	writeJSON(w, map[string]any{"devices": out})
 }

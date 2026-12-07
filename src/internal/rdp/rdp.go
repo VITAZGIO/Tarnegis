@@ -257,13 +257,16 @@ func public(c conf) map[string]any {
 		Host     string `json:"host"`
 		Platform string `json:"platform,omitempty"`
 		Online   bool   `json:"online"`
+		// Пространство (ТЗ 66): к чужому можно (инструмент), значок на нём.
+		Space string `json:"space,omitempty"`
+		Other bool   `json:"other,omitempty"`
 	}
 	ps := []peer{}
 	for _, p := range list {
 		if p.Self || !p.IP.IsValid() {
 			continue
 		}
-		ps = append(ps, peer{p.ID, p.IP.String(), p.Name, p.Host, p.Platform, p.Online})
+		ps = append(ps, peer{p.ID, p.IP.String(), p.Name, p.Host, p.Platform, p.Online, p.Space, p.Other})
 	}
 	return map[string]any{"relay": c.Relay, "relayNet": c.RelayNet, "hosts": hs, "peers": ps}
 }

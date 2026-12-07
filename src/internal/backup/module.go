@@ -366,7 +366,7 @@ func (m *module) runOnce(ctx context.Context, job Job, prog Progress) (Result, s
 func servers() []mesh.Peer {
 	var out []mesh.Peer
 	for _, p := range devnet.Status().Peers {
-		if !p.Self && p.Online && p.Platform == "server" && p.IP.IsValid() {
+		if !p.Self && p.Online && p.Platform == "server" && p.IP.IsValid() && p.Own() {
 			out = append(out, p)
 		}
 	}

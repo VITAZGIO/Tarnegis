@@ -199,7 +199,8 @@ func (m *module) Start() error {
 		}}
 	go m.srv.Serve(m.ln)
 	ln := m.ln
-	mesh.Serve(Port, func(c net.Conn, from mesh.Caller) {
+	// Только своё пространство (ТЗ 66): чужой звонок закрывается сразу.
+	mesh.ServeOwn(Port, func(c net.Conn, from mesh.Caller) {
 		select {
 		case ln.ch <- callerConn{c, from}:
 		case <-ln.done:
@@ -353,7 +354,26 @@ var peerClient = &http.Client{
 	},
 }
 
+// ownPeer — устройство ip из своего пространства (ТЗ 66): «Связь с
+// телефоном» работает только с ним. Нет в списке — своё, только пока
+// пространств нет.
+var ownPeer = func(ip string) bool {
+	st := devnet.Status()
+	for _, p := range st.Peers {
+		if p.IP.String() == ip {
+			return p.Own()
+		}
+	}
+	return !mesh.HasSpaces(st)
+}
+
+// errNotOwn — устройство из другого пространства.
+var errNotOwn = errors.New("это устройство из другого пространства")
+
 func sendTo(ip string, e Ev) error {
+	if !ownPeer(ip) {
+		return errNotOwn
+	}
 	b, _ := json.Marshal(e)
 	resp, err := peerClient.Post("http://"+net.JoinHostPort(ip, "47839")+"/ev", "application/json", bytes.NewReader(b))
 	if err != nil {
@@ -376,7 +396,7 @@ func Broadcast(e Ev) int {
 	var wg sync.WaitGroup
 	var nmu sync.Mutex
 	for _, p := range devnet.Status().Peers {
-		if p.Self || !p.Online || !p.IP.IsValid() {
+		if p.Self || !p.Online || !p.IP.IsValid() || !p.Own() {
 			continue
 		}
 		wg.Add(1)
@@ -419,7 +439,7 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 		var pmu sync.Mutex
 		var wg sync.WaitGroup
 		for _, p := range st.Peers {
-			if p.Self || !p.IP.IsValid() || !p.Online {
+			if p.Self || !p.IP.IsValid() || !p.Online || !p.Own() {
 				continue
 			}
 			pp := peer{ID: p.ID, IP: p.IP.String(), Name: p.Name, Online: p.Online}

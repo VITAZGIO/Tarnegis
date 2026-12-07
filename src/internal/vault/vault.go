@@ -364,7 +364,8 @@ func (m *module) Start() error {
 	m.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go m.srv.Serve(m.ln)
 	ln := m.ln
-	mesh.Serve(Port, func(c net.Conn, _ mesh.Caller) {
+	// Пароли — только своему пространству (ТЗ 66): чужой звонок закрывается.
+	mesh.ServeOwn(Port, func(c net.Conn, _ mesh.Caller) {
 		select {
 		case ln.ch <- c:
 		case <-ln.done:

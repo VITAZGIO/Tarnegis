@@ -626,7 +626,8 @@ func shared() []Shared {
 func (m *module) Start() error {
 	m.stop = make(chan struct{})
 	ServeWol()
-	mesh.Serve(SharePort, func(c net.Conn, _ mesh.Caller) {
+	// Показания — только своему пространству (ТЗ 66).
+	mesh.ServeOwn(SharePort, func(c net.Conn, _ mesh.Caller) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 		if !loadSettings().Share {
@@ -675,8 +676,8 @@ func fromNetwork() []map[string]any {
 	var omu sync.Mutex
 	var wg sync.WaitGroup
 	for _, p := range devnet.Status().Peers {
-		if p.Self || !p.Online || !p.IP.IsValid() {
-			continue
+		if p.Self || !p.Online || !p.IP.IsValid() || !p.Own() {
+			continue // «мои» компьютеры — только своё пространство (ТЗ 66)
 		}
 		name := p.Name
 		if name == "" {
@@ -747,8 +748,8 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		var ps []peer
 		for _, p := range devnet.Status().Peers {
-			if p.Self || !p.IP.IsValid() {
-				continue
+			if p.Self || !p.IP.IsValid() || !p.Own() {
+				continue // «мои» машины — своё пространство (ТЗ 66)
 			}
 			n := p.Name
 			if n == "" {

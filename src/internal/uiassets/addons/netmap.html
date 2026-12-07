@@ -855,7 +855,9 @@ function buildMap(svg, W, H, servers, list, animate, reheat){
     const sp = hubs[keyOf(hubOf(d, servers))];
     const a = j * 2.4 + 0.7; // золотой угол — соседи не друг на друге
     const rr = narrow ? 80 : 115;
-    const sub = !d.online ? ago(d.lastSeen) : d.self ? L('это устройство', 'this device') : d.host + '.mesh';
+    // Устройство другого пространства (ТЗ 66) — имя пространства в подписи.
+    const sub = (d.other ? (d.space || L('другое', 'other')) + ' · ' : '') +
+      (!d.online ? ago(d.lastSeen) : d.self ? L('это устройство', 'this device') : d.host + '.mesh');
     const r = node(d.ip, {x: sp.x + rr * Math.cos(a), y: sp.y + rr * 0.8 * Math.sin(a)}, narrow ? 10.5 : 12.5,
       glyphOf(d.platform), d.name || d.host, sub, d, false);
     r.edge = mapEdge(sim, r.n, sp, 'dev', !many);
@@ -885,7 +887,7 @@ function select(n){
     : n.self ? L('это устройство', 'this device')
     : n.direct ? L('напрямую', 'direct') : L('через сервер', 'via server');
   sh.innerHTML = `<div class="top">${icon(MI[n.platform] || 'computer')}<div style="flex:1;min-width:0">
-      <div class="n">${esc(n.name || n.host)}</div><div class="h">${esc(n.host)}.mesh</div></div>
+      <div class="n">${esc(n.name || n.host)}${spaceBadge(n)}</div><div class="h">${esc(n.host)}.mesh</div></div>
       <button class="ico" id="shClose">${icon('close')}</button></div>
     <dl><dt>${L('Адрес в сети', 'Network address')}</dt><dd>${esc(n.ip)}</dd>
       <dt>${L('Система', 'System')}</dt><dd>${esc(sysText(n))}</dd>

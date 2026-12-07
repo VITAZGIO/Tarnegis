@@ -194,7 +194,7 @@ async function openForm(s, pre){
   $('fPort').value = s ? s.port : 22;
   try { DEVS = (await api('/api/ssh/devices')).devices || []; } catch(e) { DEVS = []; }
   const pick = $('fPick');
-  pick.innerHTML = DEVS.map(d => `<option value="${esc(d.ip)}">${esc(d.name)} — ${esc(d.host)}.mesh${d.online ? '' : ' (' + L('не в сети', 'offline') + ')'}</option>`).join('') +
+  pick.innerHTML = DEVS.map(d => `<option value="${esc(d.ip)}">${esc(d.name)} — ${esc(d.host)}.mesh${esc(spaceTag(d))}${d.online ? '' : ' (' + L('не в сети', 'offline') + ')'}</option>`).join('') +
     `<option value="">${L('Ввести вручную…', 'Enter manually…')}</option>`;
   const host = s ? s.host : (pre && pre.host) || '';
   const known = DEVS.some(d => d.ip === host);

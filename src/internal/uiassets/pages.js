@@ -216,3 +216,12 @@ function flashCopied(el){
   setTimeout(() => b.classList.add('out'), 1000);
   setTimeout(() => b.remove(), 1450);
 }
+
+// spaceBadge — значок пространства у устройства из другого пространства
+// (ТЗ 66): d.other и d.space из списка устройств. Своё — пусто. Имя
+// пространства задаёт хозяин сети, поэтому оно экранируется.
+const spaceBadge = d => d && d.other
+  ? `<span class="spc" title="${esc(L('Другое пространство', 'Another space') + (d.space ? ': ' + d.space : ''))}">${esc(d.space || L('другое', 'other'))}</span>`
+  : '';
+// spaceTag — то же для текста без разметки (пункт выпадающего списка).
+const spaceTag = d => d && d.other ? ' · ' + (d.space || L('другое пространство', 'another space')) : '';

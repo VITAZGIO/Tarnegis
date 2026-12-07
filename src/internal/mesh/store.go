@@ -24,6 +24,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,9 @@ type cachedPeer struct {
 	Since  int64  `json:"since,omitempty"`
 	Alias  string `json:"alias,omitempty"`
 	AliasT int64  `json:"aliasT,omitempty"`
+	// Пространство (ТЗ 65): без сервера плагины должны знать, кто чужой.
+	Space string `json:"space,omitempty"`
+	Other bool   `json:"other,omitempty"`
 }
 
 type cacheFile struct {
@@ -170,6 +174,10 @@ type cacheFile struct {
 	Updated int64        `json:"updated"`
 	Self    cachedPeer   `json:"self"`
 	Peers   []cachedPeer `json:"peers"`
+	// In — «входящие» записи (ТЗ 65): id, адрес и то, что узнали напрямую
+	// (отпечаток, адреса), — чтобы принять прямое соединение и без сервера.
+	// Это не устройства списка: имён нет, в Peers они не попадают.
+	In []cachedPeer `json:"in,omitempty"`
 }
 
 // peerCache — последний список устройств от meshd с тем, что узнали о них
@@ -215,28 +223,44 @@ func (pc *peerCache) snapshot() cacheFile {
 // setList заменяет список тем, что прислал meshd. Отпечатки и адреса
 // оставшихся устройств сохраняются; возвращает адреса устройств, которых в
 // списке больше нет («Убрать» в панели).
-func (pc *peerCache) setList(self cachedPeer, list []cachedPeer) (removed []string) {
+func (pc *peerCache) setList(self cachedPeer, list, in []cachedPeer) (removed []string) {
 	pc.mu.Lock()
 	defer pc.mu.Unlock()
 	old := map[string]cachedPeer{}
+	for _, p := range pc.data.In {
+		old[p.IP] = p
+	}
 	for _, p := range pc.data.Peers {
 		old[p.IP] = p
 	}
 	now := time.Now().Unix()
-	next := make([]cachedPeer, 0, len(list))
-	for _, p := range list {
-		if o, ok := old[p.IP]; ok {
-			p.FP, p.Cands = o.FP, o.Cands
-			if o.LastSeen > p.LastSeen {
-				p.LastSeen = o.LastSeen
+	// Отпечаток и адреса переходят и между списком и «входящими»: прямое
+	// соединение не рвётся, когда устройство стало чужим.
+	keep := func(list []cachedPeer) []cachedPeer {
+		next := make([]cachedPeer, 0, len(list))
+		for _, p := range list {
+			if o, ok := old[p.IP]; ok {
+				p.FP, p.Cands = o.FP, o.Cands
+				if o.LastSeen > p.LastSeen {
+					p.LastSeen = o.LastSeen
+				}
 			}
-			delete(old, p.IP)
+			next = append(next, p)
 		}
-		next = append(next, p)
+		return next
+	}
+	next, nextIn := keep(list), keep(in)
+	sort.Slice(nextIn, func(i, j int) bool { return nextIn[i].IP < nextIn[j].IP })
+	for _, p := range next {
+		delete(old, p.IP)
+	}
+	for _, p := range nextIn {
+		delete(old, p.IP)
 	}
 	for ip := range old {
 		removed = append(removed, ip)
 	}
+	pc.data.In = nextIn
 	if self.IP != pc.data.Self.IP {
 		self.LastSeen = now
 	} else {
@@ -263,8 +287,14 @@ func (pc *peerCache) setSelf(self cachedPeer) {
 func (pc *peerCache) worked(ip, fp, addr string) {
 	pc.mu.Lock()
 	defer pc.mu.Unlock()
+	all := make([]*cachedPeer, 0, len(pc.data.Peers)+len(pc.data.In))
 	for i := range pc.data.Peers {
-		p := &pc.data.Peers[i]
+		all = append(all, &pc.data.Peers[i])
+	}
+	for i := range pc.data.In {
+		all = append(all, &pc.data.In[i])
+	}
+	for _, p := range all {
 		if p.IP != ip {
 			continue
 		}
@@ -297,7 +327,27 @@ func (pc *peerCache) byFP(fp string) string {
 			return p.IP
 		}
 	}
+	// «Входящие» (ТЗ 65) звонят сами — их прямое соединение принимаем.
+	for _, p := range pc.data.In {
+		if p.FP == fp {
+			return p.IP
+		}
+	}
 	return ""
+}
+
+// inbound — «входящая» запись ip (ТЗ 65): к ней не звонят, но её звонок
+// принимают.
+func (pc *peerCache) inbound(ip string) (cachedPeer, bool) {
+	pc.mu.Lock()
+	defer pc.mu.Unlock()
+	for _, p := range pc.data.In {
+		if p.IP == ip {
+			p.Cands = append([]string(nil), p.Cands...)
+			return p, true
+		}
+	}
+	return cachedPeer{}, false
 }
 
 // peer — запись об устройстве ip.

@@ -300,7 +300,7 @@ async function load(){
   showRelay();
   // Выбрать из сети устройств — имя и адрес подставятся.
   $('fPick').innerHTML = `<option value="">${esc(L('вручную', 'manually'))}</option>` + (CONF.peers || []).map(p =>
-    `<option value="${esc(p.host ? p.host + '.mesh' : p.ip)}" data-id="${esc(p.id || '')}" data-n="${esc(p.name || p.host)}">${esc((p.name || p.host) + (p.online ? '' : L(' (не в сети)', ' (offline)')))}</option>`).join('');
+    `<option value="${esc(p.host ? p.host + '.mesh' : p.ip)}" data-id="${esc(p.id || '')}" data-n="${esc(p.name || p.host)}">${esc((p.name || p.host) + spaceTag(p) + (p.online ? '' : L(' (не в сети)', ' (offline)')))}</option>`).join('');
   drawList();
   checkRelay();
   // Пробуждение с других своих устройств — отдельно: опрос сети до 5 с.
@@ -311,7 +311,8 @@ function showRelay(){ [$('relay').value, $('relayNet').value] = splitAddrs(CONF.
 // Компьютеры для файлов: не телефоны и не серверы; выбранный раньше остаётся в
 // списке, даже если его сейчас не видно.
 function photoOptions(id){
-  const list = (CONF.peers || []).filter(p => p.id && !['android', 'server'].includes(p.platform));
+  // Фото идёт через «Связь с телефоном» — только своё пространство (ТЗ 66).
+  const list = (CONF.peers || []).filter(p => p.id && !p.other && !['android', 'server'].includes(p.platform));
   if(id && !list.some(p => p.id === id)) list.push({id, name: L('выбранный раньше (его нет в сети)', 'chosen earlier (not in the network)')});
   $('fPhoto').innerHTML = `<option value="">${esc(L('авто', 'auto'))}</option>` + list.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.host)}</option>`).join('');
   $('fPhoto').value = id || '';

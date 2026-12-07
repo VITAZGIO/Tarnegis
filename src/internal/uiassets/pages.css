@@ -53,3 +53,9 @@ button.q:hover,button.q[aria-expanded=true]{border-color:var(--accent);color:var
   background:var(--card2);color:var(--ok);border:1px solid var(--ok);border-radius:4px;
   font:600 11px "Segoe UI",-apple-system,Roboto,sans-serif;opacity:1;transition:opacity .35s ease}
 .copiedBadge.out{opacity:0}
+
+/* ТЗ 66: значок пространства у устройства из другого пространства
+   (spaceBadge в pages.js). Своих устройств он не касается. */
+.spc{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  vertical-align:middle;margin-left:6px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);
+  background:var(--card2);color:var(--dim);font-size:11.5px;font-weight:400;line-height:1.5}

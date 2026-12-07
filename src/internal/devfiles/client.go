@@ -143,6 +143,8 @@ func handleDevices(w http.ResponseWriter, r *http.Request) {
 		Platform string `json:"platform"`
 		Online   bool   `json:"online"`
 		Self     bool   `json:"self,omitempty"`
+		Space    string `json:"space,omitempty"` // ТЗ 66: значок чужого пространства
+		Other    bool   `json:"other,omitempty"`
 	}
 	out := []dev{}
 	for _, p := range st.Peers {
@@ -151,7 +153,7 @@ func handleDevices(w http.ResponseWriter, r *http.Request) {
 		if p.Platform == "server" && !(p.Online && p.IP.IsValid() && serverHasFiles(p.IP.String())) {
 			continue
 		}
-		out = append(out, dev{p.Name, p.Host, p.IP.String(), p.Platform, p.Online, p.Self})
+		out = append(out, dev{p.Name, p.Host, p.IP.String(), p.Platform, p.Online, p.Self, p.Space, p.Other})
 	}
 	writeJSON(w, map[string]any{"state": st.State, "error": st.Error, "devices": out})
 }
