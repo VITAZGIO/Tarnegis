@@ -453,7 +453,8 @@ $('createClientBtn').addEventListener('click', async () => {
   // ТЗ 47: панель больше не заводит ключ сама — выдаёт приглашение.
   const servers = checkedServers($('newDevServers'));
   $('createClientBtn').disabled = true;
-  const {ok, data} = await api('/api/devices/invite', {name, deviceType, servers, mesh: $('newDevMesh').checked});
+  const space = $('newDevSpaceBox').hidden ? '' : $('newDevSpace').value;
+  const {ok, data} = await api('/api/devices/invite', {name, deviceType, servers, mesh: $('newDevMesh').checked, space});
   $('createClientBtn').disabled = false;
   if (!ok){ showMsg($('addClientMsg'), errText(data.error, data), 'err'); return; }
   $('addClientForm').hidden = true;
@@ -759,7 +760,20 @@ async function renameDevice(d, alias){
 // Группы нужны форме прав клиента — грузим при каждом открытии раздела.
 onPanel('show:Devices', () => { loadAccess(); loadDevServers(); loadInvites(); });
 onPanel('clients', () => { renderDevList(); renderDetail(); });
-onPanel('access', () => renderDetail());
+onPanel('access', raw => { renderDetail(); fillNewDevSpace(raw); });
+// Выбор пространства в «Добавить устройство» (ТЗ 65): по умолчанию — хозяина.
+function fillNewDevSpace(raw){
+  const sp = (raw && raw.spaces) || [];
+  const sel = $('newDevSpace'), cur = sel.value;
+  sel.innerHTML = '';
+  [['', (raw && raw.home) || t('dev_space_home')]].concat(sp.map(s => [s, s])).forEach(([v, n]) => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = n;
+    sel.appendChild(o);
+  });
+  sel.value = sp.includes(cur) ? cur : '';
+  $('newDevSpaceBox').hidden = !sp.length;
+}
 onPanel('detail', () => renderDetail());
 onPanel('focusDevice', id => focusDeviceNow(id));
 onPanel('mesh', () => {

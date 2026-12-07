@@ -38,6 +38,10 @@ type AccessSettings struct {
 	// Groups — заведённые группы (чтобы пустая группа не терялась).
 	Groups []string     `json:"groups,omitempty"`
 	Rules  []AccessRule `json:"rules,omitempty"`
+	// Spaces — группы, которые служат пространствами (ТЗ 65, spaces.go);
+	// Home — имя пространства хозяина (учётные записи вне пространств).
+	Spaces []string `json:"spaces,omitempty"`
+	Home   string   `json:"home,omitempty"`
 }
 
 // AccessRule — устройства группы From могут открывать соединения к
@@ -75,8 +79,8 @@ func cleanGroups(in []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if g == GroupAll || g == GroupServers {
-			return nil, errors.New("группы «*» и «@servers» особые — в них не вступают")
+		if g == GroupAll || g == GroupServers || g == GroupHome {
+			return nil, errors.New("группы «*», «@servers» и «@home» особые — в них не вступают")
 		}
 		if !seen[g] {
 			seen[g] = true
@@ -99,9 +103,12 @@ func (a *AccessSettings) clean() error {
 	if len(a.Rules) > maxAccessRules {
 		return errors.New("слишком много правил")
 	}
-	known := map[string]bool{GroupAll: true, GroupServers: true}
+	known := map[string]bool{GroupAll: true, GroupServers: true, GroupHome: true}
 	for _, g := range groups {
 		known[g] = true
+	}
+	if err := a.cleanSpaces(); err != nil {
+		return err
 	}
 	for i := range a.Rules {
 		r := &a.Rules[i]
@@ -122,7 +129,8 @@ func (a *AccessSettings) clean() error {
 
 // buildPolicy — политика для meshd из настроек и списка клиентов.
 func buildPolicy(a AccessSettings, clients []Client) meshsvc.Policy {
-	p := meshsvc.Policy{Enabled: a.Enabled, Users: map[string][]string{}}
+	p := meshsvc.Policy{Enabled: a.Enabled, Users: map[string][]string{},
+		Spaces: append([]string(nil), a.Spaces...), Home: a.homeName()}
 	for _, c := range clients {
 		if len(c.Groups) > 0 && c.Username != "" {
 			p.Users[c.Username] = append([]string(nil), c.Groups...)
@@ -204,6 +212,10 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if err := checkSpaceGroups(req, c.Name, c.Groups); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	if err := s.settings.Update(func(st *Settings) error { st.Access = req; return nil }); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -238,14 +250,18 @@ func (s *Server) handleClientGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	groups, err := cleanGroups(req.Groups)
 	if err == nil && s.settings != nil {
+		a := s.settings.Get().Access
 		known := map[string]bool{}
-		for _, g := range s.settings.Get().Access.Groups {
+		for _, g := range a.Groups {
 			known[g] = true
 		}
 		for _, g := range groups {
 			if !known[g] {
 				err = errors.New("нет такой группы: " + g)
 			}
+		}
+		if err == nil {
+			err = checkSpaceGroups(a, "", groups)
 		}
 	}
 	if err == nil {

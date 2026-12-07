@@ -65,6 +65,11 @@
         <div id="newDevServers" class="acc-checks"></div>
         <p class="note" id="newDevAlone" hidden data-i18n="dev_alone">Этот сервер не в сети серверов — устройство получит только его. Другие серверы добавляются в сеть так: Сети → Серверы сети → «Добавить сервер».</p>
         <label class="acc-line"><input type="checkbox" id="newDevMesh" checked> <span data-i18n="scope_mesh">Сеть устройств</span></label>
+        <!-- пространство новой учётной записи (ТЗ 65); видно, только если пространства есть -->
+        <div class="field" id="newDevSpaceBox" hidden>
+          <label for="newDevSpace" data-i18n="dev_space">Пространство</label>
+          <select id="newDevSpace" style="width:100%"></select>
+        </div>
         <div class="row-inline">
           <button class="btn" id="createClientBtn" data-i18n="create_invite">Создать приглашение</button>
           <button class="btn ghost" id="cancelClientBtn" data-i18n="cancel">Отмена</button>

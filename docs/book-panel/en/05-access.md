@@ -14,8 +14,8 @@ have the same rights.
 
 ## Two modes
 
-The section has three tabs: **Simple**, **Advanced** and **Journal** (the journal
-has its own chapter).
+The section has four tabs: **Simple**, **Advanced**, **Spaces** and **Journal**
+(spaces and the journal have their own chapters).
 
 ### Simple mode
 

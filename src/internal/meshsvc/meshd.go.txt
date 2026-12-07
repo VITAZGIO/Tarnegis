@@ -64,6 +64,21 @@
 // панели; в протоколе устройства нового — только необязательное
 // peers[].relay. Подробно — «пересылка между серверами» в конце файла.
 //
+// Пространства (с версии 10, ТЗ 65): группы из policy.spaces делят сеть на
+// части; учётная запись без пространства — в пространстве хозяина (группа
+// "@home"). Между пространствами действуют только правила, которые
+// называют пространство. Клиенту с hello "v" >= 3:
+//
+//	peers[]:    + "space" (пространство; пусто — сервер), "other" (не своё),
+//	            записи "in":true — только id, ip, online: это устройство
+//	            может звонить сюда, а отсюда к нему — нет
+//	p2p:        + "oneway" (собеседнику к тебе нельзя: его потоки по прямому
+//	            пути не принимать) — только клиенту с "v" >= 4; клиенту 3
+//	            прямого пути в одну сторону не сводим: через сервер
+//	whois:      + "space"
+//
+// Клиенту старше устройств других пространств не шлём вовсе.
+//
 // Старый способ тоже работает: на «побочном» сервере meshd не запущен, его
 // 127.0.0.1:47831 — SSH-проброс (ssh -L) к meshd «главного». Сам побочный
 // сервер (его панель) держит здесь управляющее соединение "server" — чтобы
@@ -135,8 +150,17 @@ const (
 	// пересылка между серверами сети (ТЗ 24, «пересылка между серверами»);
 	// "8" — обновление сети устройств: версия сети, автообновление,
 	// «обновить сеть» с устройства (ТЗ 40); "9" — устройства без сети
-	// устройств: учётным записям из policy.nomesh отказ (ТЗ 47).
-	version = "9"
+	// устройств: учётным записям из policy.nomesh отказ (ТЗ 47); "10" —
+	// пространства: policy.spaces/home, группа "@home", список в одну
+	// сторону (ТЗ 65).
+	version = "10"
+	// spacesProto — с этой версии протокола (hello.v) клиент понимает
+	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
+	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
+	// (не принимает потоки собеседника по прямому пути): только тогда
+	// прямой путь в одну сторону.
+	spacesProto = 3
+	oneWayProto = 4
 
 	maxLine          = 4096
 	maxNetworks      = 1000
@@ -280,6 +304,11 @@ type msg struct {
 	Upd    bool   `json:"upd,omitempty"`
 	Force  bool   `json:"force,omitempty"`
 	Mine   bool   `json:"mine,omitempty"`
+	// Space — пространство звонящего в whois (ТЗ 65); OneWay — в p2p:
+	// собеседник не может открывать соединения к получателю, его потоки по
+	// прямому пути не принимать.
+	Space  string `json:"space,omitempty"`
+	OneWay bool   `json:"oneway,omitempty"`
 }
 
 // profRef — сервер, для которого у устройства есть профиль, и цепочка
@@ -343,8 +372,8 @@ type peer struct {
 	// id (он служит паролем устройства в dial/accept), а peerID от него.
 	// Адрес и имя меняются, этот — нет, пока устройство не начнёт заново.
 	ID       string `json:"id,omitempty"`
-	Name     string `json:"name"`
-	Host     string `json:"host"`
+	Name     string `json:"name,omitempty"`
+	Host     string `json:"host,omitempty"`
 	IP       string `json:"ip"`
 	Online   bool   `json:"online"`
 	LastSeen int64  `json:"lastSeen,omitempty"`
@@ -364,6 +393,14 @@ type peer struct {
 	// Старые устройства поля не читают.
 	Was  string `json:"was,omitempty"`
 	Busy string `json:"busy,omitempty"`
+	// Пространства (ТЗ 65), только клиенту с hello.v >= spacesProto:
+	// Space — пространство устройства (пусто — сервер); Other — оно в
+	// другом пространстве, чем получатель; In — запись «только входящие»:
+	// это устройство может звонить получателю, а тот ему — нет. В такой
+	// записи только id, ip, online и in: ни имени, ни системы, ни серверов.
+	Space string `json:"space,omitempty"`
+	Other bool   `json:"other,omitempty"`
+	In    bool   `json:"in,omitempty"`
 }
 
 // ---------- состояние ----------
@@ -426,6 +463,9 @@ type device struct {
 	// хватает сообщения readdress, старого приходится переподключать.
 	claims bool
 	quiet  bool
+	// proto — версия протокола клиента из hello (spacesProto и новее
+	// понимает пространства).
+	proto int
 	// keepClaim — разбирается op self: имя, которое устройство назвало,
 	// принять как есть, если свободно (ТЗ 62). Это имя оно уже взяло у
 	// другого сервера сети; поменять его здесь на чистое — и два сервера с
@@ -755,14 +795,34 @@ func (s *server) save() {
 // Устройство, которое ждёт одобрения или заморожено, видит только себя, а
 // другие его не видят вовсе: так оно пропадает и из их списков на диске, и
 // прямые соединения с ним рвутся (mesh: peerCache.setList → p2p.forget).
+//
+// Пространства (ТЗ 65): устройство другого пространства в списке, только
+// если me может к нему (policy.sees), с метками space/other; если только оно
+// к me — запись «только входящие» (in) без имени. Старый клиент (hello.v <
+// spacesProto) меток не понимает: ему других пространств не шлём вовсе.
 func (s *server) peersLocked(n *network, me *device) []peer {
 	out := make([]peer, 0, len(n.Devices)+len(s.relayRecs)+1)
+	marks := me.proto >= spacesProto && s.policy.spacesOn()
 	for _, d := range n.Devices {
-		if d != me && (me.blocked() || d.blocked() || !s.policy.visible(me.User, d.User)) {
-			continue
+		if d != me {
+			if me.blocked() || d.blocked() {
+				continue
+			}
+			if !s.policy.sees(me.User, d.User) {
+				if marks && s.policy.inbound(me.User, d.User) {
+					out = append(out, peer{ID: peerID(d.ID), IP: d.IP, Online: d.ctrl != nil, In: true})
+				}
+				continue
+			}
+			if !marks && s.policy.crossSpace(me.User, d.User) {
+				continue
+			}
 		}
 		p := peer{ID: peerID(d.ID), Name: d.displayName(), Host: d.Host, IP: d.IP, Online: d.ctrl != nil,
-			Platform: d.Platform, OS: d.OS, Via: d.Via, Was: s.wasLocked(n, d), Busy: s.busyLocked(n, d)}
+			Platform: d.Platform, OS: d.OS, Via: d.Via, Was: s.wasLocked(n, d), Busy: s.busyForLocked(n, d, me)}
+		if marks {
+			p.Space, p.Other = s.policy.spaceName(d.User), s.policy.crossSpace(me.User, d.User)
+		}
 		for _, o := range d.On {
 			p.On = append(p.On, serverSeen{ID: o.ID, Name: o.Name})
 		}
@@ -1074,6 +1134,7 @@ func (s *server) control(conn net.Conn, m msg) {
 	d.User = user
 	d.claims = m.Since > 0
 	d.quiet = m.Quiet
+	d.proto = m.V
 	d.On = nil // новый клиент расскажет о других серверах заново (op on)
 	s.aliasLocked(d, m.Alias, m.AliasT)
 	s.claimLocked(id, n, d, m.IP, m.Host, m.Since)
@@ -1373,7 +1434,9 @@ func (s *server) dial(conn net.Conn, m msg) {
 	if target == nil && s.relayDialLocked(conn, id, from, user, m, fail) {
 		return // на другом сервере сети — переслано (отпустило s.mu)
 	}
-	if target == nil || target.blocked() || !s.policy.visible(user, target.User) {
+	// Не видно — «нет такого» (а не «нет доступа»): устройство другого
+	// пространства не узнаёт и того, что такое есть (ТЗ 65).
+	if target == nil || target.blocked() || !s.policy.sees(user, target.User) {
 		s.mu.Unlock()
 		fail("нет такого устройства в сети")
 		return
@@ -1401,7 +1464,8 @@ func (s *server) dial(conn net.Conn, m msg) {
 	callID := randomID()
 	cl := &call{net: id, target: target.ID, answer: make(chan answer, 1)}
 	s.calls[callID] = cl
-	target.ctrl.send(msg{Op: "incoming", Call: callID, From: from.IP, FromHost: from.Host, FromID: peerID(from.ID), Port: m.Port})
+	target.ctrl.send(msg{Op: "incoming", Call: callID, From: from.IP, FromHost: s.hostForLocked(from, target),
+		FromID: peerID(from.ID), Port: m.Port})
 	s.mu.Unlock()
 
 	var got answer
@@ -1988,7 +2052,7 @@ func (s *server) check(netID, from, to string, port int) (checkResult, error) {
 	if !ok1 || !ok2 {
 		return checkResult{Rule: -1, Reason: "unknown device"}, nil
 	}
-	res := checkResult{Rule: -1, Visible: s.policy.visible(fu, tu)}
+	res := checkResult{Rule: -1, Visible: s.policy.sees(fu, tu)}
 	held := ""
 	for _, id := range []string{from, to} {
 		if d := n.Devices[id]; d != nil && held == "" {
@@ -2954,6 +3018,16 @@ func (s *server) busyLocked(n *network, d *device) string {
 	return ""
 }
 
+// busyForLocked — busyLocked для списка устройства me: имя держателя, только
+// если me его видит (ТЗ 65: имя не уходит в другое пространство).
+func (s *server) busyForLocked(n *network, d, me *device) string {
+	if o := holderHostLocked(n, baseHost(d), d); o != nil && o != me && tailed(d, d.Host) &&
+		!s.policy.sees(me.User, o.User) {
+		return ""
+	}
+	return s.busyLocked(n, d)
+}
+
 // readdressLocked — устройство o проиграло свой адрес: новый из его
 // последовательности. Новому клиенту хватает сообщения, старый
 // переподключится и получит адрес в welcome.
@@ -3506,8 +3580,16 @@ func (s *server) p2pMessage(n *network, d *device, c *ctrlConn, in msg) {
 	// обе стороны, и сервер этого уже не видит. Поэтому сводим их напрямую,
 	// только если правила и так разрешают всё в обе стороны; иначе
 	// соединения идут через сервер, где правила проверяются.
+	//
+	// Исключение — пространства (ТЗ 65): x может ко всему на y, y к x — ни
+	// к чему (y из другого пространства). Тогда сводим, но x получает
+	// oneway: «потоки от этого устройства по прямому пути не принимать».
+	// Только если x это понимает (hello.v >= oneWayProto), а y — пространства.
+	var protect *device
 	if !s.policy.allowed(d.User, target.User, 0) || !s.policy.allowed(target.User, d.User, 0) {
-		return
+		if protect = s.oneWayLocked(d, target); protect == nil {
+			return
+		}
 	}
 	var cands []string
 	for _, a := range in.Cands {
@@ -3515,7 +3597,33 @@ func (s *server) p2pMessage(n *network, d *device, c *ctrlConn, in msg) {
 			cands = append(cands, ap.String())
 		}
 	}
-	target.ctrl.send(msg{Op: "p2p", From: d.IP, FromHost: d.Host, Call: in.Call, Cands: cands, FP: in.FP, OK: in.OK})
+	target.ctrl.send(msg{Op: "p2p", From: d.IP, FromHost: s.hostForLocked(d, target), Call: in.Call, Cands: cands,
+		FP: in.FP, OK: in.OK, OneWay: protect == target})
+}
+
+// oneWayLocked — прямой путь между a и b можно только в одну сторону (ТЗ
+// 65): возвращает того, кого надо беречь (он может ко всему на другом, тот
+// к нему — ни к чему, они в разных пространствах, x понимает oneway, y —
+// пространства), или nil. Под s.mu.
+func (s *server) oneWayLocked(a, b *device) *device {
+	for _, pr := range [][2]*device{{a, b}, {b, a}} {
+		x, y := pr[0], pr[1]
+		if x.proto >= oneWayProto && y.proto >= spacesProto && s.policy.crossSpace(x.User, y.User) &&
+			s.policy.allowed(x.User, y.User, 0) && !s.policy.reach(y.User, x.User) {
+			return x
+		}
+	}
+	return nil
+}
+
+// hostForLocked — имя звонящего from для устройства to: пусто, если to его
+// не видит (запись «только входящие», ТЗ 65) — имя не уходит в другое
+// пространство ни в incoming, ни в p2p. Под s.mu.
+func (s *server) hostForLocked(from, to *device) string {
+	if !s.policy.sees(to.User, from.User) {
+		return ""
+	}
+	return from.Host
 }
 
 // ---------- ping между устройствами ----------
@@ -3551,7 +3659,16 @@ func (s *server) echoMessage(n *network, d *device, c *ctrlConn, in msg) {
 		}
 	}
 	for _, t := range n.Devices {
-		if t.IP == in.To && t != d && t.ctrl != nil && !t.blocked() && s.policy.visible(d.User, t.User) {
+		if t.IP != in.To || t == d || t.ctrl == nil || t.blocked() {
+			continue
+		}
+		// Запрос — тому, кого d видит; ответ — тому, кто видит d (ответ
+		// устройства другого пространства на ping владельца, ТЗ 65).
+		ok := s.policy.sees(d.User, t.User)
+		if in.Op == "echoreply" {
+			ok = s.policy.sees(t.User, d.User)
+		}
+		if ok {
 			t.ctrl.send(msg{Op: in.Op, From: d.IP, Call: in.Call})
 			return
 		}
@@ -3780,6 +3897,76 @@ type policy struct {
 	// их управляющее соединение и звонки отклоняются, живые — рвутся.
 	// Действует и при выключенных правилах доступа.
 	NoMesh []string `json:"nomesh,omitempty"`
+	// Spaces — группы-пространства (ТЗ 65), по порядку: пространство
+	// учётной записи — первая из них, в которой она состоит; ни в одной —
+	// пространство хозяина (особая группа "@home"). Home — как называть
+	// пространство хозяина. Действуют только при включённых правилах.
+	Spaces []string `json:"spaces,omitempty"`
+	Home   string   `json:"home,omitempty"`
+}
+
+// homeGroup — особая группа «пространство хозяина»: учётные записи, которые
+// не состоят ни в одном пространстве (ТЗ 65).
+const homeGroup = "@home"
+
+// spacesOn — пространства действуют: правила включены и пространства есть.
+func (p policy) spacesOn() bool { return p.Enabled && len(p.Spaces) > 0 }
+
+// spaceOf — пространство учётной записи: "" — хозяина (и у серверов
+// пространства нет — их отличает spaced).
+func (p policy) spaceOf(user string) string {
+	if user == serversGroup || len(p.Spaces) == 0 {
+		return ""
+	}
+	gs := p.Users[user]
+	for _, sp := range p.Spaces {
+		for _, g := range gs {
+			if g == sp {
+				return sp
+			}
+		}
+	}
+	return ""
+}
+
+// spaceName — имя пространства для меток в списке; пусто — у серверов.
+func (p policy) spaceName(user string) string {
+	if user == serversGroup {
+		return ""
+	}
+	if sp := p.spaceOf(user); sp != "" {
+		return sp
+	}
+	if p.Home != "" {
+		return p.Home
+	}
+	return "основное"
+}
+
+// crossSpace — соединение from → to идёт между разными пространствами
+// (серверы ни в каком: к ним и от них — не «между»).
+func (p policy) crossSpace(from, to string) bool {
+	if !p.spacesOn() || from == serversGroup || to == serversGroup {
+		return false
+	}
+	return p.spaceOf(from) != p.spaceOf(to)
+}
+
+// namesSpace — правило называет пространство (или хозяйское) хоть с
+// одной стороны: только такое пускает между пространствами. Иначе прежние
+// правила вида «* → группа» открыли бы новому пространству путь к своим.
+func (p policy) namesSpace(r policyRule) bool {
+	for _, g := range []string{r.From, r.To} {
+		if g == homeGroup {
+			return true
+		}
+		for _, sp := range p.Spaces {
+			if g == sp {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // noMeshText — что видит устройство без права на сеть устройств.
@@ -3805,6 +3992,9 @@ func (p policy) member(user, group string) bool {
 	if user == serversGroup {
 		return group == serversGroup
 	}
+	if group == homeGroup {
+		return p.spaceOf(user) == ""
+	}
 	for _, g := range p.Users[user] {
 		if g == group {
 			return true
@@ -3829,8 +4019,9 @@ func (p policy) match(from, to string, port int) int {
 	if from == serversGroup {
 		return -1
 	}
+	cross := p.crossSpace(from, to)
 	for i, r := range p.Rules {
-		if !p.member(from, r.From) || !p.member(to, r.To) {
+		if !p.member(from, r.From) || !p.member(to, r.To) || (cross && !p.namesSpace(r)) {
 			continue
 		}
 		if r.Ports == "" || (port > 0 && portAllowed(r.Ports, port)) {
@@ -3840,18 +4031,46 @@ func (p policy) match(from, to string, port int) int {
 	return -1
 }
 
-// visible — видят ли устройства друг друга в списке: да, если хоть в одну
-// сторону разрешено хоть что-то.
-func (p policy) visible(a, b string) bool {
+// reach — есть ли правило from → to хоть на какой-нибудь порт. Для
+// видимости, поэтому сервер как from не исключён (правило «* → группа»
+// и раньше показывало серверу группу); пускает соединения match.
+func (p policy) reach(from, to string) bool {
 	if !p.Enabled {
 		return true
 	}
+	cross := p.crossSpace(from, to)
 	for _, r := range p.Rules {
-		if (p.member(a, r.From) && p.member(b, r.To)) || (p.member(b, r.From) && p.member(a, r.To)) {
+		if p.member(from, r.From) && p.member(to, r.To) && (!cross || p.namesSpace(r)) {
 			return true
 		}
 	}
 	return false
+}
+
+// visible — видят ли устройства друг друга в списке без учёта пространств:
+// да, если хоть в одну сторону разрешено хоть что-то.
+func (p policy) visible(a, b string) bool {
+	if !p.Enabled {
+		return true
+	}
+	return p.reach(a, b) || p.reach(b, a)
+}
+
+// sees — есть ли b в списке устройства пользователя a (ТЗ 65). В одном
+// пространстве — как visible; в другом — только если a может к b: кто
+// может только к a, a не видит (для него — запись «только входящие», см.
+// inbound).
+func (p policy) sees(a, b string) bool {
+	if !p.crossSpace(a, b) {
+		return p.visible(a, b)
+	}
+	return p.reach(a, b)
+}
+
+// inbound — b из другого пространства может к a, а a к b — нет: a получает
+// о b только запись «только входящие» (адрес, id, на связи).
+func (p policy) inbound(a, b string) bool {
+	return p.crossSpace(a, b) && !p.reach(a, b) && p.reach(b, a)
 }
 
 func validGroup(g string) error {
@@ -3882,6 +4101,17 @@ func (p policy) validate() error {
 		}
 		if err := validPorts(r.Ports); err != nil {
 			return err
+		}
+	}
+	if len(p.Spaces) > maxGroups || len(p.Home) > 64 {
+		return errors.New("слишком много пространств")
+	}
+	for _, sp := range p.Spaces {
+		if err := validGroup(sp); err != nil {
+			return err
+		}
+		if sp == allGroup || sp == serversGroup || sp == homeGroup {
+			return errors.New("особая группа не может быть пространством")
 		}
 	}
 	if len(p.NoMesh) > maxDevicesPerNet {
@@ -3956,6 +4186,19 @@ func (s *server) setPolicy(p policy) error {
 			return err
 		}
 	}
+	for u, gs := range p.Users {
+		in := 0
+		for _, g := range gs {
+			for _, sp := range p.Spaces {
+				if g == sp {
+					in++
+				}
+			}
+		}
+		if in > 1 {
+			log.Printf("права доступа: %s в %d пространствах — действует первое по списку", u, in)
+		}
+	}
 	s.mu.Lock()
 	s.policy = p
 	// Устройства, которым сеть больше не разрешена, — вон сразу.
@@ -4016,6 +4259,9 @@ func (s *server) who(conn net.Conn, m msg) {
 			d := lc.dev
 			out := msg{Op: "whois", OK: true, Net: lc.net, Device: d.ID, IP: d.IP, Host: d.Host,
 				Name: d.displayName(), User: d.User, Platform: d.Platform}
+			if s.policy.spacesOn() {
+				out.Space = s.policy.spaceName(d.User) // ТЗ 65: службам сервера — чьё
+			}
 			s.mu.Unlock()
 			writeMsg(conn, out)
 			return
@@ -4297,13 +4543,23 @@ func (s *server) remotePeersLocked(n *network, nid string, me *device, taken map
 		if r.Server {
 			user = serversGroup
 		}
-		if !s.policy.visible(me.User, user) {
+		// Устройства других серверов — по тем же правилам, что свои, но
+		// записей «только входящие» о них нет: звонок через другой сервер
+		// приходит как incoming, записи для него не нужно (ТЗ 65).
+		if !s.policy.sees(me.User, user) {
+			continue
+		}
+		marks := me.proto >= spacesProto && s.policy.spacesOn()
+		if !marks && s.policy.crossSpace(me.User, user) {
 			continue
 		}
 		p := peer{Name: r.Name, Host: r.Host, IP: r.IP, Online: r.Online, Platform: r.Platform, OS: r.OS,
 			Relay: r.SrvName}
 		if r.Server {
 			p.Platform = "server"
+		}
+		if marks {
+			p.Space, p.Other = s.policy.spaceName(user), s.policy.crossSpace(me.User, user)
 		}
 		if r.SrvName != "" {
 			p.On = []serverSeen{{ID: r.Srv, Name: r.SrvName}}
@@ -4350,7 +4606,7 @@ func (s *server) relayDialLocked(conn net.Conn, nid string, from *device, user s
 	if rp.Server {
 		target = serversGroup
 	}
-	if !s.policy.visible(user, target) {
+	if !s.policy.sees(user, target) {
 		return false
 	}
 	if !s.policy.allowed(user, target, m.Port) {
@@ -4490,7 +4746,7 @@ func (s *server) relayIn(q relayAsk) (net.Conn, *device, string) {
 			break
 		}
 	}
-	if target == nil || target.blocked() || !s.policy.visible(user, target.User) {
+	if target == nil || target.blocked() || !s.policy.sees(user, target.User) {
 		s.mu.Unlock()
 		return nil, nil, "нет такого устройства в сети"
 	}
@@ -4510,7 +4766,8 @@ func (s *server) relayIn(q relayAsk) (net.Conn, *device, string) {
 	callID := randomID()
 	cl := &call{net: q.Net, target: target.ID, answer: make(chan answer, 1)}
 	s.calls[callID] = cl
-	target.ctrl.send(msg{Op: "incoming", Call: callID, From: caller.IP, FromHost: caller.Host, FromID: caller.ID, Port: q.Port})
+	target.ctrl.send(msg{Op: "incoming", Call: callID, From: caller.IP, FromHost: s.hostForLocked(caller, target),
+		FromID: caller.ID, Port: q.Port})
 	s.mu.Unlock()
 	peerConn, errText := s.waitCall(callID, cl)
 	if peerConn == nil {
@@ -4857,7 +5114,9 @@ func (s *server) netVerLocked() string {
 
 // mineLocked — у устройства роль «Моё устройство».
 func (s *server) mineLocked(d *device) bool {
-	return d.User != "" && d.User != serversGroup && s.policy.member(d.User, mineGroup)
+	// Роль — только в пространстве хозяина (ТЗ 65).
+	return d.User != "" && d.User != serversGroup && s.policy.member(d.User, mineGroup) &&
+		s.policy.spaceOf(d.User) == ""
 }
 
 // netVerFillLocked — версия сети и что с ней делать — в сообщение m.

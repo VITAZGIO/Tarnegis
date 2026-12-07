@@ -260,6 +260,9 @@ type inviteReq struct {
 	Servers    []string `json:"servers"`
 	Mesh       *bool    `json:"mesh"`
 	User       string   `json:"user"` // новое приглашение уже заведённому
+	// Space — пространство новой учётной записи (ТЗ 65); пусто или
+	// «@home» — хозяина.
+	Space string `json:"space"`
 }
 
 // inviteResult — ответ: строка приглашения (один раз), её QR и куда она ведёт.
@@ -285,6 +288,15 @@ func (s *Server) createInvite(req inviteReq) (inviteResult, error) {
 		return inviteResult{}, errors.New("не нашёл SSH-ключ этого сервера (/etc/ssh/ssh_host_*_key.pub)")
 	}
 	d := devInvite{Name: strings.TrimSpace(req.Name), Type: DeviceType(req.DeviceType), NoMesh: req.Mesh != nil && !*req.Mesh}
+	if s.settings != nil && req.User == "" {
+		a := s.settings.Get().Access
+		if err := validSpaceRef(a, req.Space); err != nil {
+			return inviteResult{}, err
+		}
+		if g := inviteSpaceGroups(a, req.Space); g != nil {
+			d.Space = g[0]
+		}
+	}
 	if req.User != "" {
 		c, ok := s.clients.Get(req.User)
 		if !ok {
@@ -440,8 +452,15 @@ func (s *Server) admit(ctx context.Context, inv devInvite, req joinReq, from, ke
 			dt = inv.Type
 		}
 		var err error
+		var groups []string
+		if inv.Space != "" && s.settings != nil {
+			groups = inviteSpaceGroups(s.settings.Get().Access, inv.Space)
+		}
 		c, err = s.clients.CreateClientWithKey(name, dt, req.Key, func(c *Client) {
 			c.Servers, c.NoMesh = slices.Clone(inv.Servers), inv.NoMesh
+			if groups != nil {
+				c.Groups = groups
+			}
 		})
 		if err != nil {
 			s.inviteStore().release(inv.ID)

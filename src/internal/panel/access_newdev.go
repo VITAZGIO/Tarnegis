@@ -77,6 +77,9 @@ func (s *Server) grantNewDevice(ctx context.Context, c Client) {
 	defer accessMu.Unlock()
 	st := s.settings.Get()
 	a := st.Access
+	if spaceOfGroups(a, c.Groups) != "" {
+		return // вошло в пространство (ТЗ 65): его права — правила пространства
+	}
 	a.Groups = append([]string(nil), a.Groups...)
 	a.Rules = append([]AccessRule(nil), a.Rules...)
 	groups := newDeviceGrant(&a, st.NewDevice, c.Groups)

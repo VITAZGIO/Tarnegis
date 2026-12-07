@@ -3,6 +3,7 @@
   <div class="subtabs" data-tab="Access">
     <button type="button" data-sub="simple" data-i18n="sub_access_simple">Простой</button>
     <button type="button" data-sub="adv" data-i18n="sub_access_adv">Расширенный</button>
+    <button type="button" data-sub="spaces" data-i18n="sub_access_spaces">Пространства</button>
     <button type="button" data-sub="journal" data-i18n="sub_access_journal">Журнал</button>
   </div>
   <div class="sub" data-sub="simple">
@@ -79,6 +80,38 @@
         <h1 data-i18n="acc_help_title">Как это работает</h1>
         <div class="acc-page-text" id="accHelp"></div>
       </aside>
+    </div>
+  </div>
+  <div class="sub" data-sub="spaces" hidden>
+    <!-- Пространства (ТЗ 65): части сети устройств; хозяин видит всё -->
+    <div class="acc-spaces">
+      <div class="card" id="spCard">
+        <h1><span data-i18n="sp_title">Пространства</span><button class="hint" data-hint="hint_sp">?</button></h1>
+        <div id="spMsg"></div>
+        <p class="note" id="spOff" hidden data-i18n="sp_off">Пространства действуют, только когда правила доступа включены.</p>
+        <div id="spList"></div>
+        <div class="row-inline" style="margin-top:10px">
+          <input type="text" id="spNewName" data-i18n-ph="sp_new_ph" placeholder="Новое пространство" style="flex:1" maxlength="40">
+          <button class="btn ghost small" id="spAddBtn" data-i18n="acc_add">Добавить</button>
+        </div>
+      </div>
+      <div class="card" id="ipCard">
+        <h1><span data-i18n="ip_title">Пригласить человека</span><button class="hint" data-hint="hint_ip">?</button></h1>
+        <p class="note" data-i18n="ip_note">Своё пространство и первое приглашение — одной кнопкой.</p>
+        <div class="row-inline">
+          <input type="text" id="ipName" data-i18n-ph="ip_name_ph" placeholder="Имя пространства" style="flex:1" maxlength="40">
+          <button class="btn" id="ipBtn" data-i18n="ip_btn">Пригласить</button>
+        </div>
+        <div id="ipMsg"></div>
+        <div id="ipResult" hidden>
+          <p class="note" id="ipTarget"></p>
+          <div class="row-inline">
+            <input type="text" id="ipCode" readonly style="flex:1;font-family:var(--mono, monospace)">
+            <button class="btn ghost small" id="ipCopy" data-i18n="jr_copy">Скопировать</button>
+          </div>
+          <img id="ipQR" alt="" class="ip-qr" hidden>
+        </div>
+      </div>
     </div>
   </div>
   <div class="sub" data-sub="journal" hidden>

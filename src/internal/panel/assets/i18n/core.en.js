@@ -197,4 +197,8 @@ Object.assign(I18N.en, {
   mesh_admin_err:'The network service does not answer the panel: {e}. Press "Update meshd" — the panel installs a fresh version.',
   theme:'Theme',
   background:'Background',
+  // spaces (ТЗ 65)
+  acc_home:'Space',
+  dev_space:'Space',
+  dev_space_home:'Main',
 });

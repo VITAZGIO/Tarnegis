@@ -146,7 +146,7 @@ func TestКнигаПанелиТребуетВхода(t *testing.T) {
 }
 
 // Таблица «? → глава» на странице: ссылается только на имена глав из ТЗ
-// (01-about … 15-update, 90-problems) — иначе опечатка молча прячет ссылку.
+// (01-about … 16-spaces, 90-problems) — иначе опечатка молча прячет ссылку.
 func TestКнигаПанелиТаблицаПодсказок(t *testing.T) {
 	page, err := pageHTML()
 	if err != nil {
@@ -160,7 +160,7 @@ func TestКнигаПанелиТаблицаПодсказок(t *testing.T) {
 	body := s[i : i+strings.Index(s[i:], "};")]
 	known := map[string]bool{"90-problems": true}
 	for _, id := range strings.Fields("01-about 02-first-login 03-devices 04-networks 05-access 06-servers " +
-		"07-no-server 08-exit-chain 09-server-egress 10-docker 11-plugins 12-backups 13-journal 14-demo 15-update") {
+		"07-no-server 08-exit-chain 09-server-egress 10-docker 11-plugins 12-backups 13-journal 14-demo 15-update 16-spaces") {
 		known[id] = true
 	}
 	re := regexp.MustCompile(`(hint_[a-z_0-9]+):'([^']+)'`)

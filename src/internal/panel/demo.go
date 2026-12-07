@@ -294,7 +294,7 @@ func (d *demoBackend) seed() {
 }
 
 // setPolicyPreset — готовые наборы прав: simple — как их сохраняет простой
-// режим страницы, hand — свои группы и правила без простого режима,
+// режим страницы (и пространство «Гости», ТЗ 65), hand — свои группы и правила без простого режима,
 // default — «все → все» (как после первого включения), off — правила
 // выключены, empty — ничего не задано.
 func (d *demoBackend) setPolicyPreset(name string) error {
@@ -314,6 +314,7 @@ func (d *demoBackend) setPolicyPreset(name string) error {
 			{From: "~mine", To: "~server"},
 			{From: "~mine", To: "@servers"},
 		}}
+		demoSpacesPreset(&d.access, groups)
 	case "hand":
 		groups[1], groups[2], groups[3] = []string{"семья"}, []string{"семья"}, []string{"семья"}
 		groups[4], groups[5] = []string{"серверы"}, []string{"серверы"}
@@ -488,50 +489,19 @@ type demoPolicy meshsvc.Policy
 func (d *demoBackend) policy() demoPolicy { return demoPolicy(buildPolicy(d.access, d.clients)) }
 
 func (p demoPolicy) member(user, group string) bool {
-	if group == GroupAll {
-		return true
-	}
-	if user == GroupServers {
-		return group == GroupServers
-	}
-	for _, g := range p.Users[user] {
-		if g == group {
-			return true
-		}
-	}
-	return false
+	return policyMember(meshsvc.Policy(p), user, group)
 }
 
 func (p demoPolicy) match(from, to string, port int) int {
-	if from == GroupServers {
-		return -1
-	}
-	for i, r := range p.Rules {
-		if !p.member(from, r.From) || !p.member(to, r.To) {
-			continue
-		}
-		if r.Ports == "" || (port > 0 && meshsvc.PortAllowed(r.Ports, port)) {
-			return i
-		}
-	}
-	return -1
+	return policyMatch(meshsvc.Policy(p), from, to, port)
 }
 
 func (p demoPolicy) allowed(from, to string, port int) bool {
 	return !p.Enabled || p.match(from, to, port) >= 0
 }
 
-func (p demoPolicy) visible(a, b string) bool {
-	if !p.Enabled {
-		return true
-	}
-	for _, r := range p.Rules {
-		if (p.member(a, r.From) && p.member(b, r.To)) || (p.member(b, r.From) && p.member(a, r.To)) {
-			return true
-		}
-	}
-	return false
-}
+// visible — видно ли b у a (с пространствами — в одну сторону, ТЗ 65).
+func (p demoPolicy) visible(a, b string) bool { return policySees(meshsvc.Policy(p), a, b) }
 
 // nodeStatus — состояние хоста плагинов для /api/node/state.
 func (d *demoBackend) nodeStatus() NodeStatus {
@@ -1208,6 +1178,7 @@ func (d *demoBackend) routes() http.Handler {
 	})
 	d.deviceRoutes(h)
 	d.registryRoutes(h)
+	d.spaceRoutes(h)
 	d.srvnetRoutes(h)
 	d.demoViewRoutes(h)
 	h("/api/mesh/check", func(w http.ResponseWriter, r *http.Request) {
