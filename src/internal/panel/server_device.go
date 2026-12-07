@@ -165,6 +165,9 @@ func planSimpleAccess(req *SimpleAccess, clients []Client) ([]groupChange, error
 		if err != nil {
 			return nil, err
 		}
+		if err := checkSpaceGroups(req.AccessSettings, c.Name, groups); err != nil {
+			return nil, err
+		}
 		for _, g := range groups {
 			if !have[g] {
 				return nil, errors.New("нет такой группы: " + g)

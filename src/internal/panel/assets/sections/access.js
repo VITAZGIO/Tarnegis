@@ -22,7 +22,9 @@ function renderAccess(){
 
   const rules = $('accRules');
   rules.innerHTML = '';
-  const opts = withServers => ['*'].concat(ACCESS.groups, withServers ? ['@servers'] : []);
+  // «@home» — пространство хозяина (ТЗ 65): есть, только когда есть пространства.
+  const home = (ACCESS.spaces || []).length ? ['@home'] : [];
+  const opts = withServers => ['*'].concat(home, ACCESS.groups, withServers ? ['@servers'] : []);
   ACCESS.rules.forEach((r, i) => {
     const row = document.createElement('div');
     row.className = 'acc-rule';
@@ -481,7 +483,9 @@ async function smSaveNow(M, roles, hand){
   Object.keys(enc.clientGroups).forEach(u => { if (by[u]) clients[by[u].id] = enc.clientGroups[u]; });
   // Видели «все видят всех» — так и будет для новых устройств.
   if (!ND_MODE && !ACCESS_RAW.enabled) await ndSave('all', true);
-  const r = await api('/api/access/simple', {enabled: true, groups: enc.groups, rules: enc.rules, clients});
+  // Пространства (ТЗ 65) простой режим не трогает — отдаём как были.
+  const r = await api('/api/access/simple', {enabled: true, groups: enc.groups, rules: enc.rules, clients,
+    spaces: ACCESS_RAW.spaces || [], home: ACCESS_RAW.home || ''});
   if (!r.ok){
     const e = errOf(r.data); smMsg(e, 'err'); toast(e, 'err');
     await smReload();
@@ -788,6 +792,7 @@ function renderDevAccess(box, d){
   const mates = meshDevices().filter(x => x.user === a && x.id !== d.id);
   if (mates.length) part.appendChild(el('p', 'note', fill('sm_dev_shared', {list: mates.map(x => x.display).join(', ')})));
 
+  devSpacePick(part, by[a]);
   part.appendChild(el('div', 'k sm-k', t('sm_role')));
   const seg = el('div', 'seg');
   SM_ROLES.forEach(R => {
@@ -829,6 +834,125 @@ function renderDevAccess(box, d){
   box.appendChild(part);
 }
 
+/* ---------- пространства (ТЗ 65) ---------- */
+// Список — из /api/access/spaces; все изменения — отдельными ручками
+// /api/access/space/*, страница ничего не решает сама.
+let SPACES = null;
+async function loadSpaces(){
+  const {ok, data} = await api('/api/access/spaces');
+  if (!ok){ showMsg($('spMsg'), errOf(data), 'err'); return; }
+  SPACES = data;
+  renderSpaces();
+}
+function spMsg(text, kind){ showMsg($('spMsg'), text, kind); }
+async function spCall(path, body){
+  const r = await api(path, body);
+  if (!r.ok){ const e = errOf(r.data); spMsg(e, 'err'); toast(e, 'err'); return false; }
+  spMsg(r.data.warning || t('acc_saved'), r.data.warning ? 'err' : 'ok');
+  await smReload();
+  await loadSpaces();
+  return true;
+}
+function renderSpaces(){
+  const box = $('spList');
+  if (!SPACES || !box) return;
+  box.innerHTML = '';
+  $('spOff').hidden = !!SPACES.enabled || SPACES.spaces.length < 2;
+  SPACES.spaces.forEach(sp => {
+    const row = el('div', 'sp-row');
+    const head = el('div', 'sp-head');
+    const name = el('b', '', sp.name);
+    head.appendChild(name);
+    if (sp.home) head.appendChild(el('span', 'sp-tag', t('sp_home_tag')));
+    head.appendChild(el('span', 'note', fill('sp_count', {n: sp.devices.length, o: sp.online})));
+    const sp_ = el('span', 'sp-sp');
+    head.appendChild(sp_);
+    const ren = el('button', 'btn ghost small', t('sp_rename'));
+    ren.type = 'button';
+    ren.addEventListener('click', () => {
+      const inp = el('input');
+      inp.type = 'text'; inp.maxLength = 40; inp.value = sp.name;
+      const save = el('button', 'btn small', t('save'));
+      save.addEventListener('click', () => spCall('/api/access/space/rename',
+        {name: sp.home ? '@home' : sp.name, to: inp.value.trim()}));
+      head.replaceChild(inp, name);
+      ren.replaceWith(save);
+      inp.focus();
+    });
+    head.appendChild(ren);
+    if (!sp.home){
+      const del = el('button', 'btn ghost small', t('sp_delete'));
+      del.type = 'button';
+      del.addEventListener('click', async () => {
+        const n = sp.devices.length;
+        const q = n ? fill('sp_del_move', {n, h: SPACES.home}) : fill('sp_del_confirm', {s: sp.name});
+        if (!await appConfirm(q, t('sp_delete'))) return;
+        spCall('/api/access/space/delete', {name: sp.name, move: n > 0});
+      });
+      head.appendChild(del);
+    }
+    row.appendChild(head);
+    const list = el('div', 'sp-devs');
+    if (!sp.devices.length) list.appendChild(el('span', 'note', t('sp_empty')));
+    sp.devices.forEach(d => list.appendChild(el('span', 'sp-dev' + (d.online ? ' on' : ''), d.name)));
+    row.appendChild(list);
+    box.appendChild(row);
+  });
+}
+$('spAddBtn').addEventListener('click', async () => {
+  const name = $('spNewName').value.trim();
+  if (!name) return;
+  if (await spCall('/api/access/space/add', {name})) $('spNewName').value = '';
+});
+// «Пригласить человека»: сначала спросить сервер, что поменяется (dry), и
+// показать это одной фразой; согласились — пространство, правила и код.
+$('ipBtn').addEventListener('click', async () => {
+  const name = $('ipName').value.trim();
+  showMsg($('ipMsg'), '', '');
+  if (!name) return;
+  const dry = await api('/api/access/invite-person', {name, dry: true});
+  if (!dry.ok){ showMsg($('ipMsg'), errOf(dry.data), 'err'); return; }
+  if (!await appConfirm(dry.data.change, t('ip_btn'))) return;
+  $('ipBtn').disabled = true;
+  const r = await api('/api/access/invite-person', {name});
+  $('ipBtn').disabled = false;
+  if (!r.ok){ showMsg($('ipMsg'), errOf(r.data), 'err'); return; }
+  $('ipName').value = '';
+  const inv = r.data.invite;
+  if (r.data.warning || r.data.inviteError) showMsg($('ipMsg'), r.data.warning || r.data.inviteError, 'err');
+  $('ipResult').hidden = !inv;
+  if (inv){
+    $('ipTarget').textContent = fill('ip_done', {s: r.data.space, t: fmtClock(inv.invite.expires)});
+    $('ipCode').value = inv.code || inv.text;
+    $('ipQR').hidden = !inv.qrPngBase64;
+    if (inv.qrPngBase64) $('ipQR').src = 'data:image/png;base64,' + inv.qrPngBase64;
+  }
+  await smReload();
+  await loadSpaces();
+});
+$('ipCopy').addEventListener('click', async () => copyFlash($('ipCopy'), await copyText($('ipCode').value)));
+
+// Пространство устройства в его карточке: выбор — сразу перенос.
+function devSpacePick(part, c){
+  const sp = ACCESS_RAW.spaces || [];
+  if (!c || !sp.length) return;
+  part.appendChild(el('div', 'k sm-k', t('dev_space')));
+  const sel = el('select');
+  [['', ACCESS_RAW.home || t('dev_space_home')]].concat(sp.map(s => [s, s])).forEach(([v, n]) => {
+    const o = el('option', '', n);
+    o.value = v;
+    sel.appendChild(o);
+  });
+  sel.value = sp.find(s => (c.groups || []).includes(s)) || '';
+  sel.addEventListener('change', async () => {
+    const r = await api('/api/access/space/move', {id: c.id, space: sel.value});
+    if (!r.ok){ toast(errOf(r.data), 'err'); }
+    await smReload();
+    emitPanel('detail');
+  });
+  part.appendChild(sel);
+}
+
 /* ---------- высота по окну ---------- */
 // Доска и журнал занимают окно до низа: длинное листается внутри них, а не
 // вся страница (ТЗ 28).
@@ -857,6 +981,7 @@ onPanel('lang', () => {
 onPanel('show:Access', () => { loadAccess(); requestAnimationFrame(accFit); });
 onPanel('sub:Access', sub => {
   remesh();
+  if (sub === 'spaces') loadSpaces();
   requestAnimationFrame(() => { accFit(); if (sub === 'journal') renderJournal(); });
 });
 onPanel('clients', first => { if (first) renderSimple(); });

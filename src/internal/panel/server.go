@@ -139,6 +139,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/server/stats", s.requireAuth(s.handleServerStats))
 	mux.HandleFunc("/api/settings/look", s.requireAuth(s.handleLook))
 	s.meshRoutes(mux)
+	s.spaceRoutes(mux)
 	s.nodeRoutes(mux)
 	s.egressRoutes(mux)
 	s.diagRoutes(mux)

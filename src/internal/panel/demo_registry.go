@@ -68,18 +68,17 @@ func (d *demoBackend) registryRoutes(h func(string, func(http.ResponseWriter, *h
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "уже 20 неиспользованных приглашений — отзови ненужные"})
 			return
 		}
-		now := time.Now()
-		v := inviteView{ID: randomHex(6), Name: name, DeviceType: dt, Servers: servers, Mesh: req.Mesh == nil || *req.Mesh,
-			User: req.User, Created: now.Unix(), Expires: now.Add(devInviteTTL).Unix()}
-		d.invites = append(d.invites, v)
-		text := encodeDevInvite(inviteDoc{V: 1, Host: "203.0.113.5", Port: 22,
-			HK: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo", Tok: randomHex(32),
-			Exp: v.Expires, Name: name})
-		res := inviteResult{Invite: v, Text: text, Host: "203.0.113.5", Port: 22,
-			Code: inviteCode("203.0.113.5", 22, devInvite{Secret: randomHex(7)})}
-		if png, err := qrcode.Encode("tarnegis:"+res.Code, qrcode.Low, 512); err == nil {
-			res.QR = base64.StdEncoding.EncodeToString(png)
+		space := ""
+		if req.User == "" {
+			if err := validSpaceRef(d.access, req.Space); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			if g := inviteSpaceGroups(d.access, req.Space); g != nil {
+				space = g[0]
+			}
 		}
+		res := d.demoInvite(name, dt, req.User, servers, space, req.Mesh == nil || *req.Mesh)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": res})
 	})
 	h("/api/devices/invite/revoke", func(w http.ResponseWriter, r *http.Request) {
@@ -138,4 +137,21 @@ func (d *demoBackend) registryRoutes(h func(string, func(http.ResponseWriter, *h
 		c.ExtraKeys = slices.DeleteFunc(c.ExtraKeys, func(k string) bool { return k == req.Key })
 		writeJSON(w, http.StatusOK, ok)
 	})
+}
+
+// demoInvite — приглашение показа (войти по нему некуда).
+func (d *demoBackend) demoInvite(name string, dt DeviceType, user string, servers []string, space string, mesh bool) inviteResult {
+	now := time.Now()
+	v := inviteView{ID: randomHex(6), Name: name, DeviceType: dt, Servers: servers, Mesh: mesh,
+		User: user, Space: space, Created: now.Unix(), Expires: now.Add(devInviteTTL).Unix()}
+	d.invites = append(d.invites, v)
+	text := encodeDevInvite(inviteDoc{V: 1, Host: "203.0.113.5", Port: 22,
+		HK: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo", Tok: randomHex(32),
+		Exp: v.Expires, Name: name})
+	res := inviteResult{Invite: v, Text: text, Host: "203.0.113.5", Port: 22,
+		Code: inviteCode("203.0.113.5", 22, devInvite{Secret: randomHex(7)})}
+	if png, err := qrcode.Encode("tarnegis:"+res.Code, qrcode.Low, 512); err == nil {
+		res.QR = base64.StdEncoding.EncodeToString(png)
+	}
+	return res
 }

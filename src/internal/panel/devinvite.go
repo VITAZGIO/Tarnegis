@@ -99,6 +99,9 @@ type devInvite struct {
 	Type    DeviceType `json:"deviceType"`
 	Servers []string   `json:"servers,omitempty"`
 	NoMesh  bool       `json:"noMesh,omitempty"`
+	// Space — в какое пространство войдёт новая учётная запись (ТЗ 65);
+	// пусто — хозяина.
+	Space string `json:"space,omitempty"`
 	// User — «Новое приглашение» для уже заведённого устройства: ключ
 	// добавится к его учётной записи, старые ключи остаются.
 	User    string `json:"user,omitempty"`
@@ -122,6 +125,7 @@ type inviteView struct {
 	DeviceType DeviceType `json:"deviceType"`
 	Servers    []string   `json:"servers,omitempty"`
 	Mesh       bool       `json:"mesh"`
+	Space      string     `json:"space,omitempty"`
 	User       string     `json:"user,omitempty"`
 	Created    int64      `json:"created"`
 	Expires    int64      `json:"expires"`
@@ -130,7 +134,7 @@ type inviteView struct {
 
 func (d devInvite) view() inviteView {
 	return inviteView{ID: d.ID, Name: d.Name, DeviceType: d.Type, Servers: d.Servers, Mesh: !d.NoMesh,
-		User: d.User, Created: d.Created, Expires: d.Expires, Locked: d.Fails >= maxCodeFails}
+		Space: d.Space, User: d.User, Created: d.Created, Expires: d.Expires, Locked: d.Fails >= maxCodeFails}
 }
 
 // inviteStore — device-invites.json рядом с остальными файлами панели.

@@ -334,6 +334,8 @@ const SM_PERSONAL = /^~tun_[0-9a-f]{16}$/;
 function groupLabel(g){
   if (g === '*') return t('acc_all');
   if (g === '@servers') return t('acc_servers');
+  // Пространство хозяина (ТЗ 65) — по его имени.
+  if (g === '@home') return t('acc_home') + ' «' + (ACCESS.home || t('dev_space_home')) + '»';
   // Группы простого режима — по-человечески: роль или имя устройства.
   if (SM_ROLE_OF[g]) return t('sm_role_' + SM_ROLE_OF[g]) + ' (' + g + ')';
   if (SM_PERSONAL.test(g)){

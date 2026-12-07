@@ -446,6 +446,11 @@ type Policy struct {
 	// NoMesh — пользователи, которым сеть устройств не разрешена (meshd 9,
 	// ТЗ 47). Старый meshd поле не знает и пускает их, как прежде.
 	NoMesh []string `json:"nomesh,omitempty"`
+	// Spaces — группы-пространства, Home — имя пространства хозяина (meshd
+	// 10, ТЗ 65). Старый meshd полей не знает: пространств у него нет, а
+	// правила с группой "@home" не действуют ни для кого.
+	Spaces []string `json:"spaces,omitempty"`
+	Home   string   `json:"home,omitempty"`
 }
 
 // SetPolicy передаёт meshd права доступа устройств (он их сохраняет сам).

@@ -196,6 +196,11 @@ type Peer struct {
 	// держит устройство с этим именем ("server" — это имя сервера).
 	Was  string `json:"was,omitempty"`
 	Busy string `json:"busy,omitempty"`
+	// Space — пространство устройства (ТЗ 65); пусто — сервер или старый meshd.
+	Space string `json:"space,omitempty"`
+	// Other — устройство из другого пространства, чем это (ТЗ 65). Нет поля —
+	// старый meshd: всё своё.
+	Other bool `json:"other,omitempty"`
 }
 
 // ServerStatus — одно управляющее соединение с сервером сети.

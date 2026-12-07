@@ -162,7 +162,12 @@ func (n *ServerNet) userMine(user string) bool {
 	}
 	for _, c := range n.srv.clients.List() {
 		if c.Username == user {
-			return slices.Contains(c.Groups, groupMine)
+			// Роль — только в пространстве хозяина (ТЗ 65).
+			a := AccessSettings{}
+			if n.srv.settings != nil {
+				a = n.srv.settings.Get().Access
+			}
+			return slices.Contains(c.Groups, groupMine) && spaceOfGroups(a, c.Groups) == ""
 		}
 	}
 	return false

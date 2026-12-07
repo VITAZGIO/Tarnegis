@@ -7,7 +7,7 @@ package panel
 // сидят через Frankfurt. Правила и учётные записи общие для всей сети
 // (access, acct:), устройства — в общей картине (srvnet_view.go), поэтому
 // панель, когда своему meshd ответить нечего, решает сама тем же правилом,
-// что и meshd (policy.match / visible в cmd/meshd/main.go): ответ одинаковый
+// что и meshd (policy.match / sees в cmd/meshd/main.go): ответ одинаковый
 // на всех серверах.
 //
 // «Устройство не найдено» — только когда устройства нет ни у одного сервера
@@ -94,7 +94,7 @@ func (m *MeshManager) checkMerged(ctx context.Context, netID, from, to string, p
 
 // policyCheck — то же решение, что meshd check (cmd/meshd/main.go).
 func policyCheck(p meshsvc.Policy, f, t checkEnd, port int) meshsvc.CheckResult {
-	res := meshsvc.CheckResult{Rule: -1, Visible: policyVisible(p, f.user, t.user)}
+	res := meshsvc.CheckResult{Rule: -1, Visible: policySees(p, f.user, t.user)}
 	held := f.hold
 	if held == "" {
 		held = t.hold
@@ -117,12 +117,59 @@ func policyCheck(p meshsvc.Policy, f, t checkEnd, port int) meshsvc.CheckResult 
 	return res
 }
 
+// GroupHome — пространство хозяина: учётные записи, которые не состоят ни
+// в одном пространстве (ТЗ 65, meshd homeGroup).
+const GroupHome = "@home"
+
+// policySpaceOf — пространство учётной записи: "" — хозяина (у серверов
+// пространства нет вовсе).
+func policySpaceOf(p meshsvc.Policy, user string) string {
+	if user == GroupServers {
+		return ""
+	}
+	for _, sp := range p.Spaces {
+		for _, g := range p.Users[user] {
+			if g == sp {
+				return sp
+			}
+		}
+	}
+	return ""
+}
+
+// policyCross — from → to между разными пространствами (как meshd crossSpace).
+func policyCross(p meshsvc.Policy, from, to string) bool {
+	if !p.Enabled || len(p.Spaces) == 0 || from == GroupServers || to == GroupServers {
+		return false
+	}
+	return policySpaceOf(p, from) != policySpaceOf(p, to)
+}
+
+// policyNamesSpace — правило называет пространство: только такое действует
+// между пространствами.
+func policyNamesSpace(p meshsvc.Policy, r meshsvc.PolicyRule) bool {
+	for _, g := range []string{r.From, r.To} {
+		if g == GroupHome {
+			return true
+		}
+		for _, sp := range p.Spaces {
+			if g == sp {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func policyMember(p meshsvc.Policy, user, group string) bool {
 	if group == GroupAll {
 		return true
 	}
 	if user == GroupServers {
 		return group == GroupServers
+	}
+	if group == GroupHome {
+		return policySpaceOf(p, user) == ""
 	}
 	for _, g := range p.Users[user] {
 		if g == group {
@@ -136,8 +183,9 @@ func policyMatch(p meshsvc.Policy, from, to string, port int) int {
 	if from == GroupServers {
 		return -1
 	}
+	cross := policyCross(p, from, to)
 	for i, r := range p.Rules {
-		if !policyMember(p, from, r.From) || !policyMember(p, to, r.To) {
+		if !policyMember(p, from, r.From) || !policyMember(p, to, r.To) || (cross && !policyNamesSpace(p, r)) {
 			continue
 		}
 		if r.Ports == "" || (port > 0 && meshsvc.PortAllowed(r.Ports, port)) {
@@ -147,14 +195,29 @@ func policyMatch(p meshsvc.Policy, from, to string, port int) int {
 	return -1
 }
 
-func policyVisible(p meshsvc.Policy, a, b string) bool {
+// policyReach — есть ли правило from → to хоть на какой-нибудь порт.
+func policyReach(p meshsvc.Policy, from, to string) bool {
 	if !p.Enabled {
 		return true
 	}
+	cross := policyCross(p, from, to)
 	for _, r := range p.Rules {
-		if (policyMember(p, a, r.From) && policyMember(p, b, r.To)) || (policyMember(p, b, r.From) && policyMember(p, a, r.To)) {
+		if policyMember(p, from, r.From) && policyMember(p, to, r.To) && (!cross || policyNamesSpace(p, r)) {
 			return true
 		}
 	}
 	return false
+}
+
+func policyVisible(p meshsvc.Policy, a, b string) bool {
+	return policyReach(p, a, b) || policyReach(p, b, a)
+}
+
+// policySees — есть ли b в списке у a: в своём пространстве — как
+// policyVisible, в другом — только если a может к b (meshd sees).
+func policySees(p meshsvc.Policy, a, b string) bool {
+	if !policyCross(p, a, b) {
+		return policyVisible(p, a, b)
+	}
+	return policyReach(p, a, b)
 }
