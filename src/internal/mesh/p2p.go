@@ -155,6 +155,11 @@ var quicConfig = &quic.Config{
 	HandshakeIdleTimeout: 5 * time.Second,
 	MaxIdleTimeout:       30 * time.Second,
 	KeepAlivePeriod:      10 * time.Second,
+	// Размер пакетов — постоянный минимум, без подбора (PMTUD): на части путей
+	// (NAT, роутеры, чужие VPN) крупные пакеты пропадают молча, и большой поток
+	// в одну сторону вставал — RDP висел на «Подключение», а через сервер шёл.
+	InitialPacketSize:       1200,
+	DisablePathMTUDiscovery: true,
 }
 
 // startP2P открывает сокет прямых соединений и начинает слушать. Ключ —
