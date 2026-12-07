@@ -8,3 +8,17 @@ func TestPeerIDОбразец(t *testing.T) {
 		t.Fatalf("PeerID: %q", got)
 	}
 }
+
+// ТЗ 67: id пространства — пусто (хозяина) или шестнадцатеричная строка.
+func TestValidSpace(t *testing.T) {
+	for _, ok := range []string{"", "0123456789abcdef", "1362f7368e3b9f39"} {
+		if !ValidSpace(ok) {
+			t.Errorf("%q отклонён", ok)
+		}
+	}
+	for _, bad := range []string{"..", "../x", "ABC", "a/b", "a b", string(make([]byte, 65))} {
+		if ValidSpace(bad) {
+			t.Errorf("%q принят", bad)
+		}
+	}
+}

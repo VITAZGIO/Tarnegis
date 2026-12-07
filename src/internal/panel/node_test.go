@@ -74,6 +74,8 @@ type fakeNodeAPI struct {
 	files        map[string]int64
 	filesCleared []string
 	filesOld     bool
+	// ТЗ 67: чьи данные пространств стёрли.
+	spacesDeleted []nodeapi.SpaceReq
 }
 
 func newFakeNodeAPI() *fakeNodeAPI {
@@ -338,4 +340,11 @@ func TestNodeОшибкаХостаВидна(t *testing.T) {
 	if rec.Code != 200 || out["error"] == nil || out["error"] == "" {
 		t.Fatalf("ожидали ошибку хоста: %d %v", rec.Code, out)
 	}
+}
+
+func (a *fakeNodeAPI) DeleteSpace(_ context.Context, r nodeapi.SpaceReq) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.spacesDeleted = append(a.spacesDeleted, r)
+	return nil
 }

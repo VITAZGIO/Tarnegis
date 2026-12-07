@@ -28,7 +28,15 @@
 //     (устройство или его SSH-пользователь);
 //   - ТЗ 15 — ещё три серверных плагина: история «Машин» (machines.go),
 //     общий список «Блокировки рекламы» (adblock.go) и «Проверить сайт» с
-//     сервера (sitecheck.go).
+//     сервера (sitecheck.go);
+//   - пространства (ТЗ 67): общий буфер, общая папка «Файлов устройства» и
+//     история машин — у каждого пространства сети свои. Пространство
+//     хозяина (id "") — на прежних местах (<data>/nets/<сеть>/clipboard,
+//     files, machines), другое — в <data>/nets/<сеть>/spaces/<id>/ с тем же
+//     устройством внутри. id пространства называет только meshd (whois
+//     spaceId); старый meshd без него — всё хозяйское, как раньше.
+//     Зеркальные папки, резервные копии и список рекламы — общие на сеть:
+//     доступ к ним и так по устройствам (папки) или по владельцу (копии).
 package node
 
 import (
@@ -126,13 +134,76 @@ type netData struct {
 	hub      *mirror.Hub
 	acl      *mirror.Access // кому видна каждая папка (ТЗ 18)
 	mirrorH  http.Handler
-	board    *clipshare.ServerBoard
-	filesH   http.Handler
 	backup   *backup.Store
-	mach     *machStore // история машин (ТЗ 15)
+	spaces   map[string]*spaceData // буфер, файлы, машины по пространствам (ТЗ 67)
 	last     map[string]int64
 	used     int64 // всё место сети (кэш)
 	folderBy map[string]int64
+}
+
+// spaceData — данные одного пространства сети (ТЗ 67): общий буфер, общая
+// папка и история машин. У хозяйского (id "") dir — папка сети, как до
+// пространств.
+type spaceData struct {
+	id  string
+	dir string
+
+	mu    sync.Mutex
+	board *clipshare.ServerBoard
+	mach  *machStore // история машин (ТЗ 15)
+}
+
+// spacesDir — папка с данными пространств сети, кроме хозяйского.
+func (nd *netData) spacesDir() string { return filepath.Join(nd.dir, "spaces") }
+
+// space — данные пространства id (проверен nodeapi.ValidSpace: путь
+// собирается только из него).
+func (nd *netData) space(id string) *spaceData {
+	nd.mu.Lock()
+	defer nd.mu.Unlock()
+	sp := nd.spaces[id]
+	if sp == nil {
+		dir := nd.dir
+		if id != "" {
+			dir = filepath.Join(nd.spacesDir(), id)
+		}
+		sp = &spaceData{id: id, dir: dir}
+		nd.spaces[id] = sp
+	}
+	return sp
+}
+
+// spaceIDs — пространства сети с данными: хозяйское всегда первым, дальше
+// открытые и лежащие на диске, по id.
+func (nd *netData) spaceIDs() []string {
+	seen := map[string]bool{"": true}
+	var out []string
+	nd.mu.Lock()
+	for id := range nd.spaces {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	nd.mu.Unlock()
+	des, _ := os.ReadDir(nd.spacesDir())
+	for _, d := range des {
+		if id := d.Name(); d.IsDir() && id != "" && nodeapi.ValidSpace(id) && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return append([]string{""}, out...)
+}
+
+// allSpaces — данные всех пространств сети (см. spaceIDs).
+func (nd *netData) allSpaces() []*spaceData {
+	var out []*spaceData
+	for _, id := range nd.spaceIDs() {
+		out = append(out, nd.space(id))
+	}
+	return out
 }
 
 const maxEvents = 100
@@ -371,7 +442,8 @@ func (h *Host) admit(l *pluginListener, plugin string, c net.Conn) {
 		h.meshd = "down"
 	}
 	h.mu.Unlock()
-	if err != nil || !nodeapi.ValidNet(who.Net) || who.Device == "" {
+	// id пространства — только такой, из которого можно собрать путь.
+	if err != nil || !nodeapi.ValidNet(who.Net) || who.Device == "" || !nodeapi.ValidSpace(who.Space) {
 		c.Close()
 		return
 	}
@@ -418,6 +490,8 @@ func AskMeshd(addr string, c net.Conn) (nodeapi.Caller, error) {
 		Host   string `json:"host"`
 		Name   string `json:"name"`
 		User   string `json:"user"`
+		// SpaceID — meshd 11 (ТЗ 67); нет — пространство хозяина.
+		SpaceID string `json:"spaceId"`
 	}
 	if err := json.Unmarshal(line, &out); err != nil {
 		return nodeapi.Caller{}, err
@@ -429,7 +503,8 @@ func AskMeshd(addr string, c net.Conn) (nodeapi.Caller, error) {
 		}
 		return nodeapi.Caller{}, errors.New(out.Error)
 	}
-	return nodeapi.Caller{Net: out.Net, Device: out.Device, IP: out.IP, Host: out.Host, Name: out.Name, User: out.User}, nil
+	return nodeapi.Caller{Net: out.Net, Device: out.Device, IP: out.IP, Host: out.Host, Name: out.Name, User: out.User,
+		Space: out.SpaceID}, nil
 }
 
 // ---------- сети ----------
@@ -445,7 +520,8 @@ func (h *Host) netFor(id string) (*netData, error) {
 	defer h.mu.Unlock()
 	nd := h.nets[id]
 	if nd == nil {
-		nd = &netData{id: id, dir: h.netDir(id), last: map[string]int64{}, folderBy: map[string]int64{}}
+		nd = &netData{id: id, dir: h.netDir(id), last: map[string]int64{}, folderBy: map[string]int64{},
+			spaces: map[string]*spaceData{}}
 		h.nets[id] = nd
 	}
 	return nd, nil
@@ -616,13 +692,14 @@ func (h *Host) backupOf(nd *netData) *backup.Store {
 	return nd.backup
 }
 
-func (nd *netData) boardOf() *clipshare.ServerBoard {
-	nd.mu.Lock()
-	defer nd.mu.Unlock()
-	if nd.board == nil {
-		nd.board = clipshare.OpenServerBoard(nd.dir, 0)
+// boardOf — общий буфер пространства (<dir>/clipboard).
+func (sp *spaceData) boardOf() *clipshare.ServerBoard {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	if sp.board == nil {
+		sp.board = clipshare.OpenServerBoard(sp.dir, 0)
 	}
-	return nd.board
+	return sp.board
 }
 
 func (nd *netData) touch(plugin string, now time.Time) {
@@ -708,6 +785,23 @@ func (h *Host) grow(nd *netData, folder string, n int64) {
 	nd.mu.Unlock()
 }
 
+// spaceUse — место данных пространства sp (ТЗ 67): буфер, общая папка,
+// история машин.
+func (h *Host) spaceUse(nd *netData, sp *spaceData) nodeapi.SpaceUse {
+	u := nodeapi.SpaceUse{ID: sp.id}
+	if _, err := os.Stat(filepath.Join(sp.dir, "files")); err == nil {
+		u.FilesBytes = du(filepath.Join(sp.dir, "files"))
+	}
+	if _, err := os.Stat(filepath.Join(sp.dir, "clipboard")); err == nil {
+		bs := sp.boardOf().Stats()
+		u.Clipboard = nodeapi.Clipboard{Items: bs.Items, Bytes: bs.Bytes, Devices: bs.Devices}
+		u.UsedBytes += du(filepath.Join(sp.dir, "clipboard"))
+	}
+	u.MachinesBytes = du(filepath.Join(sp.dir, "machines"))
+	u.UsedBytes += u.FilesBytes + u.MachinesBytes
+	return u
+}
+
 // room — сколько ещё можно записать (folder — зеркальная папка или "";
 // used — сколько папка занимает сейчас, -1 — взять из учёта).
 func (h *Host) room(nd *netData, folder string, used int64) (int64, string) {
@@ -790,12 +884,17 @@ func (h *Host) pluginHandler(plugin string) http.Handler {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
+		if !nodeapi.ValidSpace(c.Space) {
+			http.Error(w, "неверный id пространства", http.StatusForbidden)
+			return
+		}
+		sp := nd.space(c.Space)
 		nd.touch(plugin, h.opt.Now())
 		switch plugin {
 		case nodeapi.PluginMirror:
 			h.serveMirror(w, r, nd)
 		case nodeapi.PluginFiles:
-			h.serveFiles(w, r, nd)
+			h.serveFiles(w, r, nd, sp)
 		case nodeapi.PluginClipboard:
 			if r.URL.Path == "/clip" {
 				if _, ok := h.limitPut(w, r, nd, ""); !ok {
@@ -803,12 +902,12 @@ func (h *Host) pluginHandler(plugin string) http.Handler {
 				}
 			}
 			r = r.WithContext(clipshare.WithServerCaller(r.Context(), clipshare.ServerCaller{Device: c.Device, Name: c.Name}))
-			nd.boardOf().Handler().ServeHTTP(w, r)
+			sp.boardOf().Handler().ServeHTTP(w, r)
 		case nodeapi.PluginBackup:
 			r = r.WithContext(backup.WithCaller(r.Context(), backup.Caller{Device: c.Device, Name: c.Name, User: c.User}))
 			h.backupOf(nd).Handler().ServeHTTP(w, r)
 		case nodeapi.PluginMachines:
-			h.serveMachines(w, r, nd)
+			h.serveMachines(w, r, nd, sp)
 		case nodeapi.PluginAdblock:
 			h.serveAdblock(w, r, nd)
 		case nodeapi.PluginSitecheck:
@@ -840,8 +939,11 @@ func (h *Host) serveMirror(w http.ResponseWriter, r *http.Request, nd *netData) 
 	handler.ServeHTTP(w, r)
 }
 
-func (h *Host) serveFiles(w http.ResponseWriter, r *http.Request, nd *netData) {
-	dir := filepath.Join(nd.dir, "files")
+// serveFiles — общая папка пространства (<dir>/files): устройство видит
+// только папку своего пространства, путь к чужой собрать нельзя (devfiles
+// не выпускает за корень).
+func (h *Host) serveFiles(w http.ResponseWriter, r *http.Request, nd *netData, sp *spaceData) {
+	dir := filepath.Join(sp.dir, "files")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -921,7 +1023,11 @@ func (h *Host) scanAll(prune bool) {
 	h.mu.Unlock()
 	for _, nd := range nets {
 		nd.mu.Lock()
-		hub, board := nd.hub, nd.board
+		hub := nd.hub
+		var sps []*spaceData
+		for _, sp := range nd.spaces {
+			sps = append(sps, sp)
+		}
 		nd.mu.Unlock()
 		if hub != nil {
 			for _, f := range hub.Folders() {
@@ -932,11 +1038,18 @@ func (h *Host) scanAll(prune bool) {
 				hub.Prune()
 			}
 		}
-		if board != nil {
-			board.Prune()
+		for _, sp := range sps {
+			sp.mu.Lock()
+			board := sp.board
+			sp.mu.Unlock()
+			if board != nil {
+				board.Prune()
+			}
 		}
 		if prune {
-			h.pruneMachines(nd)
+			for _, sp := range nd.allSpaces() {
+				h.pruneMachines(nd, sp)
+			}
 		}
 	}
 	if prune {
@@ -1019,12 +1132,31 @@ func (h *Host) State() nodeapi.State {
 			}
 			n.Folders = append(n.Folders, out)
 		}
-		if _, err := os.Stat(filepath.Join(nd.dir, "files")); err == nil {
-			n.FilesBytes = du(filepath.Join(nd.dir, "files"))
+		// Буфер, общая папка, машины — по пространствам (ТЗ 67); у сети —
+		// сумма.
+		var mach *nodeapi.MachinesNet
+		for _, sp := range nd.allSpaces() {
+			u := h.spaceUse(nd, sp)
+			n.FilesBytes += u.FilesBytes
+			n.Clipboard.Items += u.Clipboard.Items
+			n.Clipboard.Bytes += u.Clipboard.Bytes
+			n.Clipboard.Devices += u.Clipboard.Devices
+			if m := h.machinesState(sp); m != nil {
+				if mach == nil {
+					mach = &nodeapi.MachinesNet{Reporters: []nodeapi.MachinesReporter{}}
+				}
+				mach.Bytes += m.Bytes
+				if m.Oldest != 0 && (mach.Oldest == 0 || m.Oldest < mach.Oldest) {
+					mach.Oldest = m.Oldest
+				}
+				mach.Reporters = append(mach.Reporters, m.Reporters...)
+			}
+			if sp.id == "" || u.UsedBytes > 0 {
+				n.Spaces = append(n.Spaces, u)
+			}
 		}
-		if _, err := os.Stat(filepath.Join(nd.dir, "clipboard")); err == nil {
-			bs := nd.boardOf().Stats()
-			n.Clipboard = nodeapi.Clipboard{Items: bs.Items, Bytes: bs.Bytes, Devices: bs.Devices}
+		if len(n.Spaces) == 1 && n.Spaces[0].UsedBytes == 0 {
+			n.Spaces = nil // пространств с данными нет — нечего делить
 		}
 		if _, err := os.Stat(filepath.Join(nd.dir, "backup")); err == nil {
 			st := h.backupOf(nd)
@@ -1034,7 +1166,7 @@ func (h *Host) State() nodeapi.State {
 			}
 			n.BackupBytes = st.Stored()
 		}
-		n.Machines = h.machinesState(nd)
+		n.Machines = mach
 		st.Networks = append(st.Networks, n)
 	}
 	sort.Slice(st.Networks, func(i, j int) bool { return st.Networks[i].ID < st.Networks[j].ID })
@@ -1229,12 +1361,16 @@ func (h *Host) ClearClipboard(netID string) error {
 	if err != nil {
 		return err
 	}
-	nd.boardOf().Clear()
+	for _, sp := range nd.allSpaces() {
+		if _, err := os.Stat(filepath.Join(sp.dir, "clipboard")); err == nil {
+			sp.boardOf().Clear()
+		}
+	}
 	h.event(nodeapi.Event{Plugin: nodeapi.PluginClipboard, Net: nd.id, Text: "буфер очищен из панели"})
 	return nil
 }
 
-// ClearFiles — стереть общую папку сети плагина «Файлы устройства» (панель,
+// ClearFiles — стереть общие папки сети (всех пространств) плагина «Файлы устройства» (панель,
 // «Убрать плагин» вместе с данными, ТЗ 29). Сама папка создастся заново,
 // когда устройство снова к ней придёт.
 func (h *Host) ClearFiles(netID string) error {
@@ -1242,8 +1378,10 @@ func (h *Host) ClearFiles(netID string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(filepath.Join(nd.dir, "files")); err != nil {
-		return err
+	for _, sp := range nd.allSpaces() {
+		if err := os.RemoveAll(filepath.Join(sp.dir, "files")); err != nil {
+			return err
+		}
 	}
 	h.event(nodeapi.Event{Plugin: nodeapi.PluginFiles, Net: nd.id, Text: "общая папка стёрта из панели"})
 	h.recount()
@@ -1286,6 +1424,54 @@ func (h *Host) DeleteNet(netID string) error {
 		err = e
 	}
 	h.event(nodeapi.Event{Net: netID, Text: "данные удалённой сети стёрты из панели"})
+	h.recount()
+	return err
+}
+
+// DeleteSpace — стереть данные пространства (ТЗ 67): буфер, общую папку и
+// историю машин. Net "" — во всех сетях хоста. Хозяйское так не стирается.
+// Решает и спрашивает человека панель (пространство убрали).
+func (h *Host) DeleteSpace(req nodeapi.SpaceReq) error {
+	if req.Space == "" || !nodeapi.ValidSpace(req.Space) {
+		return errors.New("неверный id пространства")
+	}
+	var ids []string
+	if req.Net != "" {
+		if !nodeapi.ValidNet(req.Net) {
+			return errors.New("неверный id сети")
+		}
+		ids = []string{req.Net}
+	} else {
+		des, _ := os.ReadDir(filepath.Join(h.opt.Dir, "nets"))
+		for _, d := range des {
+			if d.IsDir() && nodeapi.ValidNet(d.Name()) {
+				ids = append(ids, d.Name())
+			}
+		}
+	}
+	var err error
+	for _, id := range ids {
+		nd, e := h.netFor(id)
+		if e != nil {
+			continue
+		}
+		dir := filepath.Join(nd.spacesDir(), req.Space)
+		if _, e := os.Stat(dir); e != nil {
+			continue
+		}
+		nd.mu.Lock()
+		sp := nd.spaces[req.Space]
+		delete(nd.spaces, req.Space)
+		nd.mu.Unlock()
+		if sp != nil {
+			sp.mu.Lock() // дождаться записи машин, если идёт
+			sp.mu.Unlock()
+		}
+		if e := os.RemoveAll(dir); e != nil && err == nil {
+			err = e
+		}
+		h.event(nodeapi.Event{Net: id, Text: "данные пространства стёрты из панели"})
+	}
 	h.recount()
 	return err
 }
@@ -1467,6 +1653,13 @@ func (h *Host) ControlHandler() http.Handler {
 			return nil, err
 		}
 		return h.SnapRestore(req)
+	})
+	post("/space/delete", func(b []byte) (any, error) {
+		var req nodeapi.SpaceReq
+		if err := json.Unmarshal(b, &req); err != nil {
+			return nil, err
+		}
+		return ok, h.DeleteSpace(req)
 	})
 	post("/files/clear", func(b []byte) (any, error) {
 		var req struct {

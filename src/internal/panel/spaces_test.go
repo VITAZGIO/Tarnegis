@@ -40,7 +40,7 @@ func TestПригласитьЧеловекаНеУрезаетДоступ(t *t
 		{Enabled: true, Groups: []string{"~guest", "~mine"}, Rules: []AccessRule{
 			{From: "~mine", To: GroupAll}, {From: GroupAll, To: "~mine", Ports: "22"}, {From: "~guest", To: GroupServers}}},
 	} {
-		after, change, err := invitePlan(before, "Б")
+		after, change, err := invitePlan(before, "Б", spaceServerPorts)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -201,4 +201,6 @@ Object.assign(I18N.en, {
   acc_home:'Space',
   dev_space:'Space',
   dev_space_home:'Main',
+  dev_space_move:'Move the device to «{s}»? Its new clipboard items, files and machine readings on the server will go there; what it left in the old space stays there.',
+  dev_space_move_btn:'Move',
 });

@@ -58,14 +58,28 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 	})
 	h("/api/access/space/delete", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Name string `json:"name"`
-			Move bool   `json:"move"`
+			Name       string `json:"name"`
+			Move       bool   `json:"move"`
+			DeleteData bool   `json:"deleteData"`
 		}
 		if !decodePost(w, r, &req) {
 			return
 		}
 		ch, err := spaceDelete(d.access, d.clients, req.Name, req.Move)
+		if err == nil && !req.DeleteData && ch.gone != "" {
+			d.nodeGoneSpace = ch.gone // показ: оставленные данные видны в «Плагинах»
+		}
 		apply(w, ch, err)
+	})
+	h("/api/access/space/open-plugins", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if !decodePost(w, r, &req) {
+			return
+		}
+		a, err := openPluginsPlan(d.access, req.Name)
+		apply(w, spaceChange{access: a}, err)
 	})
 	h("/api/access/space/move", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -88,7 +102,7 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 		if !decodePost(w, r, &req) {
 			return
 		}
-		a, change, err := invitePlan(d.access, req.Name)
+		a, change, err := invitePlan(d.access, req.Name, spaceServerPorts)
 		if err != nil {
 			badSpace(w, err)
 			return
@@ -114,9 +128,11 @@ func demoSpacesPreset(a *AccessSettings, groups map[int][]string) {
 	a.Groups = append(a.Groups, "Гости")
 	slices.Sort(a.Groups)
 	a.Spaces = []string{"Гости"}
+	// Пространство «как от прошлой версии»: id из имени, серверные плагины
+	// ещё не открыты — в списке видна кнопка «Открыть серверные плагины».
 	a.Rules = append(a.Rules,
 		AccessRule{From: "Гости", To: "Гости"},
 		AccessRule{From: GroupHome, To: "Гости"},
-		AccessRule{From: "Гости", To: GroupServers, Ports: spaceServerPorts})
+		AccessRule{From: "Гости", To: GroupServers, Ports: spaceServerPortsOld})
 	groups[6] = append(groups[6], "Гости")
 }

@@ -30,7 +30,8 @@
 //	            ← {"op":"welcome"}, дальше ping / pong, как у устройств
 //	кто звонит: → {"op":"who","port":N,"src":M}  (служба на самом сервере)
 //	            ← {"op":"whois","ok":true,"net":ID СЕТИ,"device":..,"ip":..,
-//	               "host":..,"name":..,"user":..} — или {"op":"error"}
+//	               "host":..,"name":..,"user":..,"space":..,"spaceId":..}
+//	               — или {"op":"error"} (space, spaceId — с версии 10, 11)
 //
 // Несколько серверов (с версии 4, ТЗ 12) — без главного: на каждом сервере
 // свой meshd, устройство держит управляющее соединение с каждым, который
@@ -152,8 +153,9 @@ const (
 	// «обновить сеть» с устройства (ТЗ 40); "9" — устройства без сети
 	// устройств: учётным записям из policy.nomesh отказ (ТЗ 47); "10" —
 	// пространства: policy.spaces/home, группа "@home", список в одну
-	// сторону (ТЗ 65).
-	version = "10"
+	// сторону (ТЗ 65); "11" — постоянный id пространства (policy.spaceIds)
+	// и whois.spaceId для хоста плагинов (ТЗ 67).
+	version = "11"
 	// spacesProto — с этой версии протокола (hello.v) клиент понимает
 	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
 	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
@@ -309,6 +311,10 @@ type msg struct {
 	// прямому пути не принимать.
 	Space  string `json:"space,omitempty"`
 	OneWay bool   `json:"oneway,omitempty"`
+	// SpaceID — постоянный id пространства звонящего в whois (ТЗ 67):
+	// хост плагинов кладёт данные пространства в свою папку. Пусто —
+	// пространство хозяина.
+	SpaceID string `json:"spaceId,omitempty"`
 }
 
 // profRef — сервер, для которого у устройства есть профиль, и цепочка
@@ -3903,6 +3909,49 @@ type policy struct {
 	// пространство хозяина. Действуют только при включённых правилах.
 	Spaces []string `json:"spaces,omitempty"`
 	Home   string   `json:"home,omitempty"`
+	// SpaceIDs — постоянный id каждого пространства (ТЗ 67), имя → id:
+	// переименование сохраняет id, данные пространства на сервере живут
+	// под id. Нет id (панель старше) — id из имени (legacySpaceID, так же
+	// считает панель).
+	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
+}
+
+// spaceID — постоянный id пространства учётной записи ("" — хозяина и
+// серверов, и пока пространства не действуют).
+func (p policy) spaceID(user string) string {
+	if !p.spacesOn() || user == serversGroup {
+		return ""
+	}
+	sp := p.spaceOf(user)
+	if sp == "" {
+		return ""
+	}
+	if id := p.SpaceIDs[sp]; id != "" {
+		return id
+	}
+	return legacySpaceID(sp)
+}
+
+// legacySpaceID — id пространства, у которого его ещё нет (заведено до
+// ТЗ 67): из имени, одинаково на всех серверах. Копия — в панели
+// (internal/panel, legacySpaceID), тесты сверяют.
+func legacySpaceID(name string) string {
+	h := sha256.Sum256([]byte("tarnegis space v1\x00" + name))
+	return hex.EncodeToString(h[:8])
+}
+
+// validSpaceID — id пространства: шестнадцатеричная строка до 64 знаков
+// (из него хост плагинов собирает путь на диске).
+func validSpaceID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // homeGroup — особая группа «пространство хозяина»: учётные записи, которые
@@ -4114,6 +4163,22 @@ func (p policy) validate() error {
 			return errors.New("особая группа не может быть пространством")
 		}
 	}
+	if len(p.SpaceIDs) > maxGroups {
+		return errors.New("слишком много id пространств")
+	}
+	ids := map[string]bool{}
+	for name, id := range p.SpaceIDs {
+		if err := validGroup(name); err != nil {
+			return err
+		}
+		if !validSpaceID(id) {
+			return errors.New("неверный id пространства")
+		}
+		if ids[id] {
+			return errors.New("у двух пространств один id")
+		}
+		ids[id] = true
+	}
 	if len(p.NoMesh) > maxDevicesPerNet {
 		return errors.New("слишком длинный список nomesh")
 	}
@@ -4261,6 +4326,7 @@ func (s *server) who(conn net.Conn, m msg) {
 				Name: d.displayName(), User: d.User, Platform: d.Platform}
 			if s.policy.spacesOn() {
 				out.Space = s.policy.spaceName(d.User) // ТЗ 65: службам сервера — чьё
+				out.SpaceID = s.policy.spaceID(d.User) // ТЗ 67: под каким id его данные
 			}
 			s.mu.Unlock()
 			writeMsg(conn, out)

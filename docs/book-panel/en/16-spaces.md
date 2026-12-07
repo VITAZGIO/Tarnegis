@@ -40,9 +40,10 @@ One button does it all:
 
 1. Creates a space with the given name.
 2. Writes the rules: inside the new space — everything; from the owner space
-   into it — everything; from it to the owner — nothing; to the servers — only
-   plugins that keep data per device (mirror folders, backups, the ad block
-   list, site check).
+   into it — everything; from it to the owner — nothing; to the servers — all
+   server plugins (see «Server plugins and spaces»). If the server's meshd
+   cannot split them by space yet, only mirror folders, backups, the ad block
+   list and site check are opened.
 3. Turns rules on if they were off. Before that it adds the rule «Owner space →
    All», so the owner's devices keep the access they had.
 4. Shows the invite code for the first device in that space.
@@ -54,17 +55,48 @@ More devices: **Devices** → **Add device** → the **Space** field.
 ## The list of spaces
 
 Each space shows its devices and how many are online. **Rename** changes the
-name everywhere: the group, the rules and the accounts. **Remove** removes an
-empty space at once; if it has devices, the panel asks whether to move them to
-the owner space. The rules of a removed space go with it.
+name everywhere: the group, the rules and the accounts; the space keeps its
+data on the servers. **Remove** removes an empty space at once; if it has
+devices, the panel asks whether to move them to the owner space. The rules of a
+removed space go with it. Then the panel asks whether to erase its data on this
+server too (shared clipboard, shared folder, machine history). Data that is not
+erased stays in **Plugins** as «data of a removed space» with its size and an
+**Erase** button. It never attaches to a new space, even one with the same
+name.
 
-Move one device: the device card → **Access** → the **Space** field.
+**Open server plugins to this space** — a button on a space created by the
+previous panel version: then «Invite a person» did not let it reach the shared
+clipboard, shared folder and machines on the server. The button adds one rule
+«space → servers» on the plugin ports; no access to the owner appears. Needs
+meshd version 11.
+
+Move one device: the device card → **Access** → the **Space** field. The
+device's new clipboard items, files and machine readings go to the new space;
+what it left in the old space stays there.
+
+## Server plugins and spaces
+
+| Server plugin | With spaces |
+|---|---|
+| Shared clipboard | each space has its own: history, missed items, device names |
+| Device files (shared folder) | each space has its own folder; the other one cannot be reached |
+| Machines (history) | each space has its own reading history |
+| Backups | as before — each owner has their own; **Plugins** shows usage by space |
+| Mirror folders | access per device; the access list groups devices by space |
+| Ad blocking | one server list for all spaces |
+| Site check | keeps no data |
+
+The owner space data stays where it was before spaces: nothing moves after the
+update. In **Plugins** the clipboard, shared folder, machines and backups have
+a **By space** block with the usage of each space.
 
 ## Several servers
 
 Spaces, rules and accounts are shared across the server network and reach every
-server by themselves. Each server needs a meshd that knows spaces: an old one
-does not. While rules differ between servers, the panel warns as usual.
+server by themselves. The permanent space id (its data on the servers lives
+under it) is shared too. Each server needs a meshd that knows spaces: an old
+one does not, and a meshd before version 11 does not split server plugins by
+space. While rules differ between servers, the panel warns as usual.
 
 ## Old programs on devices
 

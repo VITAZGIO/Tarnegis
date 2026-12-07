@@ -182,7 +182,7 @@ func TestМашиныСрокИКвота(t *testing.T) {
 		ck.Add(24 * time.Hour)
 	}
 	nd, _ := h.netFor(net)
-	h.pruneMachines(nd)
+	h.pruneMachines(nd, nd.space(""))
 	files, _ := filepath.Glob(filepath.Join(h.opt.Dir, "nets", net, "machines", nodeapi.PeerID("d1"), "*.jsonl"))
 	if len(files) != 3 {
 		t.Fatalf("за 3 дня — 3 файла, а их %d", len(files))

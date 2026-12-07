@@ -7,6 +7,8 @@ package panel
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -110,6 +112,9 @@ type NodeStatus struct {
 	// Access — устройства каждой сети для галочек зеркальных папок (ТЗ 18),
 	// по id сети; нет — meshd не ответил.
 	Access map[string][]NodeDevice `json:"access,omitempty"`
+	// Spaces — место данных по пространствам в каждой сети (ТЗ 67), по id
+	// сети; нет — пространств нет.
+	Spaces map[string][]NodeSpace `json:"spaces,omitempty"`
 }
 
 // Status — состояние хоста: установлен ли юнит, и если да — живое
@@ -167,6 +172,15 @@ func (m *NodeManager) ClearClipboard(ctx context.Context, netID string) error {
 
 func (m *NodeManager) DeleteBackup(ctx context.Context, r nodeapi.BackupReq) error {
 	return m.api.DeleteBackup(ctx, r)
+}
+
+// DeleteSpace — стереть данные пространства у хоста плагинов (ТЗ 67).
+func (m *NodeManager) DeleteSpace(ctx context.Context, r nodeapi.SpaceReq) error {
+	err := m.api.DeleteSpace(ctx, r)
+	if err != nil && strings.Contains(err.Error(), "404") {
+		return errors.New("хост плагинов на сервере старый — обнови его («Обновить на всех серверах»)")
+	}
+	return err
 }
 
 func (m *NodeManager) DeleteNet(ctx context.Context, netID string) error {

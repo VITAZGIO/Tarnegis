@@ -552,7 +552,36 @@ function plNetCard(p, n){
   if (p === 'clipboard') plClipboard(card, n);
   if (p === 'machines') plMachines(card, n);
   if (p === 'backup') plBackups(card, n);
+  if (['files', 'clipboard', 'machines', 'backup'].includes(p)) plSpaces(card, p, n);
   return card;
+}
+
+/* ---------- пространства (ТЗ 67) ---------- */
+// Место данных плагина по пространствам сети; данные удалённого
+// пространства — с кнопкой «Стереть». Список и цифры — из панели
+// (NODE.spaces), страница только рисует.
+function plSpaceName(s){ return s.gone ? t('node_sp_gone') : s.name + (s.home ? ' · ' + t('node_sp_home') : ''); }
+function plSpaces(card, p, n){
+  const list = (NODE.spaces || {})[n.id];
+  if (!list || !list.length) return;
+  card.appendChild(el('div', 'nsec', t('node_sp_title')));
+  list.forEach(s => {
+    const part = {files: fmtBytes(s.filesBytes), machines: fmtBytes(s.machinesBytes), backup: fmtBytes(s.backupBytes),
+      clipboard: s.clipboardItems + ' ' + t('clip_items') + ' · ' + fmtBytes(s.clipboardBytes)}[p];
+    const row = nodeRow(plSpaceName(s), part + ' · ' + fill('node_sp_total', {s: fmtBytes(s.usedBytes)}));
+    if (s.gone){
+      const del = el('button', 'btn ghost small', t('node_sp_delete'));
+      del.addEventListener('click', async () => {
+        if (!await appConfirm(fill('node_sp_delete_confirm', {s: fmtBytes(s.usedBytes)}), t('node_sp_delete'))) return;
+        const {ok, data} = await api('/api/node/space/delete', {net: n.id, space: s.id});
+        if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
+        loadNode();
+      });
+      row.appendChild(del);
+    }
+    card.appendChild(row);
+  });
+  card.appendChild(el('p', 'note', t('node_sp_note')));
 }
 
 function plMirror(card, n){
@@ -741,7 +770,7 @@ function plMachines(card, n){
     (m.oldest ? ' · ' + t('node_mach_since') + ' ' + new Date(m.oldest * 1000).toLocaleDateString(LANG === 'ru' ? 'ru-RU' : 'en-US') : '')));
   m.reporters.forEach(r => {
     card.appendChild(nodeRow((r.machines || []).join(', ') || '—',
-      t('node_mach_from') + ' ' + (r.name || r.id.slice(0, 8)) + ' · ' + (r.shared ? t('node_mach_shared') : t('node_mach_private')) +
+      t('node_mach_from') + ' ' + (r.name || r.id.slice(0, 8)) + plMachSpace(n, r) + ' · ' + (r.shared ? t('node_mach_shared') : t('node_mach_private')) +
       (r.last ? ' · ' + fmtAgo(r.last) : '')));
   });
   const clr = el('button', 'btn ghost small', t('node_mach_clear'));
@@ -754,6 +783,13 @@ function plMachines(card, n){
     loadNode();
   });
   card.appendChild(clr);
+}
+
+// plMachSpace — пространство читателя машин (не хозяйское), ТЗ 67.
+function plMachSpace(n, r){
+  if (!r.space) return '';
+  const s = ((NODE.spaces || {})[n.id] || []).find(x => x.id === r.space);
+  return ' · ' + (s ? plSpaceName(s) : t('node_sp_gone'));
 }
 
 function plBackups(card, n){
@@ -803,7 +839,13 @@ function renderNodeAccess(n, card){
   card.appendChild(el('p', 'note', t('node_access_hint')));
   if (folders.some(f => f.old)) card.appendChild(el('div', 'msg warn', t('node_access_old')));
   if (!devs.length){ card.appendChild(el('p', 'note', t('node_access_nodev'))); return; }
+  let group = null; // пространства (ТЗ 67): хозяйское первым, дальше по порядку
   devs.forEach(d => {
+    const g = d.gone ? '~gone' : (d.space || '');
+    if (g !== group && devs.some(x => x.space)){
+      group = g;
+      card.appendChild(el('div', 'pl-spgrp', d.gone ? t('node_access_gone') : d.space + (d.homeSpace ? ' · ' + t('node_sp_home') : '')));
+    }
     const key = n.id + '/' + d.id;
     const state = d.gone ? t('node_access_gone') : (d.online ? t('node_access_online') : t('node_access_offline'));
     const row = nodeRow(d.name, state + ' · ' + t('node_access_count').replace('{n}', d.folders).replace('{m}', folders.length));

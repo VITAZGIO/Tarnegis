@@ -42,6 +42,11 @@ type AccessSettings struct {
 	// Home — имя пространства хозяина (учётные записи вне пространств).
 	Spaces []string `json:"spaces,omitempty"`
 	Home   string   `json:"home,omitempty"`
+	// SpaceIDs — постоянный id каждого пространства, имя → id (ТЗ 67):
+	// под ним данные пространства у хоста плагинов на серверах. Заводится
+	// один раз, при переименовании переезжает к новому имени, у убранного
+	// пространства пропадает и больше не выдаётся.
+	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
 }
 
 // AccessRule — устройства группы From могут открывать соединения к
@@ -130,7 +135,7 @@ func (a *AccessSettings) clean() error {
 // buildPolicy — политика для meshd из настроек и списка клиентов.
 func buildPolicy(a AccessSettings, clients []Client) meshsvc.Policy {
 	p := meshsvc.Policy{Enabled: a.Enabled, Users: map[string][]string{},
-		Spaces: append([]string(nil), a.Spaces...), Home: a.homeName()}
+		Spaces: append([]string(nil), a.Spaces...), Home: a.homeName(), SpaceIDs: a.spaceIDs()}
 	for _, c := range clients {
 		if len(c.Groups) > 0 && c.Username != "" {
 			p.Users[c.Username] = append([]string(nil), c.Groups...)
@@ -195,6 +200,9 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	if !decodePost(w, r, &req) {
 		return
 	}
+	accessMu.Lock()
+	defer accessMu.Unlock()
+	req.keepSpaceIDs(s.settings.Get().Access)
 	if err := req.clean(); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

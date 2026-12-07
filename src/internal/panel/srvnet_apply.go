@@ -8,6 +8,7 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -264,10 +265,13 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 	if !ok {
 		return
 	}
+	cur := n.srv.settings.Get().Access
+	// Сервер старой версии id пространств не знает и не присылает — свои
+	// не теряем (ТЗ 67).
+	want.keepSpaceIDs(cur)
 	if want.clean() != nil {
 		return
 	}
-	cur := n.srv.settings.Get().Access
 	if accessEqual(cur, want) {
 		return
 	}
@@ -282,7 +286,7 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 
 func accessEqual(a, b AccessSettings) bool {
 	return a.Enabled == b.Enabled && slices.Equal(a.Groups, b.Groups) && slices.Equal(a.Rules, b.Rules) &&
-		slices.Equal(a.Spaces, b.Spaces) && a.Home == b.Home
+		slices.Equal(a.Spaces, b.Spaces) && a.Home == b.Home && maps.Equal(a.SpaceIDs, b.SpaceIDs)
 }
 
 // applyMesh — одобрения, заморозки и имена в meshd этого сервера.
