@@ -435,7 +435,7 @@ var peerByDev = func(dev, ip string) bool {
 	}
 	for _, p := range devnet.Status().Peers {
 		if p.ID == dev {
-			return p.IP.String() == ip && p.Online
+			return p.IP.String() == ip && p.Online && p.Own()
 		}
 	}
 	return false
@@ -448,6 +448,10 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 	op, peer := q.Get("op"), q.Get("peer")
 	if r.Method != http.MethodPost || net.ParseIP(peer) == nil {
 		writeJSON(w, &fileErr{Text: "нужен POST ?op=start|data|done|cancel|state&peer=<адрес>"})
+		return
+	}
+	if !ownPeer(peer) {
+		writeJSON(w, &fileErr{Text: errNotOwn.Error()})
 		return
 	}
 	if op == "start" && !peerByDev(q.Get("dev"), peer) {

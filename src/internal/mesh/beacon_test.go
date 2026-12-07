@@ -98,7 +98,7 @@ func TestСтарыйМаякПринимается(t *testing.T) {
 	c := New(Config{Key: NewKey(), DeviceID: NewDeviceID(), Via: "127.0.0.1"}, directDial, nil)
 	ln, _ := net.ListenPacket("udp4", "127.0.0.1:0")
 	c.beaconListen = func() (net.PacketConn, error) { return ln, nil }
-	c.cache.setList(cachedPeer{IP: "198.19.0.9"}, []cachedPeer{{IP: "198.19.0.5", Host: "x"}})
+	c.cache.setList(cachedPeer{IP: "198.19.0.9"}, []cachedPeer{{IP: "198.19.0.5", Host: "x"}}, nil)
 	c.cache.worked("198.19.0.5", "fp-x", "")
 	_, p := beaconOf(t, c, "198.19.0.9")
 

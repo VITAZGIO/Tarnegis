@@ -52,14 +52,15 @@
   /* «Доступ к папкам» (ТЗ 18): список устройств слева, карточка справа; на
      узком экране — список, потом карточка во весь экран с «Назад». */
   .acc{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:10px;align-items:start}
-  .acc .list{display:flex;flex-direction:column;gap:4px}
+  .acc .list{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .acc>*{min-width:0} /* длинное имя устройства или пространства не раздвигает экран (360 px) */
   .dev{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);
        border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--text);font:inherit}
   .dev.on{border-color:var(--accent);background:var(--card2)}
   .dev.off{opacity:.55}
   .dev .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dev .n{font-size:12px;color:var(--dim);white-space:nowrap}
-  .grp{font-size:12px;color:var(--dim);margin:6px 2px 0}
+  .grp{font-size:12px;color:var(--dim);margin:6px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .chk{display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
   .chk input{width:18px;height:18px;margin:0;flex:none}
   .chk .tx{flex:1;min-width:0}
@@ -678,14 +679,17 @@ function drawAccess(){
     'The network does not report device ids — update meshd on the network server. Until then old folders stay visible to all, as before, and new ones to nobody.');
   const box = $('accList'); box.innerHTML = '';
   if(!a.devices.length) box.innerHTML = `<div class="empty" style="padding:12px">${esc(L('Других устройств в сети нет. Появилось новое — нажми «Обновить список устройств».', 'No other devices in the network. A new one appeared — press «Refresh device list».'))}</div>`;
+  // Группы: своё пространство (серверы, устройства), потом другие
+  // пространства — по одной группе с его именем (ТЗ 66).
   let group = null;
   for(const d of a.devices){
-    const g = d.server ? 'srv' : 'dev';
+    const g = d.other ? 'sp:' + (d.space || '') : d.server ? 'srv' : 'dev';
     if(g !== group){
       group = g;
       const h = document.createElement('div');
       h.className = 'grp';
-      h.textContent = g === 'srv' ? L('Серверы', 'Servers') : L('Устройства', 'Devices');
+      h.textContent = d.other ? L('Пространство', 'Space') + ' «' + (d.space || L('другое', 'other')) + '»'
+        : g === 'srv' ? L('Серверы', 'Servers') : L('Устройства', 'Devices');
       box.appendChild(h);
     }
     const b = document.createElement('button');

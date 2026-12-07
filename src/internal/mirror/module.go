@@ -302,10 +302,15 @@ type netDevice struct {
 	// папки у него остались: их можно забрать.
 	Gone    bool `json:"gone,omitempty"`
 	Folders int  `json:"folders"`
+	// Пространство (ТЗ 66): доступ к папке — на устройство, поэтому в
+	// списке есть и чужие; Other — из другого пространства.
+	Space string `json:"space,omitempty"`
+	Other bool   `json:"other,omitempty"`
 }
 
-// devices — все устройства сети с id (и не в сети), сначала серверы,
-// потом остальные, внутри — по имени.
+// devices — все устройства сети с id (и не в сети): своё пространство
+// первым (ТЗ 66), в нём сначала серверы, потом остальные, внутри — по
+// имени; дальше другие пространства по имени.
 func (m *module) devices() []netDevice {
 	return listDevices(devnet.Status().Peers, m.acl)
 }
@@ -324,7 +329,7 @@ func listDevices(peers []mesh.Peer, acl *Access) []netDevice {
 			name = p.Host
 		}
 		d := netDevice{ID: p.ID, Name: name, Host: p.Host, Platform: p.Platform, Server: p.Platform == "server",
-			Online: p.Online, Folders: granted[p.ID]}
+			Online: p.Online, Folders: granted[p.ID], Space: p.Space, Other: p.Other}
 		if p.IP.IsValid() {
 			d.IP = p.IP.String()
 		}
@@ -341,6 +346,12 @@ func listDevices(peers []mesh.Peer, acl *Access) []netDevice {
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
+		if a.Other != b.Other {
+			return !a.Other
+		}
+		if a.Other && a.Space != b.Space {
+			return strings.ToLower(a.Space) < strings.ToLower(b.Space)
+		}
 		if a.Server != b.Server {
 			return a.Server
 		}

@@ -115,8 +115,10 @@ func wakeTo(hw net.HardwareAddr, bcast string, port int) error {
 }
 
 // serveWol — просьбы своих устройств: разбудить MAC в своей локалке или
-// выключиться самому.
-func serveWol(c net.Conn, _ mesh.Caller) {
+// выключиться самому. Разбудить может и устройство другого пространства
+// (инструмент — правила сервера его уже пустили), выключить — только своё
+// (ТЗ 66).
+func serveWol(c net.Conn, from mesh.Caller) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	var req struct {
@@ -128,7 +130,11 @@ func serveWol(c net.Conn, _ mesh.Caller) {
 	}
 	var err error
 	if req.Op == "shutdown" {
-		err = shutdownSelf()
+		if from.Own {
+			err = shutdownSelf()
+		} else {
+			err = errors.New("выключать это устройство может только устройство его пространства")
+		}
 	} else {
 		var hw net.HardwareAddr
 		if _, hw, err = normMAC(req.MAC); err == nil {

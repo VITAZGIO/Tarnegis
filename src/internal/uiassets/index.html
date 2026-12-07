@@ -247,6 +247,10 @@
                opacity:1;transition:opacity .35s ease}
   .copiedBadge.out{opacity:0}
   .devRow .nm{font:15px "Segoe UI",-apple-system,Roboto,sans-serif;overflow-wrap:anywhere}
+  /* ТЗ 66: значок пространства у устройства из другого пространства. */
+  .spc{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    vertical-align:middle;margin-left:6px;padding:0 7px;border-radius:9px;border:1px solid var(--line);
+    background:var(--card2);color:var(--dim);font:400 11.5px/1.5 "Segoe UI",-apple-system,Roboto,sans-serif}
   .devRow .rt{display:flex;flex-direction:column;align-items:flex-end;min-width:0;text-align:right}
   .devRow .dm,.devRow .ip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .devRow .dm{color:var(--accent);font-size:13px}
@@ -2415,6 +2419,7 @@ const I18N = {
       'это порт 8080 здесь (Docker, веб-панели, SSH). Выключи на устройствах, к которым ходить не нужно, — '+
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
+    mesh_space_other:'Другое пространство', mesh_space_unnamed:'другое',
     mesh_was:'раньше: {h}', mesh_busy:'имя занято другим устройством: {d}', mesh_busy_server:'имя занято сервером',
     mesh_click_copy_ip:'Нажми, чтобы скопировать адрес', mesh_grp_servers:'Серверы', copied_short:'Скопировано',
     to_top:'Наверх', dev_name:'Имя', dev_domain:'Домен', dev_domain_ip:'Домен · IP', mesh_no_peers:'Других устройств пока нет',
@@ -2829,6 +2834,7 @@ const I18N = {
     mesh_incoming_hint:'Then another device can open what listens here: e.g. "server.mesh:8080" is port 8080 on '+
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
+    mesh_space_other:'Another space', mesh_space_unnamed:'other',
     mesh_was:'was: {h}', mesh_busy:'name taken by another device: {d}', mesh_busy_server:'name taken by a server',
     mesh_click_copy_ip:'Click to copy the address', mesh_grp_servers:'Servers', copied_short:'Copied',
     to_top:'Top', dev_name:'Name', dev_domain:'Domain', dev_domain_ip:'Domain · IP', mesh_no_peers:'No other devices yet',
@@ -5229,6 +5235,7 @@ function renderMesh(st){
     row.title = tr('mesh_click_copy');
     row.innerHTML = '<span class="dot"></span><span class="nm"><div class="h"></div><div class="n"></div></span><span class="ip"></span>';
     row.querySelector('.h').textContent = p.host + '.mesh' + (p.self ? ' ' + tr('mesh_this') : '');
+    addSpaceBadge(row.querySelector('.h'), p);
     // Прямое соединение (минуя сервер) — с его задержкой.
     row.querySelector('.n').textContent = p.name + (p.direct ? ' · ' + tr('mesh_path_direct') +
       (p.directRttMs ? ' · ' + (p.directRttMs < 10 ? p.directRttMs.toFixed(1) : Math.round(p.directRttMs)) + ' ms' : '') : '') +
@@ -5303,6 +5310,7 @@ function devRow(p, alt){
   row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '\n');
   row.innerHTML = '<span class="nm"></span><span class="rt"><span class="dm"></span><span class="ip"></span></span>';
   row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '');
+  addSpaceBadge(row.querySelector('.nm'), p);
   if(p.was) dmNote(row, p);
   const dmEl = row.querySelector('.dm'), ipEl = row.querySelector('.ip');
   dmEl.textContent = dom;
@@ -5315,6 +5323,16 @@ function devRow(p, alt){
   row.onkeydown = ev => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); row.onclick(); } };
   ipEl.onclick = ev => { ev.stopPropagation(); copy(p.ip, ipEl); };
   return row;
+}
+// addSpaceBadge — значок пространства у устройства из другого пространства
+// (ТЗ 66). Своё и сеть без пространств — без значка.
+function addSpaceBadge(el, p){
+  if(!el || !p.other) return;
+  const b = document.createElement('span');
+  b.className = 'spc';
+  b.textContent = p.space || tr('mesh_space_unnamed');
+  b.title = tr('mesh_space_other') + (p.space ? ': ' + p.space : '');
+  el.appendChild(b);
 }
 // dmNote — под доменом строки таблицы тусклое «раньше: …» (ТЗ 62).
 function dmNote(row, p){

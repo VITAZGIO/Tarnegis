@@ -161,7 +161,7 @@ async function loadDevices(){
   }
   msg('');
   sel.innerHTML = `<option value="">${L('Выбери устройство…', 'Pick a device…')}</option>` +
-    devs.map(d => `<option value="${esc(d.ip)}"${d.online ? '' : ' disabled'}>${esc(d.name)}${d.online ? '' : ' (' + L('не в сети', 'offline') + ')'}</option>`).join('');
+    devs.map(d => `<option value="${esc(d.ip)}"${d.online ? '' : ' disabled'}>${esc(d.name + spaceTag(d))}${d.online ? '' : ' (' + L('не в сети', 'offline') + ')'}</option>`).join('');
   if(PEER && devs.some(d => d.ip === PEER)) sel.value = PEER;
   if(sel.value) openDevice(sel.value);
 }

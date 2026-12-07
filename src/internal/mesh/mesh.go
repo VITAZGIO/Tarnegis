@@ -203,6 +203,11 @@ type Peer struct {
 	Other bool `json:"other,omitempty"`
 }
 
+// Own — устройство из своего пространства (серверы тоже свои): с ним
+// работают плагины, которые делят данные (буфер, пароли, связь с
+// телефоном). Инструменты (удалённый стол, файлы, SSH) могут и к чужим.
+func (p Peer) Own() bool { return !p.Other }
+
 // ServerStatus — одно управляющее соединение с сервером сети.
 type ServerStatus struct {
 	Key string `json:"key"` // как его назвал хозяин (адрес из профиля)
@@ -301,6 +306,13 @@ type Client struct {
 	profiles []ProfileRef
 	// netCalls — просьбы «обновить сеть», ждущие ответа сервера (ТЗ 40).
 	netCalls map[string]chan wire
+	// inbound — «входящие» записи (ТЗ 65): устройства другого
+	// пространства, которым можно сюда. Их нет в status.Peers (spaces.go).
+	inbound map[string]inboundPeer
+	// spaceNoted — о каких устройствах уже сказали, что серверы расходятся.
+	spaceNoted map[string]bool
+	// staticDial — соединения клиента Static (тесты плагинов).
+	staticDial func(ip string, port int) (net.Conn, error)
 	// helloMu — по одному входу за раз: «кто ты» и hello двух соединений
 	// не должны перемешаться, иначе два пути к одному meshd выбьют друг
 	// друга раньше, чем станет понятно, что это один сервер.
@@ -468,6 +480,13 @@ type wirePeer struct {
 	On       []wireServer `json:"on,omitempty"`
 	Was      string       `json:"was,omitempty"`
 	Busy     string       `json:"busy,omitempty"`
+	// Пространства (ТЗ 65): Space, Other — как в Peer; In — «входящая»
+	// запись: устройство другого пространства, которому можно сюда, а
+	// отсюда к нему нельзя. Её не показывают и к ней не соединяются (см.
+	// inbound в spaces.go).
+	Space string `json:"space,omitempty"`
+	Other bool   `json:"other,omitempty"`
+	In    bool   `json:"in,omitempty"`
 }
 
 // wireServer — сервер в welcome и в отчёте op on.
@@ -491,7 +510,11 @@ type wireAd struct {
 	Acct bool   `json:"acct,omitempty"`
 }
 
-const protoVersion = 2
+// protoVersion — версия протокола клиента в hello (поле v). 3 — понимает
+// пространства (meshd «spacesProto», ТЗ 65/66): метки space/other и
+// «входящие» записи. 4 (односторонние прямые соединения) клиент не умеет —
+// не слать.
+const protoVersion = 3
 
 func send(conn net.Conn, m wire) error {
 	m.V = protoVersion
@@ -658,7 +681,15 @@ func (c *Client) loadState() {
 			continue
 		}
 		c.status.Peers = append(c.status.Peers, Peer{ID: p.ID, Name: p.Name, Host: p.Host, IP: ip, Platform: p.Platform,
-			OS: p.OS, Via: p.Via, LastSeen: p.LastSeen, Self: ip == self})
+			OS: p.OS, Via: p.Via, LastSeen: p.LastSeen, Self: ip == self, Space: p.Space, Other: p.Other})
+	}
+	// «Входящие» записи (ТЗ 65) — отдельно и без имён: в список они не
+	// попадают и после перезапуска.
+	c.inbound = map[string]inboundPeer{}
+	for _, p := range f.In {
+		if _, err := netip.ParseAddr(p.IP); err == nil {
+			c.inbound[p.IP] = inboundPeer{ID: p.ID, IP: p.IP}
+		}
 	}
 }
 
@@ -1287,13 +1318,23 @@ func (c *Client) setPeers(l *srvLink, list []wirePeer) {
 	now := time.Now().Unix()
 	for _, pr := range st.Peers {
 		cp := cachedPeer{ID: pr.ID, IP: pr.IP.String(), Host: pr.Host, Name: pr.Name, Platform: pr.Platform,
-			OS: pr.OS, Via: pr.Via, LastSeen: pr.LastSeen}
+			OS: pr.OS, Via: pr.Via, LastSeen: pr.LastSeen, Space: pr.Space, Other: pr.Other}
 		if pr.Online {
 			cp.LastSeen = now
 		}
 		cached = append(cached, cp)
 	}
-	removed := c.cache.setList(self, cached)
+	c.mu.Lock()
+	in := make([]cachedPeer, 0, len(c.inbound))
+	for _, r := range c.inbound {
+		cp := cachedPeer{ID: r.ID, IP: r.IP}
+		if r.Online {
+			cp.LastSeen = now
+		}
+		in = append(in, cp)
+	}
+	c.mu.Unlock()
+	removed := c.cache.setList(self, cached, in)
 	c.saveCache()
 	if p != nil && len(removed) > 0 {
 		p.forget(removed)
@@ -1310,11 +1351,17 @@ func (c *Client) rebuildLocked() {
 		live   bool // сведения от живого сервера, где оно на связи
 		names  []string
 		others map[string]string // серверы из его отчёта: id → имя
+		// Пространство (ТЗ 65). Серверы могут расходиться, пока правила не
+		// разошлись по сети: берём строже — «чужое», если так сказал хоть
+		// один (own — хоть один сказал «своё»).
+		space      string
+		other, own bool
 	}
 	defer c.updateStateLocked()
 	got := false
 	by := map[string]*entry{}
 	var order []string
+	inb := map[string]*inboundPeer{}
 	mine := map[string]bool{}
 	for _, l := range c.links {
 		if l.ctrl != nil && l.info.ID != "" {
@@ -1336,6 +1383,19 @@ func (c *Client) rebuildLocked() {
 				continue
 			}
 			live := l.ctrl != nil && wp.Online
+			if wp.In {
+				// «Входящая» запись: только чтобы принять, не показывать.
+				r := inb[wp.IP]
+				if r == nil {
+					r = &inboundPeer{IP: wp.IP}
+					inb[wp.IP] = r
+				}
+				if r.ID == "" {
+					r.ID = wp.ID
+				}
+				r.Online = r.Online || live
+				continue
+			}
 			e := by[wp.IP]
 			if e == nil {
 				e = &entry{others: map[string]string{}}
@@ -1365,6 +1425,14 @@ func (c *Client) rebuildLocked() {
 				e.live = true
 				e.names = append(e.names, lname)
 			}
+			if wp.Other {
+				e.other, e.space = true, wp.Space
+			} else {
+				e.own = true
+				if e.space == "" && !e.other {
+					e.space = wp.Space
+				}
+			}
 			for _, o := range wp.On {
 				e.others[o.ID] = o.Name
 			}
@@ -1377,11 +1445,28 @@ func (c *Client) rebuildLocked() {
 	if !got {
 		return
 	}
+	c.inbound = map[string]inboundPeer{}
+	for ip, r := range inb {
+		if by[ip] != nil {
+			// Один сервер показывает устройство, другой — только «входящим»:
+			// строже — не показывать.
+			c.spaceNoteLocked(ip, "один сервер показывает его, другой — нет; пока правила не сойдутся, оно скрыто")
+			delete(by, ip)
+		}
+		c.inbound[ip] = *r
+	}
 	peers := make([]Peer, 0, len(by))
 	for _, ip := range order {
 		e := by[ip]
+		if e == nil {
+			continue
+		}
 		p := e.p
 		p.Online = e.live
+		p.Space, p.Other = e.space, e.other
+		if e.other && e.own {
+			c.spaceNoteLocked(ip, "серверы расходятся в его пространстве; пока правила не сойдутся, оно считается чужим")
+		}
 		p.Servers = e.names
 		p.Self = p.IP == c.status.Self.IP
 		if p.Self {
@@ -1391,6 +1476,7 @@ func (c *Client) rebuildLocked() {
 				c.status.Self.Host = p.Host
 			}
 			c.status.Self.Was, c.status.Self.Busy = p.Was, p.Busy
+			c.status.Self.Space = p.Space
 		}
 		if !e.live && !p.Self {
 			for id, name := range e.others {
@@ -1603,6 +1689,9 @@ func (c *Client) Ping(dst netip.Addr) (time.Duration, error) {
 	if dst == self && self.IsValid() {
 		return 0, nil
 	}
+	if c.isInbound(dst.String()) {
+		return 0, errors.New("нет такого устройства")
+	}
 	if p != nil && !serverNodes.Contains(dst) {
 		if rtt, ok := p.ping(dst.String()); ok {
 			return rtt, nil
@@ -1732,12 +1821,17 @@ func (c *Client) DialPeer(target string) (net.Conn, error) {
 
 	c.mu.Lock()
 	self := c.status.Self.IP
+	_, inbound := c.inboundLocked(ip.String())
 	c.mu.Unlock()
+	if inbound {
+		// «Входящая» запись (ТЗ 65): оттуда сюда можно, отсюда туда — нет.
+		return nil, fmt.Errorf("в сети устройств нет %s", ip)
+	}
 	if ip == self {
 		// Сам к себе — незачем гонять через сервер.
 		if h := service(port); h != nil {
 			c.mu.Lock()
-			me := Caller{IP: self.String(), Host: c.status.Self.Host, ID: PeerID(c.cfg.DeviceID)}
+			me := Caller{IP: self.String(), Host: c.status.Self.Host, ID: PeerID(c.cfg.DeviceID), Own: true}
 			c.mu.Unlock()
 			return localService(h, me), nil
 		}
@@ -1746,6 +1840,9 @@ func (c *Client) DialPeer(target string) (net.Conn, error) {
 		return c.LocalDial(ctx, port)
 	}
 
+	if c.staticDial != nil {
+		return c.staticDial(ip.String(), port)
+	}
 	online := c.online()
 	if p := c.direct(); p != nil && !serverNodes.Contains(ip) {
 		// Есть прямой путь — по нему; нет — через сервер, а прямой ищем в
@@ -1894,29 +1991,36 @@ func (c *Client) incoming(l *srvLink, m wire) {
 		send(conn, wire{Op: "accept", Net: c.cfg.Key, Device: c.cfg.DeviceID, Call: m.Call, OK: false, Error: text})
 		conn.Close()
 	}
+	// Кто звонит — по адресу, который поставил meshd; у «входящей» записи
+	// (другое пространство) имени нет — в журнале только адрес.
+	id := m.FromID
+	if id == "" {
+		// Старый meshd (через этот сервер) id не ставит — по адресу из
+		// общего списка (его мог прислать другой сервер).
+		id = c.idOf(m.From)
+	}
+	who := c.caller(m.From, m.FromHost, id)
+	from := m.From
+	if who.Host != "" {
+		from = who.Host + Suffix
+	}
 	h := service(m.Port)
 	if h == nil && !c.cfg.AllowIncoming {
-		c.log("warn", fmt.Sprintf("Сеть устройств: %s%s → порт %d: отказано, входящие соединения выключены", m.FromHost, Suffix, m.Port))
+		c.log("warn", fmt.Sprintf("Сеть устройств: %s → порт %d: отказано, входящие соединения выключены", from, m.Port))
 		reject("устройство не принимает входящие соединения")
 		return
 	}
 	var local net.Conn
 	var err error
 	if h != nil {
-		// id звонящего ставит новый meshd; старый (через этот сервер) — нет,
-		// тогда по адресу из общего списка (его мог прислать другой сервер).
-		id := m.FromID
-		if id == "" {
-			id = c.idOf(m.From)
-		}
-		local = localService(h, Caller{IP: m.From, Host: m.FromHost, ID: id})
+		local = localService(h, who)
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		local, err = c.LocalDial(ctx, m.Port)
 		cancel()
 	}
 	if err != nil {
-		c.log("warn", fmt.Sprintf("Сеть устройств: %s%s → порт %d: на устройстве не удалось открыть порт: %v", m.FromHost, Suffix, m.Port, err))
+		c.log("warn", fmt.Sprintf("Сеть устройств: %s → порт %d: на устройстве не удалось открыть порт: %v", from, m.Port, err))
 		reject(fmt.Sprintf("на устройстве ничего не слушает порт %d", m.Port))
 		return
 	}
@@ -1930,7 +2034,7 @@ func (c *Client) incoming(l *srvLink, m wire) {
 		local.Close()
 		return
 	}
-	c.log("info", fmt.Sprintf("Сеть устройств: %s%s → порт %d этого устройства", m.FromHost, Suffix, m.Port))
+	c.log("info", fmt.Sprintf("Сеть устройств: %s → порт %d этого устройства", from, m.Port))
 	pump(conn, local)
 }
 

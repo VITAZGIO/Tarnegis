@@ -521,6 +521,12 @@ func (p *p2p) autoConnect() {
 		if peer.Self || !peer.Online || serverNodes.Contains(peer.IP) {
 			continue
 		}
+		if peer.Other {
+			// Другое пространство (ТЗ 65): meshd сводит напрямую, только если
+			// правила пускают в обе стороны; обычно — только через сервер.
+			// Сами не пробуем: попытку сделает соединение (DialPeer, в фоне).
+			continue
+		}
 		p.connect(peer.IP.String(), true)
 	}
 }
@@ -855,7 +861,7 @@ func (p *p2p) handleStream(peerIP string, conn quic.Connection, str quic.Stream)
 	var local net.Conn
 	var err error
 	if h != nil {
-		local = localService(h, Caller{IP: peerIP, Host: p.c.hostOf(peerIP), ID: p.c.idOf(peerIP)})
+		local = localService(h, p.c.caller(peerIP, "", ""))
 	} else {
 		ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 		local, err = p.c.LocalDial(ctx, port)

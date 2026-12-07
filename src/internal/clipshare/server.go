@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"sshtunnel/internal/mesh"
 )
 
 // Общий буфер на сервере (ТЗ 9): сервер — участник сети устройств, который
@@ -266,6 +268,8 @@ func (b *ServerBoard) missed(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		it.Out, it.Sent = false, 0
+		// Чьё — устройство решит само: чужое пространство оно не возьмёт.
+		it.FromID = mesh.PeerID(b.senders[it.ID])
 		out = append(out, it)
 	}
 	b.mu.Unlock()

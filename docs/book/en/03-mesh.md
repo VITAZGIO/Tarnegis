@@ -77,6 +77,12 @@ another server both devices share; direct connections notice nothing.
 - **Panel suggestions.** Servers suggested by panels are shown below the
   device list with an "Add profile" button: the address and network key are
   filled in, you enter the user and key yourself.
+- **Spaces.** The panel can split the network into spaces. A device sees
+  only its own space and the devices it is allowed to connect to; a device
+  from another space carries a badge with that space's name. Clipboard,
+  phone link, passwords, machine readings and other shared data stay inside
+  their own space. Remote desktop, files, SSH and wake-up also work with
+  devices of another space when the server rules allow it.
 
 ## If the server is unreachable
 

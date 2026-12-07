@@ -134,7 +134,8 @@ func startNodeWith(dir string, src source) *node {
 			return ctx
 		}}
 	go n.srv.Serve(n.ln)
-	mesh.Serve(Port, func(c net.Conn, from mesh.Caller) {
+	// Буфер — только своего пространства (ТЗ 66): чужой звонок закрывается.
+	mesh.ServeOwn(Port, func(c net.Conn, from mesh.Caller) {
 		select {
 		case n.ln.ch <- callerConn{c, from}:
 		case <-n.ln.done:
@@ -288,9 +289,13 @@ func (n *node) pullFrom(ip string) {
 		return
 	}
 	n.setServer(ip, true)
+	st := n.src.Status()
 	for _, it := range out.Items {
 		if it.ID == "" || n.h.has(it.ID) {
 			continue
+		}
+		if !ownSender(st, it.FromID) {
+			continue // копия из другого пространства (буфер сервера общий)
 		}
 		r, err := n.pull.Get(base + "/data?id=" + url.QueryEscape(it.ID))
 		if err != nil {
@@ -326,6 +331,23 @@ func (n *node) hasServer(ip string) bool {
 	return n.servers[ip]
 }
 
+// ownSender — запись с сервера от устройства id своего пространства. id
+// нет (старый хост плагинов) или устройства нет в списке: пока
+// пространств нет — берём, как раньше; есть — нет.
+func ownSender(st mesh.Status, id string) bool {
+	if id != "" {
+		if id == st.Self.ID {
+			return true
+		}
+		for _, p := range st.Peers {
+			if p.ID == id {
+				return p.Own()
+			}
+		}
+	}
+	return !mesh.HasSpaces(st)
+}
+
 // ErrTooBig — больше MaxBytes.
 var ErrTooBig = fmt.Errorf("больше %d МБ — для этого «Файлы устройства»", MaxBytes>>20)
 
@@ -354,8 +376,8 @@ func (n *node) push(it Item, data []byte) (Item, error) {
 	var mu sync.Mutex
 	sent := 0
 	for _, p := range st.Peers {
-		if p.Self || !p.Online {
-			continue
+		if p.Self || !p.Online || !p.Own() {
+			continue // чужое пространство (ТЗ 66) — своё буфер не делит
 		}
 		// Сервер — только тот, у которого есть общий буфер; в «скольким
 		// ушло» он не считается: это устройство, а не человек.

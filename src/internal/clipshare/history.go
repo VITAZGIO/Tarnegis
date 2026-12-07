@@ -61,6 +61,9 @@ type Item struct {
 	Sent    int    `json:"sent,omitempty"`    // скольким устройствам ушло
 	Gone    bool   `json:"gone,omitempty"`    // содержимое удалено (место)
 	Hash    string `json:"hash,omitempty"`
+	// FromID — PeerID устройства-источника; ставит буфер сервера (ТЗ 66),
+	// чтобы устройство взяло только записи своего пространства.
+	FromID string `json:"fromId,omitempty"`
 }
 
 type history struct {

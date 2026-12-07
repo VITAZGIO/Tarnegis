@@ -22,6 +22,11 @@ type Caller struct {
 	// ID — постоянный id устройства (PeerID): адрес и имя могут смениться,
 	// он — нет. Пусто — не узнать (старый meshd и устройства нет в списке).
 	ID string
+	// Own — звонящий из этого же пространства (ТЗ 66): есть в списке этого
+	// устройства и не «чужой» (или это оно само). Считает клиент по адресу
+	// звонящего, а не по его словам. Плагины, которые делят данные (буфер,
+	// пароли, связь с телефоном), чужих не принимают — см. ServeOwn.
+	Own bool
 }
 
 // PeerID — постоянный id устройства, который видят другие устройства
@@ -53,6 +58,22 @@ func Serve(port int, h ServiceFunc) {
 		return
 	}
 	services[port] = h
+}
+
+// ServeOwn — как Serve, но служба только для своего пространства: звонок
+// устройства из другого пространства (или не из списка) закрывается сразу.
+func ServeOwn(port int, h ServiceFunc) {
+	if h == nil {
+		Serve(port, nil)
+		return
+	}
+	Serve(port, func(conn net.Conn, from Caller) {
+		if !from.Own {
+			conn.Close()
+			return
+		}
+		h(conn, from)
+	})
 }
 
 func service(port int) ServiceFunc {

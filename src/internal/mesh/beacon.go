@@ -280,6 +280,13 @@ func (p *p2p) onBeacon(raw []byte, from net.Addr) {
 	// Только устройства из последнего списка meshd и с тем отпечатком, что
 	// пришёл через него: ключ сети есть и у убранных устройств.
 	pr, known := p.c.cache.peer(b.IP)
+	inbound := false
+	if !known {
+		// «Входящая» запись (ТЗ 65): звонить ей нельзя, но позвать её
+		// позвонить сюда — можно (ответный маяк в beaconAct).
+		pr, inbound = p.c.cache.inbound(b.IP)
+		known = inbound
+	}
 	if !known || pr.FP != b.FP {
 		return
 	}
@@ -297,16 +304,20 @@ func (p *p2p) onBeacon(raw []byte, from net.Addr) {
 		}
 		go func() {
 			if !p.measure(b.IP) {
-				p.beaconAct(self, b, addr)
+				p.beaconAct(self, b, addr, inbound, pr.Other)
 			}
 		}()
 		return
 	}
-	p.beaconAct(self, b, addr)
+	p.beaconAct(self, b, addr, inbound, pr.Other)
 }
 
-func (p *p2p) beaconAct(self string, b beacon, addr *net.UDPAddr) {
-	if self < b.IP {
+// beaconAct — звонить самому или ответить маяком. Обычно звонит меньший
+// адрес. С другим пространством (ТЗ 65) звонит только тот, кому можно:
+// «входящей» записи — никогда, чужому устройству из списка — всегда (оно
+// само позвонить сюда не может).
+func (p *p2p) beaconAct(self string, b beacon, addr *net.UDPAddr, inbound, other bool) {
+	if !inbound && (other || self < b.IP) {
 		go p.beaconDial(b.IP, b.FP, addr)
 		return
 	}
