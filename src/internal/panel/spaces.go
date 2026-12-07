@@ -463,8 +463,8 @@ type SpaceView struct {
 	Home bool   `json:"home,omitempty"`
 	// PluginsOpen — устройствам пространства доступны все серверные плагины.
 	PluginsOpen bool             `json:"pluginsOpen"`
-	Devices []SpaceViewEntry `json:"devices"`
-	Online  int              `json:"online"`
+	Devices     []SpaceViewEntry `json:"devices"`
+	Online      int              `json:"online"`
 }
 
 type SpaceViewEntry struct {

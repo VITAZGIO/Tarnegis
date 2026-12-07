@@ -887,9 +887,21 @@ function renderSpaces(){
         const n = sp.devices.length;
         const q = n ? fill('sp_del_move', {n, h: SPACES.home}) : fill('sp_del_confirm', {s: sp.name});
         if (!await appConfirm(q, t('sp_delete'))) return;
-        spCall('/api/access/space/delete', {name: sp.name, move: n > 0});
+        // Данные пространства на сервере (ТЗ 67): по умолчанию остаются.
+        const wipe = await appConfirm(t('sp_del_data'), t('sp_del_data_btn'));
+        spCall('/api/access/space/delete', {name: sp.name, move: n > 0, deleteData: wipe});
       });
       head.appendChild(del);
+      // Пространство прошлой версии: серверные плагины ему ещё закрыты.
+      if (!sp.pluginsOpen){
+        const op = el('button', 'btn ghost small', t('sp_open_plugins'));
+        op.type = 'button';
+        op.addEventListener('click', async () => {
+          if (!await appConfirm(fill('sp_open_plugins_confirm', {s: sp.name, h: SPACES.home}), t('sp_open_plugins'))) return;
+          spCall('/api/access/space/open-plugins', {name: sp.name});
+        });
+        head.appendChild(op);
+      }
     }
     row.appendChild(head);
     const list = el('div', 'sp-devs');
@@ -943,8 +955,11 @@ function devSpacePick(part, c){
     o.value = v;
     sel.appendChild(o);
   });
-  sel.value = sp.find(s => (c.groups || []).includes(s)) || '';
+  const was = sp.find(s => (c.groups || []).includes(s)) || '';
+  sel.value = was;
   sel.addEventListener('change', async () => {
+    const to = sel.value || ACCESS_RAW.home || t('dev_space_home');
+    if (!await appConfirm(fill('dev_space_move', {s: to}), t('dev_space_move_btn'))){ sel.value = was; return; }
     const r = await api('/api/access/space/move', {id: c.id, space: sel.value});
     if (!r.ok){ toast(errOf(r.data), 'err'); }
     await smReload();

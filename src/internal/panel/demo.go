@@ -45,12 +45,12 @@ const demoTick = 6 * time.Second
 const demoReturnAfter = 45 * time.Second
 
 type demoBackend struct {
-	mu      sync.Mutex
+	mu sync.Mutex
 	// panelNet — id сети панели (ТЗ 49); в показе это «Дом».
 	panelNet string
-	version string
-	started time.Time
-	rnd     *rand.Rand
+	version  string
+	started  time.Time
+	rnd      *rand.Rand
 	// look — тема и фон («Настройки» → «Вид»); stats — выдуманные показания
 	// «Мониторинга» (demo_stats.go).
 	look  PanelLook

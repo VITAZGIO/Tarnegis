@@ -8,8 +8,8 @@ package panel
 import (
 	"context"
 	"encoding/json"
-	"reflect"
 	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"

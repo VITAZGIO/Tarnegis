@@ -29,8 +29,10 @@ data**, the plugin log.
 There used to be a «Networks on the server» tab. It held the plugin data by
 network: folders, clipboard, backups, machine history. Now this data is on each
 plugin's page, one block per network. A plugin is available to every network of
-the server, but each network has its own data. Which devices may reach a plugin
-is decided by the **Access** rules.
+the server, but each network has its own data. Inside a network the shared
+clipboard, shared folder and machine history belong to each space separately
+(chapter «Spaces»). Which devices may reach a plugin is decided by the
+**Access** rules.
 
 The host works only when the device network is switched on on this server. While
 there is no network, or its service is too old, the plugins admit nobody. The
