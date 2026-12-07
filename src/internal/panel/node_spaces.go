@@ -69,13 +69,27 @@ func nodeSpaces(a AccessSettings, clients []Client, nets []MeshNetwork, st *node
 		if len(a.Spaces) == 0 && len(nn.Spaces) <= 1 {
 			continue
 		}
-		list := []NodeSpace{{ID: "", Name: a.homeName(), Home: true}}
+		home := a.homeName()
+		if home == "" {
+			home = defaultHome // пространства убраны, остались данные удалённых
+		}
+		list := []NodeSpace{{ID: "", Name: home, Home: true}}
 		idx := map[string]int{"": 0}
 		for _, sp := range a.Spaces {
 			idx[ids[sp]] = len(list)
 			list = append(list, NodeSpace{ID: ids[sp], Name: sp})
 		}
-		for _, u := range nn.Spaces {
+		spaces := nn.Spaces
+		if len(spaces) == 0 {
+			// Хост старый или пространств с данными нет — всё хозяйское.
+			u := nodeapi.SpaceUse{FilesBytes: nn.FilesBytes, Clipboard: nn.Clipboard}
+			if nn.Machines != nil {
+				u.MachinesBytes = nn.Machines.Bytes
+			}
+			u.UsedBytes = u.FilesBytes + u.Clipboard.Bytes + u.MachinesBytes
+			spaces = []nodeapi.SpaceUse{u}
+		}
+		for _, u := range spaces {
 			i, ok := idx[u.ID]
 			if !ok {
 				i = len(list)
