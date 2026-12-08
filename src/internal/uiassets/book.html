@@ -44,6 +44,50 @@
   .pager span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
   .foot{flex:none;text-align:center;padding:6px 14px 12px;font-size:12.5px}
   .foot a{cursor:pointer}
+
+  /* ТЗ 69 (дизайн ТЗ 70). Узкое окно и телефон — «Карточки»: раздел (h2 с
+     текстом) в своей карточке, крупные цифры шагов, пути меню цветом темы,
+     совет жёлтой плашкой. Широкое окно с разворотом — «Журнал»: засечки,
+     буквица, «ГЛАВА N» цветом темы, номера страниц по краям. */
+  .kicker{font-size:12px;color:var(--dim);margin:0 0 2px}
+  .ch h1{font-size:24px}
+  .ch b.path{color:var(--accent);font-weight:600}
+  .ch ol{list-style:none;padding-left:0;counter-reset:s}
+  .ch ol li{counter-increment:s;position:relative;padding-left:30px;margin:0 0 10px}
+  .ch ol li::before{content:counter(s);position:absolute;left:0;top:-1px;font-size:22px;font-weight:300;
+                    line-height:1;color:var(--accent)}
+  .ch .note{background:color-mix(in srgb,var(--warn) 12%,transparent);
+            border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:10px;
+            padding:8px 12px;margin:0 0 10px}
+  .ch .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px 6px;
+           margin:0 0 12px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  .ch .sec h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+  .ch .sec h2::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;
+                      background:var(--accent-muted);transform:rotate(45deg)}
+  .scroll .ch>*{max-width:640px;margin-left:auto;margin-right:auto}
+  .scroll .ch>.sec{margin-bottom:12px}
+
+  .spread .flow{font-size:14.5px;line-height:1.7;column-rule:1px solid var(--line)}
+  .spread .kicker{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:var(--accent)}
+  .spread .ch h1{font-family:Georgia,Cambria,"Times New Roman",serif;font-weight:400;font-size:28px;
+                 margin:2px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .spread .ch h1+p::first-letter{float:left;font-family:Georgia,serif;font-size:46px;line-height:.9;
+                                 padding:4px 8px 0 0;color:var(--accent)}
+  .spread .ch .sec{display:contents}
+  .spread .ch h2,.spread .ch .sec h2{display:block;font-family:Georgia,Cambria,serif;font-weight:400;
+                                     font-size:19px;margin:18px 0 6px}
+  .spread .ch .sec h2::before{content:none}
+  .spread .ch ol{list-style:decimal;padding-left:22px}
+  .spread .ch ol li{padding-left:0;margin:0 0 4px}
+  .spread .ch ol li::before{content:none}
+  .spread .ch b.path{color:inherit;font-weight:700}
+  .spread .ch .note{font-style:italic;color:var(--dim);background:none;border:0;
+                    border-left:2px solid var(--accent-muted);border-radius:0;padding:2px 0 2px 14px;margin:12px 0 8px}
+  .pnum{display:none}
+  .spread .pager{justify-content:space-between;padding:8px 36px}
+  .spread .pnum{display:block;font-family:Georgia,serif;flex:1}
+  .spread #pr{text-align:right}
+  .pmid{display:flex;align-items:center;gap:14px;min-width:0}
 </style>
 </head>
 <body>
@@ -75,6 +119,8 @@ function inline(s, q){
   let h = esc(s);
   h = h.replace(/`([^`]+)`/g, (_, c) => '<code>' + c + '</code>');
   h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  // Путь меню («Настройки → Мастер настройки») выделяется цветом темы.
+  h = h.replace(/<b>([^<]*→[^<]*)<\/b>/g, '<b class="path">$1</b>');
   h = h.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) =>
     /^https?:/.test(u) ? `<a href="#" data-ext="${u}">${t}</a>` : t);
   if(q) h = markText(h, q);
@@ -87,7 +133,10 @@ function markText(html, q){
 }
 function md(text, q){
   const out = [];
-  let para = [], list = null;
+  let para = [], list = null, sec = false;
+  // Раздел (h2 и всё до следующего h2/h1) — в своём блоке .sec: в узком окне
+  // это карточка, в развороте блок не виден.
+  const closeSec = () => { if(sec){ out.push('</div>'); sec = false; } };
   const flushPara = () => { if(para.length){ out.push('<p>' + inline(para.join(' '), q) + '</p>'); para = []; } };
   const flushList = () => { if(list){ out.push(`<${list.tag}>` + list.items.map(i => '<li>' + inline(i, q) + '</li>').join('') + `</${list.tag}>`); list = null; } };
   for(const raw of text.split('\n')){
@@ -96,7 +145,15 @@ function md(text, q){
     if(!line.trim()){ flushPara(); flushList(); continue; }
     if((m = line.match(/^(#{1,3})\s+(.*)$/))){
       flushPara(); flushList();
+      if(m[1].length < 3) closeSec();
+      if(m[1].length === 2){ out.push('<div class="sec">'); sec = true; }
       out.push(`<h${m[1].length}>` + inline(m[2], q) + `</h${m[1].length}>`);
+      continue;
+    }
+    // «> текст» — совет.
+    if((m = line.match(/^>\s?(.*)$/))){
+      flushPara(); flushList();
+      out.push('<div class="note">' + inline(m[1], q) + '</div>');
       continue;
     }
     if((m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/))){
@@ -110,7 +167,7 @@ function md(text, q){
     flushList();
     para.push(line.trim());
   }
-  flushPara(); flushList();
+  flushPara(); flushList(); closeSec();
   return out.join('');
 }
 
@@ -118,8 +175,8 @@ function md(text, q){
 function render(q){
   const r = $('reader');
   r.querySelectorAll('.scroll,.book,.pager').forEach(x => x.remove());
-  const html = BOOK.chapters.map(c =>
-    `<section class="ch" id="ch-${esc(c.id)}">${md(c.md, q)}</section>`).join('');
+  const html = BOOK.chapters.map((c, i) =>
+    `<section class="ch" id="ch-${esc(c.id)}"><div class="kicker">${L('Глава', 'Chapter')} ${i + 1}</div>${md(c.md, q)}</section>`).join('');
   if(!PAGED){
     const s = document.createElement('div');
     s.className = 'scroll';
@@ -149,8 +206,9 @@ function render(q){
     r.appendChild(b);
     const p = document.createElement('div');
     p.className = 'pager';
-    p.innerHTML = `<button class="ico" id="prev">${icon('chevron_left')}</button>
-      <span id="pno"></span><button class="ico" id="next">${icon('chevron_right')}</button>`;
+    // По краям — номера страниц разворота (видны только в развороте).
+    p.innerHTML = `<span class="pnum" id="pl"></span><div class="pmid"><button class="ico" id="prev">${icon('chevron_left')}</button>
+      <span id="pno"></span><button class="ico" id="next">${icon('chevron_right')}</button></div><span class="pnum" id="pr"></span>`;
     r.appendChild(p);
     $('prev').onclick = () => go(page - spread);
     $('next').onclick = () => go(page + spread);
@@ -168,6 +226,8 @@ function layout(){
   // открываем страницу, где он теперь, а не страницу с тем же номером.
   const anchor = f.dataset.step ? firstOnPage(f) : null;
   spread = f.clientWidth >= 860 ? 2 : 1;
+  // Класс ставится до замеров: у разворота свой шрифт, от него число страниц.
+  $('reader').classList.toggle('spread', spread === 2);
   const gap = 56;
   const w = Math.floor((f.clientWidth - gap * (spread - 1)) / spread);
   f.style.columnWidth = w + 'px';
@@ -192,6 +252,8 @@ function go(n){
   page -= page % spread;
   f.scrollLeft = page * Number(f.dataset.step);
   $('pno').textContent = L('стр. ', 'p. ') + (page + 1) + (spread > 1 && page + 2 <= pages ? '–' + (page + 2) : '') + L(' из ', ' of ') + pages;
+  $('pl').textContent = spread > 1 ? '— ' + (page + 1) + ' —' : '';
+  $('pr').textContent = spread > 1 && page + 2 <= pages ? '— ' + (page + 2) + ' —' : '';
   $('prev').disabled = page === 0;
   $('next').disabled = page + spread >= pages;
 }
