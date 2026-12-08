@@ -570,6 +570,14 @@ type directPin struct {
 
 func (s *sys) pinner() func(netip.Addr) func() { return s.pinDirect }
 
+// fastRoute — маршрут мимо адаптера к адресу имени «напрямую» (fast.go). На
+// Windows это тот же маршрут, что ставит pinDirect: он и так для всех
+// программ, переставляется при смене сети и снимается при выходе.
+func (s *sys) fastRoute(a netip.Addr) func() { return s.pinDirect(a) }
+
+// fastBlocked — на Windows маршрутам мимо адаптера ничто не мешает.
+func (s *sys) fastBlocked() bool { return false }
+
 // pinDirect ставит маршрут к адресу через настоящую сеть на время прямого
 // соединения (tunnel.Config.PinDirect). Привязки сокета к карте (IP_UNICAST_IF)
 // Windows бывает мало: при включённой точке доступа и других фильтрах система
@@ -633,6 +641,18 @@ func (s *sys) isServer(a netip.Addr) bool {
 
 // addPin ставит маршрут к адресу через роутер настоящей сети.
 func (s *sys) addPin(a netip.Addr) (pinnedRoute, bool) {
+	r, ok := s.pinTarget(a)
+	if !ok {
+		return pinnedRoute{}, false
+	}
+	if err := r.luid.AddRoute(r.dst, r.next, 0); err != nil {
+		return pinnedRoute{}, false
+	}
+	return r, true
+}
+
+// pinTarget — каким был бы маршрут к адресу через настоящую сеть сейчас.
+func (s *sys) pinTarget(a netip.Addr) (pinnedRoute, bool) {
 	s.mu.RLock()
 	up4, up6 := s.up4, s.up6
 	s.mu.RUnlock()
@@ -647,11 +667,7 @@ func (s *sys) addPin(a netip.Addr) (pinnedRoute, bool) {
 	if !next.IsValid() {
 		next = any
 	}
-	r := pinnedRoute{luid: winipcfg.LUID(up.luid), dst: netip.PrefixFrom(a, bits), next: next}
-	if err := r.luid.AddRoute(r.dst, r.next, 0); err != nil {
-		return pinnedRoute{}, false
-	}
-	return r, true
+	return pinnedRoute{luid: winipcfg.LUID(up.luid), dst: netip.PrefixFrom(a, bits), next: next}, true
 }
 
 func delPin(p *directPin) {
@@ -673,6 +689,14 @@ func (s *sys) setDirectPins(on bool) {
 	defer s.pinMu.Unlock()
 	s.pinOn = on
 	for a, p := range s.pins {
+		// Сеть та же — маршрут не трогаем: снять и поставить заново значит на
+		// миг увести живые соединения в адаптер (маршруты мимо адаптера,
+		// fast.go, живут долго и переживают каждое применение режима).
+		if on && p.refs > 0 && p.ok {
+			if want, ok := s.pinTarget(a); ok && want == p.route {
+				continue
+			}
+		}
 		delPin(p)
 		if on && p.refs > 0 {
 			p.route, p.ok = s.addPin(a)

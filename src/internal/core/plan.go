@@ -70,6 +70,10 @@ type VPNPlan struct {
 	// завести в адаптер: к ним идут через сеть устройств. Своя местная сеть
 	// сюда не попадает (HomeNet.Local) — она остаётся местной.
 	HomeRoutes []netip.Prefix
+	// FastDirect — к адресам имён «напрямую» ставить маршрут мимо адаптера
+	// (какие адреса — решает FastDirect): их трафик идёт ядром системы, без
+	// стека (ТЗ 68, этап 2).
+	FastDirect bool
 }
 
 // PlanOptions — что про систему знает платформа и что выбрано в настройках.
@@ -106,8 +110,34 @@ func PlanVPN(m Modes, o PlanOptions) VPNPlan {
 	p.DNSDomains = []string{MeshDomain}
 	p.PinServer = true
 	p.PinDirect = true
+	p.FastDirect = true
 	p.Share = o.ShareWanted
 	return p
+}
+
+// FastDirect — можно ли адрес a, в который разрешилось имя name, вести мимо
+// адаптера маршрутом через настоящую сеть — для всех программ сразу, без
+// стека и без решения по каждому соединению (ТЗ 68, этап 2). Да — только
+// если любое соединение к этому имени и адресу Decide и так повело бы
+// напрямую: обход включён, имя в «всегда напрямую», а ни имя, ни адрес не
+// в «всегда через сервер» (тот сильнее). Правила по программам «всегда
+// напрямую» не перебивают — им маршрут не мешает. Сеть устройств и
+// локальные имена — нет: у них свои пути.
+//
+// Общий адрес CDN, на который наш DNS выдавал и имя «через сервер», платформа
+// проверяет сама (она видит все ответы): такой адрес мимо адаптера не идёт.
+func FastDirect(r Rules, name string, a netip.Addr) bool {
+	n := strings.TrimSuffix(strings.ToLower(name), ".")
+	if !r.Bypass || r.Draining || n == "" || strings.HasSuffix(n, mesh.Suffix) {
+		return false
+	}
+	if !a.IsValid() || mesh.IsTarget(a.String()) || routing.IsLocalTarget(a.String()) || routing.IsLocalHost(n) {
+		return false
+	}
+	if r.Tunneled != nil && (r.Tunneled.Match(n) || r.Tunneled.Match(a.String())) {
+		return false
+	}
+	return r.Direct != nil && r.Direct.Match(n)
 }
 
 // DNSAnswer — чем отвечать на имя в нашем DNS.
