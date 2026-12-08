@@ -78,6 +78,12 @@
 //	            прямого пути в одну сторону не сводим: через сервер
 //	whois:      + "space"
 //
+// Домашняя сеть через устройство (с версии 12, ТЗ 68): устройство
+// объявляет сети, к которым даёт доступ, — → {"op":"lan","lan":["сеть/N"]}
+// (пустой список — снять). Своему пространству они приходят в peers[] как
+// "lan" (только пока устройство на связи). Доступ к самим адресам решает
+// устройство (своя служба в сети устройств), meshd только рассказывает.
+//
 // Клиенту старше устройств других пространств не шлём вовсе.
 //
 // Старый способ тоже работает: на «побочном» сервере meshd не запущен, его
@@ -154,8 +160,9 @@ const (
 	// устройств: учётным записям из policy.nomesh отказ (ТЗ 47); "10" —
 	// пространства: policy.spaces/home, группа "@home", список в одну
 	// сторону (ТЗ 65); "11" — постоянный id пространства (policy.spaceIds)
-	// и whois.spaceId для хоста плагинов (ТЗ 67).
-	version = "11"
+	// и whois.spaceId для хоста плагинов (ТЗ 67); "12" — объявление
+	// домашней сети устройства: op lan и peers[].lan (ТЗ 68).
+	version = "12"
 	// spacesProto — с этой версии протокола (hello.v) клиент понимает
 	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
 	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
@@ -315,6 +322,9 @@ type msg struct {
 	// хост плагинов кладёт данные пространства в свою папку. Пусто —
 	// пространство хозяина.
 	SpaceID string `json:"spaceId,omitempty"`
+	// Lan — сети, к которым устройство даёт доступ через себя (op lan,
+	// ТЗ 68); в peers[] — что объявило устройство.
+	Lan []string `json:"lan,omitempty"`
 }
 
 // profRef — сервер, для которого у устройства есть профиль, и цепочка
@@ -407,6 +417,9 @@ type peer struct {
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
 	In    bool   `json:"in,omitempty"`
+	// Lan — домашние сети, к которым устройство даёт доступ (ТЗ 68):
+	// только своему пространству и пока оно на связи.
+	Lan []string `json:"lan,omitempty"`
 }
 
 // ---------- состояние ----------
@@ -479,6 +492,7 @@ type device struct {
 	keepClaim   bool
 	ctrl        *ctrlConn
 	connectedAt time.Time
+	lan         []string     // объявленные домашние сети (op lan), до обрыва
 	direct      []directLink // прямые соединения (по отчёту устройства)
 	p2pBudget   int          // сколько предложений p2p осталось в эту минуту
 	p2pMinute   int64
@@ -829,6 +843,9 @@ func (s *server) peersLocked(n *network, me *device) []peer {
 		if marks {
 			p.Space, p.Other = s.policy.spaceName(d.User), s.policy.crossSpace(me.User, d.User)
 		}
+		if d != me && d.ctrl != nil && len(d.lan) > 0 && !s.policy.crossSpace(me.User, d.User) {
+			p.Lan = d.lan
+		}
 		for _, o := range d.On {
 			p.On = append(p.On, serverSeen{ID: o.ID, Name: o.Name})
 		}
@@ -1141,7 +1158,8 @@ func (s *server) control(conn net.Conn, m msg) {
 	d.claims = m.Since > 0
 	d.quiet = m.Quiet
 	d.proto = m.V
-	d.On = nil // новый клиент расскажет о других серверах заново (op on)
+	d.On = nil  // новый клиент расскажет о других серверах заново (op on)
+	d.lan = nil // и о домашних сетях (op lan)
 	s.aliasLocked(d, m.Alias, m.AliasT)
 	s.claimLocked(id, n, d, m.IP, m.Host, m.Since)
 	if d.FirstSeen.IsZero() {
@@ -1212,6 +1230,10 @@ func (s *server) control(conn net.Conn, m msg) {
 		}
 		if in.Op == "p2p" || in.Op == "p2pstat" {
 			s.p2pMessage(n, d, c, in)
+			return
+		}
+		if in.Op == "lan" {
+			s.lanMessage(n, d, c, in)
 			return
 		}
 		if in.Op == "echo" || in.Op == "echoreply" {
@@ -3544,6 +3566,47 @@ type directLink struct {
 }
 
 const p2pPerMinute = 30
+
+// maxLan — сколько домашних сетей устройство может объявить (ТЗ 68).
+const maxLan = 8
+
+// lanMessage — устройство объявило домашние сети, к которым даёт доступ
+// (op lan, ТЗ 68). Принимаются только обычные сети IPv4 (не адреса сети
+// устройств, не loopback, не весь интернет); список уходит другим
+// устройствам того же пространства.
+func (s *server) lanMessage(n *network, d *device, c *ctrlConn, in msg) {
+	list := cleanLan(in.Lan)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d.ctrl != c || strings.Join(list, ",") == strings.Join(d.lan, ",") {
+		return
+	}
+	d.lan = list
+	s.broadcastLocked(n)
+}
+
+// cleanLan — проверенный список сетей для op lan: «адрес/длина» IPv4 с
+// длиной от 8 до 32, приведённые к началу сети, без повторов.
+func cleanLan(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range in {
+		p, err := netip.ParsePrefix(strings.TrimSpace(v))
+		if err != nil || !p.Addr().Is4() || p.Bits() < 8 {
+			continue
+		}
+		p = p.Masked()
+		a := p.Addr()
+		if a.IsLoopback() || a.IsMulticast() || a.IsUnspecified() || p.Overlaps(netip.MustParsePrefix("198.18.0.0/15")) {
+			continue
+		}
+		if k := p.String(); !seen[k] && len(out) < maxLan {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
 
 func (s *server) p2pMessage(n *network, d *device, c *ctrlConn, in msg) {
 	s.mu.Lock()

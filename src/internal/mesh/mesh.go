@@ -201,6 +201,9 @@ type Peer struct {
 	// Other — устройство из другого пространства, чем это (ТЗ 65). Нет поля —
 	// старый meshd: всё своё.
 	Other bool `json:"other,omitempty"`
+	// Lan — домашние сети, к которым устройство даёт доступ через себя
+	// (ТЗ 68, meshd 12): только своего пространства и пока оно на связи.
+	Lan []string `json:"lan,omitempty"`
 }
 
 // Own — устройство из своего пространства (серверы тоже свои): с ним
@@ -342,6 +345,7 @@ type srvLink struct {
 	since    time.Time // когда соединение поднялось
 	sentOn   string    // последний отчёт op on этому серверу
 	sentProf string    // последний отчёт op profiles этому серверу
+	sentLan  string    // последний отчёт op lan этому серверу (ТЗ 68)
 	hold     string    // ждёт одобрения или заморожено на этом сервере
 	netVer   string    // версия сети по словам этого сервера (ТЗ 40)
 	mine     bool      // у устройства там роль «Моё устройство»
@@ -465,6 +469,10 @@ type wire struct {
 	Upd    bool   `json:"upd,omitempty"`
 	Force  bool   `json:"force,omitempty"`
 	Mine   bool   `json:"mine,omitempty"`
+
+	// Домашняя сеть через устройство (ТЗ 68): op lan — какие сети это
+	// устройство даёт через себя (пусто — ни одной).
+	Lan []string `json:"lan,omitempty"`
 }
 
 type wirePeer struct {
@@ -487,6 +495,8 @@ type wirePeer struct {
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
 	In    bool   `json:"in,omitempty"`
+	// Lan — объявленные домашние сети устройства (ТЗ 68).
+	Lan []string `json:"lan,omitempty"`
 }
 
 // wireServer — сервер в welcome и в отчёте op on.
@@ -536,6 +546,8 @@ var errDuplicate = errors.New("тот же сервер сети, что и др
 // пропал — они продолжают работать, сервер вернулся — не пересобираются.
 func (c *Client) Run(ctx context.Context) {
 	c.loadState()
+	lanJoin(c)
+	defer lanLeave(c)
 	if !c.cfg.NoDirect && c.cfg.Via != "" {
 		dir := c.stateDir()
 		cert, fp, err := loadIdentity(dir)
@@ -1015,6 +1027,7 @@ func (c *Client) session(ctx context.Context, l *srvLink) error {
 	l.ctrl, l.info, l.state, l.err, l.since = ctrl, info, "online", "", time.Now()
 	l.sentOn = "" // meshd забывает прежний отчёт при каждом hello
 	l.sentProf = ""
+	l.sentLan = ""
 	l.hold = welcome.Hold
 	l.ads = welcome.Servers
 	l.netAds, l.netSet = nil, false
@@ -1056,6 +1069,7 @@ func (c *Client) session(ctx context.Context, l *srvLink) error {
 	}
 	c.reportOn()
 	c.reportProfiles()
+	c.reportLAN()
 	c.netVersionFrom(l, welcome)
 	if welcome.Hold != "" {
 		c.log("warn", "Сеть устройств, сервер "+name+": "+holdNote(welcome.Hold))
@@ -1406,6 +1420,9 @@ func (c *Client) rebuildLocked() {
 				last, id := e.p.LastSeen, e.p.ID
 				e.p = Peer{ID: wp.ID, Name: wp.Name, Host: wp.Host, IP: ip, LastSeen: wp.LastSeen,
 					Platform: wp.Platform, OS: wp.OS, Via: wp.Via, Was: wp.Was, Busy: wp.Busy}
+				if live {
+					e.p.Lan = wp.Lan
+				}
 				if last > e.p.LastSeen {
 					e.p.LastSeen = last
 				}
@@ -1424,6 +1441,9 @@ func (c *Client) rebuildLocked() {
 			if live {
 				e.live = true
 				e.names = append(e.names, lname)
+				if len(e.p.Lan) == 0 {
+					e.p.Lan = wp.Lan
+				}
 			}
 			if wp.Other {
 				e.other, e.space = true, wp.Space

@@ -542,3 +542,18 @@ func (s *sys) apply(p core2.VPNPlan) error {
 func (s *sys) setShare(bool) {}
 func (s *sys) syncShare()    {}
 func (s *sys) beforeClose()  {}
+
+// addHomeRoute / delHomeRoute — маршрут домашней сети другого устройства в
+// адаптер (ТЗ 68, home.go).
+func (s *sys) addHomeRoute(p netip.Prefix) error {
+	if s.link == nil {
+		return errors.New("адаптера нет")
+	}
+	return netlink.RouteReplace(&netlink.Route{LinkIndex: s.link.Attrs().Index, Dst: prefixNet(p), Table: s.egressTable})
+}
+
+func (s *sys) delHomeRoute(p netip.Prefix) {
+	if s.link != nil {
+		_ = netlink.RouteDel(&netlink.Route{LinkIndex: s.link.Attrs().Index, Dst: prefixNet(p), Table: s.egressTable})
+	}
+}

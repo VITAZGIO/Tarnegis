@@ -714,6 +714,11 @@
   .grpIn{padding:0 2px 14px}
   .grpIn .row-link + .row-link{margin-top:8px}
   .grpIn .lbl2:first-child{margin-top:2px}
+  /* ТЗ 69: бывшее «Дополнительно» разложено по группам — подзаголовки и
+     отступы для пунктов, переехавших под переключатели и ссылки. */
+  .grpIn .sect:first-child{margin-top:2px}
+  .grpIn .seg + .chk-row{margin-top:12px}
+  #grpConn .lbl-row{margin-top:12px}
   @media (prefers-reduced-motion: reduce){ .grpBody,.grpHead .chev,.slideTrack{transition:none} }
 
   .verRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -743,6 +748,11 @@
                 padding:2px 9px;cursor:pointer;text-transform:none;letter-spacing:0}
   .xmode button.on{background:var(--card2);color:var(--text);font-weight:600}
   .saveBox{margin-top:24px;padding-bottom:4px}
+  /* ТЗ 69: в корне настроек «Перенос настроек» и «Сохранить» прижаты к низу
+     окна; окно ниже — они поднимаются к кнопкам разделов, а не уходят за край
+     (дальше обычная прокрутка). */
+  #viewSettings.on{display:flex;flex-direction:column}
+  #viewSettings>.xfer{margin-top:auto}
   /* «Сохранить» — единственная кнопка со скруглением: главное действие. */
   .saveBox .btn{width:100%;border-radius:10px;padding:11px 15px}
   .savedNote{display:block;margin-top:6px;text-align:center;min-height:16px}
@@ -1196,7 +1206,7 @@
 
     <div class="grp" id="grpTraffic">
       <button type="button" class="grpHead"><span class="t"><span data-i18n="sect_traffic">Трафик</span>
-        <span class="sub" data-i18n="grp_traffic_sub">Программы, сеть устройств, домены</span></span>
+        <span class="sub" data-i18n="grp_traffic_sub">Программы, сеть устройств, домены, раздача, адреса</span></span>
         <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="grpBody"><div><div class="grpIn">
         <button class="row-link" id="toFilter">
@@ -1208,12 +1218,41 @@
         <button class="row-link" id="toDomains">
           <span class="t"><span data-i18n="domains_title">Исключения доменов</span>
             <div class="v" id="domainsSummary"></div></span><span class="arr">›</span></button>
+        <div class="sect" id="trafficVpnSect" hidden data-i18n="app_sect_share">Раздача и адреса</div>
+        <div class="chk-row desk-only" id="hotspotRow" hidden>
+          <label class="chk"><input type="checkbox" id="hotspotVpn">
+            <span class="lbl" data-i18n="hotspot_vpn">Раздавать VPN на мобильную точку доступа</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="hotspot_vpn_note">Если этот компьютер раздаёт Wi-Fi (мобильная
+              точка доступа Windows), при включённом обходе подключённые телефоны и ноутбуки ходят в интернет
+              через сервер, как и сам компьютер. Галочка снята — им доступен только твой сервер (например, свой
+              VPN на телефоне), остальной интернет — нет. Включи точку доступа до обхода.</span></span></label>
+        </div>
+        <div class="chk-row desk-only" id="fakeIPRow" hidden>
+          <label class="chk"><input type="checkbox" id="fakeIP">
+            <span class="lbl" data-i18n="fake_ip">Подставные адреса (fake-IP)</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="fake_ip_note">Обычно программы получают настоящие адреса сайтов:
+              имена разрешает сервер, провайдер их не видит. С галочкой — как в старых версиях: на любое имя
+              выдаётся выдуманный адрес 198.18.x.x. Программы, которые проверяют адрес (нейросети с web_fetch,
+              NetBird), с ним не работают — для них список ниже.</span></span></label>
+        </div>
+        <div class="desk-only" id="realIPRow" hidden>
+          <div class="lbl-row" style="margin-top:8px">
+            <span class="hint" style="margin:0;font-size:12px" data-i18n="real_ip_hosts">Всегда настоящий адрес</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="real_ip_hosts_note">Имена, которым подставной адрес не выдаётся даже
+              с галочкой «Подставные адреса». Трафик к ним всё равно идёт по правилам — через сервер или
+              напрямую. .example.com — домен со всеми поддоменами.</span></span>
+          </div>
+          <textarea id="realIPHosts" rows="3" spellcheck="false" data-i18n-ph="real_ip_hosts_ph"></textarea>
+        </div>
       </div></div></div>
     </div>
 
     <div class="grp" id="grpLook">
       <button type="button" class="grpHead"><span class="t"><span data-i18n="sect_look">Оформление</span>
-        <span class="sub" data-i18n="grp_look_sub">Тема и фон</span></span>
+        <span class="sub" data-i18n="grp_look_sub">Тема, фон, главный экран</span></span>
         <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="grpBody"><div><div class="grpIn">
         <div class="lbl2" data-i18n="theme">Тема</div>
@@ -1229,12 +1268,16 @@
           <button type="button" data-v="code" data-i18n="bg_code">Код</button>
           <button type="button" data-v="author" data-i18n="bg_author">Автор</button>
         </div>
+        <div class="chk-row" id="showPickerRow" style="display:none">
+          <label class="chk"><input type="checkbox" id="showServerPicker">
+            <span class="lbl" data-i18n="show_picker">Показывать выбор сервера на главном экране</span></label>
+        </div>
       </div></div></div>
     </div>
 
     <div class="grp" id="grpLaunch">
       <button type="button" class="grpHead"><span class="t"><span data-i18n="sect_launch">Запуск</span>
-        <span class="sub" data-i18n="grp_launch_sub">Автозапуск, туннель и сеть устройств при запуске</span></span>
+        <span class="sub" data-i18n="grp_launch_sub">Автозапуск, туннель и сеть устройств при запуске, автообновление</span></span>
         <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="grpBody"><div><div class="grpIn">
       <span id="autoStartRow" hidden><input type="checkbox" id="autoStart"></span>
@@ -1271,17 +1314,65 @@
           <button type="button" data-v="last" data-i18n="start_last">Как при закрытии</button>
           <button type="button" data-v="off" data-i18n="start_off">Не включать</button>
         </div>
+        <!-- Автообновление по версии сети устройств (ТЗ 40): сохраняется сразу
+             (POST /api/update/auto), его может поменять и панель сервера. -->
+        <div class="chk-row" id="autoUpdateRow">
+          <label class="chk"><input type="checkbox" id="autoUpdate" checked>
+            <span class="lbl" data-i18n="adv_autoupdate">Автообновление</span></label>
+          <button class="qmark" id="auHelpBtn" data-i18n-title="more_info" title="Подробнее">?</button>
+        </div>
+        <div class="help" id="auHelp" hidden><p data-i18n="adv_autoupdate_help">Когда серверы сети устройств
+          уже обновились, программа обновится сама: скачает свой файл из релиза на GitHub, сверит контрольную сумму
+          и перезапустится. Сеть передаёт только номер версии, файл каждое устройство берёт само. Вниз не
+          обновляется. Снята галочка — вместо этого появится строка «Есть новая версия сети — обновить?».
+          Галочку может поменять и панель сервера; действует последняя правка.</p></div>
       </div></div></div>
     </div>
 
-    <div class="grp" id="grpMore">
-      <button type="button" class="grpHead"><span class="t"><span data-i18n="adv_title">Дополнительно</span>
-        <span class="sub" data-i18n="grp_more_sub">Локальная сеть, UDP, выбор сервера, журнал</span></span>
+    <div class="grp" id="grpConn">
+      <button type="button" class="grpHead"><span class="t"><span data-i18n="sect_conn">Соединение</span>
+        <span class="sub" data-i18n="grp_conn_sub">Тонкая настройка, выбор сервера, цепочка выхода, UDP, локальная сеть</span></span>
         <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="grpBody"><div><div class="grpIn">
         <button class="row-link" id="toAdvanced">
           <span class="t"><span data-i18n="adv_fine">Тонкая настройка соединения</span>
             <div class="v" id="advSummary">По умолчанию</div></span><span class="arr">›</span></button>
+        <div class="chk-row desk-only" id="autoPickRow" style="display:none">
+          <label class="chk"><input type="checkbox" id="autoPickFastest">
+            <span class="lbl" data-i18n="auto_pick_fastest">Подключаться к самому быстрому серверу</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="auto_pick_fastest_note">При подключении программа измерит
+              отклик всех серверов и выберет самый быстрый. Если он не поднимется или упадёт — перейдёт
+              на следующий по отклику, об этом будет видно в журнале. Возврат на выбранный вручную
+              сервер — кнопкой «Выбрать этот сервер» или при следующем подключении.</span></span></label>
+        </div>
+        <!-- Цепочка выхода (ТЗ 8): подключаемся к этому серверу, а в интернет
+             выходим через один-два следующих. Пустые селекты — «без цепочки».
+             Список заполняется из cfg.profiles, кроме самого правленого сервера
+             (см. fillProfileForm/renderExitChain). -->
+        <div class="lbl-row">
+          <span class="lbl" data-i18n="exit_via">Выход через</span>
+          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+            >?<span class="tip" data-i18n="exit_via_hint">Подключаемся к этому серверу, а в интернет выходим
+            только через указанный здесь (до двух подряд). Он недоступен — интернета нет: в обход, через
+            этот сервер, трафик не идёт. Сеть устройств цепочку не использует.</span></span>
+        </div>
+        <div class="exitChainRow">
+          <select id="exitHop1"></select>
+          <select id="exitHop2"></select>
+        </div>
+        <span class="hint" id="exitChainStatus" style="display:block;margin:4px 0 0"></span>
+        <div class="chk-row">
+          <label class="chk"><input type="checkbox" id="udpRelayEnabled">
+            <span class="lbl" data-i18n="udp_relay_enabled">Пробрасывать UDP (звонки, игры) через сервер</span></label>
+          <button class="qmark" id="udpRelayHelpBtn" data-i18n-title="more_info" title="Подробнее">?</button>
+        </div>
+        <div class="help" id="udpRelayHelp" hidden>
+          <p data-i18n="udp_relay_help">Звонки, игры и QUIC идут через ретранслятор UDP на сервере. Ставится
+            он один раз: в панели сервера или в мастере настройки VPS. Нет его или галочка снята — UDP
+            отбрасывается, мимо сервера не идёт: сайты открываются по TCP, а звонки могут не соединиться.
+            Действует сразу, без переподключения. Что прошло, что отброшено и почему — в журнале.</p>
+        </div>
         <div class="chk-row">
           <label class="chk"><input type="checkbox" id="localViaTunnel">
             <span class="lbl" data-i18n="local_via_tunnel">Локальную сеть тоже вести через сервер</span></label>
@@ -1295,121 +1386,49 @@
             сервера</b> — например, дотянуться до того, что слушает у него на
             localhost.</p>
         </div>
+      </div></div></div>
+    </div>
+
+    <div class="grp" id="grpMore">
+      <button type="button" class="grpHead"><span class="t"><span data-i18n="adv_title">Дополнительно</span>
+        <span class="sub" data-i18n="grp_more_sub">Нейросеть (MCP), вход по паролю, профили, журнал</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="grpBody"><div><div class="grpIn">
+        <div class="sect" data-i18n="app_sect_access">Управление и доступ</div>
+        <div class="chk-row desk-only">
+          <label class="chk"><input type="checkbox" id="mcpEnabled">
+            <span class="lbl" data-i18n="mcp_on">Управление нейросетью (MCP)</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="mcp_note">Нейросеть на этом компьютере (Claude Desktop, Claude Code)
+              сможет нажимать кнопки программы и менять правила через «ssh_tunnel.exe mcp». Только на этом
+              устройстве, наружу ничего не открывается. Как подключить — в Книге, глава «Команды и нейросеть».</span></span></label>
+        </div>
+        <div class="chk-row" id="uiLockRow" hidden>
+          <label class="chk"><input type="checkbox" id="uiLock">
+            <span class="lbl" data-i18n="ui_lock">Вход по паролю</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="ui_lock_note">Панель, открытую по локальной сети, сначала спросит
+              пароль. Пока пароль не задан — не спрашивает. Забыл — на сервере под root:
+              «ssh_tunnel_linux -reset-password» и перезапуск службы.</span></span></label>
+        </div>
+        <div class="chk-row" id="uiPassRow" hidden>
+          <input type="password" id="uiPass" autocomplete="new-password" style="flex:1;min-width:0"
+            data-i18n-ph="ui_pass_ph" placeholder="новый пароль">
+          <button class="btn" type="button" id="uiPassSet" data-i18n="ui_pass_set">Задать пароль</button>
+        </div>
+        <div class="hint" id="uiPassNote" hidden style="margin:-2px 0 6px"></div>
         <div class="chk-row">
-          <label class="chk"><input type="checkbox" id="udpRelayEnabled">
-            <span class="lbl" data-i18n="udp_relay_enabled">Пробрасывать UDP (звонки, игры) через сервер</span></label>
-          <button class="qmark" id="udpRelayHelpBtn" data-i18n-title="more_info" title="Подробнее">?</button>
+          <label class="chk"><input type="checkbox" id="appProfilesOn">
+            <span class="lbl" data-i18n="app_profiles_on">Профили приложения</span>
+            <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
+              >?<span class="tip" data-i18n="app_profiles_note">Несколько полных наборов настроек — серверы,
+              программы, галочки. Вверху настроек появится полоска «Профиль 1 +»: плюс создаёт новый профиль
+              с нуля, щелчок переключает, крестик удаляет. Удобно настроить профиль для другого человека и
+              отдать ему экспортом.</span></span></label>
         </div>
-    <div class="help" id="udpRelayHelp" hidden>
-      <p data-i18n="udp_relay_help">Звонки, игры и QUIC идут через ретранслятор UDP на сервере. Ставится
-        он один раз: в панели сервера или в мастере настройки VPS. Нет его или галочка снята — UDP
-        отбрасывается, мимо сервера не идёт: сайты открываются по TCP, а звонки могут не соединиться.
-        Действует сразу, без переподключения. Что прошло, что отброшено и почему — в журнале.</p>
-    </div>
-
-    <!-- Цепочка выхода (ТЗ 8): подключаемся к этому серверу, а в интернет
-         выходим через один-два следующих. Пустые селекты — «без цепочки».
-         Список заполняется из cfg.profiles, кроме самого правленого сервера
-         (см. fillProfileForm/renderExitChain). -->
-    <div class="lbl-row">
-      <span class="lbl" data-i18n="exit_via">Выход через</span>
-      <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-        >?<span class="tip" data-i18n="exit_via_hint">Подключаемся к этому серверу, а в интернет выходим
-        только через указанный здесь (до двух подряд). Он недоступен — интернета нет: в обход, через
-        этот сервер, трафик не идёт. Сеть устройств цепочку не использует.</span></span>
-    </div>
-    <div class="exitChainRow">
-      <select id="exitHop1"></select>
-      <select id="exitHop2"></select>
-    </div>
-    <span class="hint" id="exitChainStatus" style="display:block;margin:4px 0 0"></span>
-
-      <div class="chk-row desk-only" id="autoPickRow" style="display:none">
-        <label class="chk"><input type="checkbox" id="autoPickFastest">
-          <span class="lbl" data-i18n="auto_pick_fastest">Подключаться к самому быстрому серверу</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="auto_pick_fastest_note">При подключении программа измерит
-            отклик всех серверов и выберет самый быстрый. Если он не поднимется или упадёт — перейдёт
-            на следующий по отклику, об этом будет видно в журнале. Возврат на выбранный вручную
-            сервер — кнопкой «Выбрать этот сервер» или при следующем подключении.</span></span></label>
-      </div>
-      <div class="chk-row desk-only">
-        <label class="chk"><input type="checkbox" id="mcpEnabled">
-          <span class="lbl" data-i18n="mcp_on">Управление нейросетью (MCP)</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="mcp_note">Нейросеть на этом компьютере (Claude Desktop, Claude Code)
-            сможет нажимать кнопки программы и менять правила через «ssh_tunnel.exe mcp». Только на этом
-            устройстве, наружу ничего не открывается. Как подключить — в Книге, глава «Команды и нейросеть».</span></span></label>
-      </div>
-      <div class="chk-row" id="uiLockRow" hidden>
-        <label class="chk"><input type="checkbox" id="uiLock">
-          <span class="lbl" data-i18n="ui_lock">Вход по паролю</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="ui_lock_note">Панель, открытую по локальной сети, сначала спросит
-            пароль. Пока пароль не задан — не спрашивает. Забыл — на сервере под root:
-            «ssh_tunnel_linux -reset-password» и перезапуск службы.</span></span></label>
-      </div>
-      <div class="chk-row" id="uiPassRow" hidden>
-        <input type="password" id="uiPass" autocomplete="new-password" style="flex:1;min-width:0"
-          data-i18n-ph="ui_pass_ph" placeholder="новый пароль">
-        <button class="btn" type="button" id="uiPassSet" data-i18n="ui_pass_set">Задать пароль</button>
-      </div>
-      <div class="hint" id="uiPassNote" hidden style="margin:-2px 0 6px"></div>
-      <div class="chk-row">
-        <label class="chk"><input type="checkbox" id="appProfilesOn">
-          <span class="lbl" data-i18n="app_profiles_on">Профили приложения</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="app_profiles_note">Несколько полных наборов настроек — серверы,
-            программы, галочки. Вверху настроек появится полоска «Профиль 1 +»: плюс создаёт новый профиль
-            с нуля, щелчок переключает, крестик удаляет. Удобно настроить профиль для другого человека и
-            отдать ему экспортом.</span></span></label>
-      </div>
-      <div class="chk-row desk-only" id="hotspotRow" hidden>
-        <label class="chk"><input type="checkbox" id="hotspotVpn">
-          <span class="lbl" data-i18n="hotspot_vpn">Раздавать VPN на мобильную точку доступа</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="hotspot_vpn_note">Если этот компьютер раздаёт Wi-Fi (мобильная
-            точка доступа Windows), при включённом обходе подключённые телефоны и ноутбуки ходят в интернет
-            через сервер, как и сам компьютер. Галочка снята — им доступен только твой сервер (например, свой
-            VPN на телефоне), остальной интернет — нет. Включи точку доступа до обхода.</span></span></label>
-      </div>
-      <div class="chk-row desk-only" id="fakeIPRow" hidden>
-        <label class="chk"><input type="checkbox" id="fakeIP">
-          <span class="lbl" data-i18n="fake_ip">Подставные адреса (fake-IP)</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="fake_ip_note">Обычно программы получают настоящие адреса сайтов:
-            имена разрешает сервер, провайдер их не видит. С галочкой — как в старых версиях: на любое имя
-            выдаётся выдуманный адрес 198.18.x.x. Программы, которые проверяют адрес (нейросети с web_fetch,
-            NetBird), с ним не работают — для них список ниже.</span></span></label>
-      </div>
-      <div class="desk-only" id="realIPRow" hidden>
-        <div class="lbl-row" style="margin-top:8px">
-          <span class="hint" style="margin:0;font-size:12px" data-i18n="real_ip_hosts">Всегда настоящий адрес</span>
-          <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)"
-            >?<span class="tip" data-i18n="real_ip_hosts_note">Имена, которым подставной адрес не выдаётся даже
-            с галочкой «Подставные адреса». Трафик к ним всё равно идёт по правилам — через сервер или
-            напрямую. .example.com — домен со всеми поддоменами.</span></span>
-        </div>
-        <textarea id="realIPHosts" rows="3" spellcheck="false" data-i18n-ph="real_ip_hosts_ph"></textarea>
-      </div>
-      <div class="chk-row" id="showPickerRow" style="display:none">
-        <label class="chk"><input type="checkbox" id="showServerPicker">
-          <span class="lbl" data-i18n="show_picker">Показывать выбор сервера на главном экране</span></label>
-      </div>
+        <div class="sect desk-only" data-i18n="app_sect_log">Журнал</div>
         <label class="chk desk-only"><input type="checkbox" id="verbose">
           <span class="lbl" data-i18n="verbose">Подробный журнал</span></label>
-        <!-- Автообновление по версии сети устройств (ТЗ 40): сохраняется сразу
-             (POST /api/update/auto), его может поменять и панель сервера. -->
-        <div class="chk-row" id="autoUpdateRow">
-          <label class="chk"><input type="checkbox" id="autoUpdate" checked>
-            <span class="lbl" data-i18n="adv_autoupdate">Автообновление</span></label>
-          <button class="qmark" id="auHelpBtn" data-i18n-title="more_info" title="Подробнее">?</button>
-        </div>
-        <div class="help" id="auHelp" hidden><p data-i18n="adv_autoupdate_help">Когда серверы сети устройств
-          уже обновились, программа обновится сама: скачает свой файл из релиза на GitHub, сверит контрольную сумму
-          и перезапустится. Сеть передаёт только номер версии, файл каждое устройство берёт само. Вниз не
-          обновляется. Снята галочка — вместо этого появится строка «Есть новая версия сети — обновить?».
-          Галочку может поменять и панель сервера; действует последняя правка.</p></div>
       </div></div></div>
     </div>
 
@@ -1881,6 +1900,28 @@
     <div class="hint" id="meshState" style="margin:0 0 8px"></div>
     <div id="meshPeers"></div>
     <div id="meshAds"></div>
+
+    <!-- Домашняя сеть через устройство (ТЗ 68): всё — через /api/homelan. -->
+    <div id="homeLan" hidden>
+      <div class="peerSep" data-i18n="hl_title">Домашняя сеть</div>
+      <div id="hlShare">
+        <label class="chk"><input type="checkbox" id="hlOn">
+          <span class="lbl" data-i18n="hl_share">Дать доступ к домашней сети через это устройство</span> <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="hl_share_hint">Отмеченные устройства
+          смогут открывать адреса этой сети (все порты TCP), где бы они ни были. Новые устройства доступа не получают.</span></span></label>
+        <div id="hlShareBox" hidden>
+          <div class="field"><label for="hlNets" data-i18n="hl_nets">Сети через запятую</label>
+            <input type="text" id="hlNets" spellcheck="false" placeholder="192.168.50.0/24"></div>
+          <div class="hint" style="margin:0 0 4px" data-i18n="hl_allow">Каким устройствам можно:</div>
+          <div id="hlAllow"></div>
+          <div class="hint" data-i18n="hl_ip_warn">Службы домашней сети увидят подключение от этого устройства: правила по адресу, которые пускают его, пустят и отмеченные устройства.</div>
+        </div>
+        <div style="display:flex;gap:9px;align-items:center;margin:6px 0 10px">
+          <button class="btn" id="hlSave" data-i18n="save">Сохранить</button>
+          <span class="hint" id="hlNote" style="margin:0"></span>
+        </div>
+      </div>
+      <div id="hlOffers"></div>
+    </div>
   </div>
 
   <div class="view" id="viewAdvanced">
@@ -2438,6 +2479,20 @@ const I18N = {
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
     mesh_space_other:'Другое пространство', mesh_space_unnamed:'другое',
+    hl_title:'Домашняя сеть', hl_share:'Дать доступ к домашней сети через это устройство',
+    hl_share_hint:'Отмеченные устройства смогут открывать адреса этой сети (все порты TCP), где бы они ни были. '+
+      'Новые устройства доступа не получают.',
+    hl_nets:'Сети через запятую', hl_allow:'Каким устройствам можно:', hl_offline:'не в сети',
+    hl_no_devices:'В сети устройств пока нет других твоих устройств.',
+    hl_ip_warn:'Службы домашней сети увидят подключение от этого устройства: правила по адресу, которые пускают его, '+
+      'пустят и отмеченные устройства.',
+    hl_offer:'Домашняя сеть {n} через {d}',
+    hl_state_via:'Адреса этой сети идут через устройство.',
+    hl_state_home:'Это устройство сейчас в этой сети — адреса идут напрямую.',
+    hl_state_overlap:'Местная сеть здесь совпадает с домашней, а устройства рядом нет: адреса идут в местную сеть, до дома не дойдут.',
+    hl_state_offline:'Устройство сейчас не в сети или перестало давать доступ — адреса не откроются.',
+    hl_state_off:'',
+    hl_android_reconnect:'Новая сеть начнёт работать после переподключения VPN.',
     mesh_was:'раньше: {h}', mesh_busy:'имя занято другим устройством: {d}', mesh_busy_server:'имя занято сервером',
     mesh_click_copy_ip:'Нажми, чтобы скопировать адрес', mesh_grp_servers:'Серверы', copied_short:'Скопировано',
     to_top:'Наверх', dev_name:'Имя', dev_domain:'Домен', dev_domain_ip:'Домен · IP', mesh_no_peers:'Других устройств пока нет',
@@ -2563,9 +2618,11 @@ const I18N = {
       'был включён, когда программу закрыли или выключили компьютер. Сеть устройств настраивается '+
       'отдельно, строкой ниже.',
     start_on:'Включать', start_mesh:'Только сеть', start_last:'Как при закрытии', start_off:'Не включать',
-    grp_traffic_sub:'Программы, сеть устройств, домены', grp_look_sub:'Тема и фон',
-    grp_launch_sub:'Автозапуск, туннель и сеть устройств при запуске',
-    grp_more_sub:'Локальная сеть, UDP, выбор сервера, журнал',
+    grp_traffic_sub:'Программы, сеть устройств, домены, раздача, адреса', grp_look_sub:'Тема, фон, главный экран',
+    grp_launch_sub:'Автозапуск, туннель и сеть устройств при запуске, автообновление',
+    grp_more_sub:'Нейросеть (MCP), вход по паролю, профили, журнал',
+    sect_conn:'Соединение', grp_conn_sub:'Тонкая настройка, выбор сервера, цепочка выхода, UDP, локальная сеть',
+    app_sect_share:'Раздача и адреса', app_sect_access:'Управление и доступ', app_sect_log:'Журнал',
     mesh_start_mode:'Сеть устройств при запуске программы',
     mesh_start_note:'Отдельно от туннеля: можно поднимать только сеть устройств (машину видно с других '+
       'устройств, а её интернет идёт напрямую) или только туннель без сети. «Как при закрытии» — как было, '+
@@ -2853,6 +2910,20 @@ const I18N = {
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
     mesh_space_other:'Another space', mesh_space_unnamed:'other',
+    hl_title:'Home network', hl_share:'Give access to the home network through this device',
+    hl_share_hint:'Ticked devices can open addresses of this network (all TCP ports) from anywhere. '+
+      'New devices get no access by themselves.',
+    hl_nets:'Networks, comma-separated', hl_allow:'Which devices may use it:', hl_offline:'offline',
+    hl_no_devices:'There are no other devices of yours in the device network yet.',
+    hl_ip_warn:'Home services will see connections coming from this device: address rules that let it in will let '+
+      'the ticked devices in too.',
+    hl_offer:'Home network {n} via {d}',
+    hl_state_via:'Addresses of this network go through the device.',
+    hl_state_home:'This device is in that network now — addresses go directly.',
+    hl_state_overlap:'The local network here matches the home one and the device is not nearby: addresses go to the local network and will not reach home.',
+    hl_state_offline:'The device is offline or stopped giving access — addresses will not open.',
+    hl_state_off:'',
+    hl_android_reconnect:'A newly enabled network starts working after the VPN reconnects.',
     mesh_was:'was: {h}', mesh_busy:'name taken by another device: {d}', mesh_busy_server:'name taken by a server',
     mesh_click_copy_ip:'Click to copy the address', mesh_grp_servers:'Servers', copied_short:'Copied',
     to_top:'Top', dev_name:'Name', dev_domain:'Domain', dev_domain_ip:'Domain · IP', mesh_no_peers:'No other devices yet',
@@ -2976,9 +3047,11 @@ const I18N = {
     start_mode_note:'Unblocking — sites through the server. “As on exit” turns it on if it was on when '+
       'the app was closed or the computer was shut down. The device network has its own choice below.',
     start_on:'Turn on', start_mesh:'Devices only', start_last:'As on exit', start_off:'Keep off',
-    grp_traffic_sub:'Apps, device network, domains', grp_look_sub:'Theme and background',
-    grp_launch_sub:'Autostart, tunnel and device network on launch',
-    grp_more_sub:'Local network, UDP, server choice, log',
+    grp_traffic_sub:'Apps, device network, domains, sharing, addresses', grp_look_sub:'Theme, background, main screen',
+    grp_launch_sub:'Autostart, tunnel and device network on launch, auto-update',
+    grp_more_sub:'AI control (MCP), password sign-in, profiles, log',
+    sect_conn:'Connection', grp_conn_sub:'Fine-tuning, server choice, exit chain, UDP, local network',
+    app_sect_share:'Sharing and addresses', app_sect_access:'Control and access', app_sect_log:'Log',
     mesh_start_mode:'Device network when the app starts',
     mesh_start_note:'Separate from the tunnel: you can bring up only the device network (the machine is '+
       'reachable from your other devices while its internet goes direct) or only the tunnel without it. '+
@@ -3104,7 +3177,7 @@ Object.assign(I18N.ru, {
   log_app:'приложение',
   log_bypass:'напрямую', log_via_server:'через сервер',
   why_list:'в списке «напрямую»', why_default:'по умолчанию', why_local:'локальная сеть', why_app:'программа мимо VPN',
-  why_tunneled:'в списке «через сервер»', why_off:'обход выключен', why_mesh:'сеть устройств', why_forced:'только через сервер', why_mesh_off:'сеть устройств выключена',
+  why_tunneled:'в списке «через сервер»', why_off:'обход выключен', why_mesh:'сеть устройств', why_forced:'только через сервер', why_mesh_off:'сеть устройств выключена', why_home:'домашняя сеть через устройство',
   log_ms:'мс', log_dns:'DNS', log_conn:'соединение', log_pinned:'с маршрутом к адресу',
   log_why_tip:'Почему так и сколько ушло времени: DNS — разрешение имени, соединение — до ответа сайта (через сервер — открыть канал SSH).',
   log_bypass_tip:'по твоим правилам эта программа идёт напрямую, минуя туннель',
@@ -3157,7 +3230,7 @@ Object.assign(I18N.en, {
   log_app:'app',
   log_bypass:'direct', log_via_server:'via server',
   why_list:'in the «direct» list', why_default:'default', why_local:'local network', why_app:'app bypasses VPN',
-  why_tunneled:'in the «via server» list', why_off:'bypass is off', why_mesh:'device network', why_forced:'server only', why_mesh_off:'device network is off',
+  why_tunneled:'in the «via server» list', why_off:'bypass is off', why_mesh:'device network', why_forced:'server only', why_mesh_off:'device network is off', why_home:'home network via a device',
   log_ms:'ms', log_dns:'DNS', log_conn:'connect', log_pinned:'with a route to the address',
   log_why_tip:'Why this path and how long it took: DNS — name lookup, connect — until the site answered (via server — opening the SSH channel).',
   log_bypass_tip:'by your rules this app goes direct, bypassing the tunnel',
@@ -3916,7 +3989,7 @@ $('backFromFilter').onclick = () => show('viewApp');
 $('toFilter').onclick = () => show('viewFilter');
 $('backFromSelfCheck').onclick = () => show('viewMain');
 let meshFrom = 'viewApp';
-$('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); };
+$('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); loadHomeLan(true); };
 // Шестиугольник «Устройства» прокручивает вниз к списку, «Наверх» — обратно.
 $('toMeshMain').onclick = () => {
   $('devPage').hidden = false;
@@ -5216,7 +5289,95 @@ async function pollMesh(){
   try { st = await api('/api/mesh'); } catch(e) { return; }
   meshLast = st;
   renderMesh(st);
+  if(current === 'viewMesh') loadHomeLan(false);
 }
+
+// ---- Домашняя сеть через устройство (ТЗ 68) ----
+// Экран только показывает /api/homelan и шлёт «хочу»: что куда идёт, решает
+// ядро. hlDirty — человек правит доступ, свежий ответ его не перетирает.
+let hlDirty = false, hlLast = null;
+async function loadHomeLan(force){
+  let v;
+  try { v = await api('/api/homelan'); } catch(e) { return; }
+  if(!v || v.error) return;
+  hlLast = v;
+  renderHomeLan(v, force);
+}
+function renderHomeLan(v, force){
+  const offers = v.offers || [];
+  // Доступ дают домашние компьютеры, не телефон.
+  const canShare = !ANDROID;
+  $('homeLan').hidden = !(canShare || offers.length);
+  $('hlShare').hidden = !canShare;
+  if(canShare && (force || !hlDirty)){
+    hlDirty = false;
+    const sh = v.share || {};
+    $('hlOn').checked = !!sh.on;
+    $('hlNets').value = (sh.nets || []).join(', ');
+    $('hlShareBox').hidden = !sh.on;
+    const allow = new Set(sh.allow || []);
+    const box = $('hlAllow');
+    box.innerHTML = '';
+    (v.devices || []).forEach(d => {
+      const l = document.createElement('label');
+      l.className = 'chk';
+      const c = document.createElement('input');
+      c.type = 'checkbox';
+      c.dataset.id = d.id;
+      c.checked = allow.has(d.id);
+      c.onchange = () => { hlDirty = true; };
+      const t = document.createElement('span');
+      t.className = 'lbl';
+      t.textContent = d.name + (d.online ? '' : ' · ' + tr('hl_offline'));
+      l.append(c, t);
+      box.appendChild(l);
+    });
+    if(!(v.devices || []).length){
+      const e = document.createElement('div');
+      e.className = 'hint';
+      e.textContent = tr('hl_no_devices');
+      box.appendChild(e);
+    }
+  }
+  const ob = $('hlOffers');
+  ob.innerHTML = '';
+  offers.forEach(o => {
+    const l = document.createElement('label');
+    l.className = 'chk';
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.checked = !!o.use;
+    c.onchange = async () => {
+      const r = await fetch('/api/homelan', {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'},
+        body: JSON.stringify({use: {router: o.router, net: o.net, on: c.checked}})}).then(x => x.json()).catch(() => null);
+      if(r && !r.error) renderHomeLan(r, false);
+    };
+    const t = document.createElement('span');
+    t.className = 'lbl';
+    t.textContent = fillTr('hl_offer', {n: o.net, d: o.name || o.router});
+    l.append(c, t);
+    ob.appendChild(l);
+    if(o.use){
+      const h = document.createElement('div');
+      h.className = 'hint';
+      h.style.margin = '0 0 8px 26px';
+      h.textContent = tr('hl_state_' + o.state) + (ANDROID ? ' ' + tr('hl_android_reconnect') : '');
+      if(o.state === 'overlap' || o.state === 'offline') h.style.color = 'var(--warn, #c80)';
+      ob.appendChild(h);
+    }
+  });
+}
+$('hlOn').onchange = () => { hlDirty = true; $('hlShareBox').hidden = !$('hlOn').checked; };
+$('hlNets').oninput = () => { hlDirty = true; };
+$('hlSave').onclick = async () => {
+  const allow = [...$('hlAllow').querySelectorAll('input[data-id]')].filter(c => c.checked).map(c => c.dataset.id);
+  const nets = $('hlNets').value.split(/[\s,;]+/).filter(Boolean);
+  const r = await fetch('/api/homelan', {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'},
+    body: JSON.stringify({share: {on: $('hlOn').checked, nets, allow}})}).then(x => x.json()).catch(e => ({error: String(e)}));
+  if(r.error){ $('hlNote').textContent = r.error; return; }
+  $('hlNote').textContent = tr('saved');
+  renderHomeLan(r, true);
+};
 
 // natText — итог проверки NAT одной строкой (см. internal/mesh/natprobe.go).
 function natText(n){
@@ -6741,6 +6902,7 @@ async function refresh(){
   // DNS программы — тоже только у VPN-версии.
   $('fakeIPRow').hidden = !st.adBlock;
   $('realIPRow').hidden = !st.adBlock;
+  $('trafficVpnSect').hidden = !st.adBlock; // без этих трёх пунктов заголовок не нужен
   setState(st.state, detail);
   // Пока пользователь правит форму, обновление с сервера её не трогает —
   // иначе набранный, но ещё не сохранённый адрес затирался бы.
