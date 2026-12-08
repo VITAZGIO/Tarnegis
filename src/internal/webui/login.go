@@ -12,9 +12,11 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -105,7 +107,7 @@ func (s *Server) tokenOK(r *http.Request) bool {
 // Без ключа и без guard: это и есть дверь.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
-		http.Error(w, "запрещено", http.StatusForbidden)
+		s.deny(w, r)
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -188,3 +190,46 @@ func (s *Server) handleUIPass(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]bool{"ok": true, "set": req.Password != ""})
 }
+
+// deny — отказ (ТЗ 69). Страницы ждут JSON: без этого смена пароля падала
+// с «Unexpected token 'з'». login: true — гость из сети без сеанса при
+// включённом пароле (сеанс пропал при перезапуске службы): страница
+// спрашивает вход и повторяет запрос (pages.js: apiFetch). Страница плагина
+// (/addons/…, открывается во фрейме или окне) получает маленькую страницу
+// входа: спросит пароль и перезагрузится уже с сеансом.
+func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
+	login := sameOrigin(r) && !s.hasToken(r) && s.openLocal && isLocalClient(r.RemoteAddr) &&
+		s.lockOn() && !s.sessionOK(r)
+	w.Header().Set("Cache-Control", "no-store")
+	if login && r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/addons/") {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		io.WriteString(w, loginPage)
+		return
+	}
+	msg := "запрещено"
+	en := r.URL.Query().Get("lang") == "en"
+	switch {
+	case login && en:
+		msg = "sign-in required"
+	case login:
+		msg = "нужен вход в панель"
+	case en:
+		msg = "forbidden"
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": msg, "login": login})
+}
+
+// loginPage — вместо страницы плагина, пока гость не вошёл: вход из
+// pages.js (тот же, что у всех страниц), после входа — та же страница.
+const loginPage = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarnegis</title>
+<link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/pages.css">
+</head><body><script src="/pages.js"></script>
+<script>loginGate().then(ok => { if(ok) location.reload(); });</script>
+</body></html>
+`

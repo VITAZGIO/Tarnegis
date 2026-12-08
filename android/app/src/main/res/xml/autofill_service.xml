@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Пароли» → автозаполнение (ТЗ 69). Эти браузеры не отдают поля
+     сторонней службе сами; Android включает для них режим совместимости и
+     передаёт службе поля страницы и её адрес. Chrome 135+ умеет и сам — если
+     в его настройках выбрано «Автозаполнение через другую службу». -->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android">
+    <compatibility-package android:name="com.android.chrome" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.chrome.beta" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.chrome.dev" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.chrome.canary" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.yandex.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.yandex.browser.beta" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.yandex.browser.lite" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="ru.yandex.searchplugin" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.microsoft.emmx" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.opera.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.opera.browser.beta" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.opera.mini.native" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.opera.gx" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.brave.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.vivaldi.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.sec.android.app.sbrowser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.duckduckgo.mobile.android" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.kiwibrowser.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.mi.globalbrowser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.android.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.transsion.phoenix" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.UCMobile.intl" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.ecosia.android" android:maxLongVersionCode="10000000000" />
+</autofill-service>

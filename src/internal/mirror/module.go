@@ -40,7 +40,7 @@ func init() {
 	addons.Register("mirror", func() addons.Module { return &module{} })
 	addons.RegisterRoutes("mirror",
 		addons.Route{Path: "/api/mirror", Methods: "GET, POST",
-			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>».",
+			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>». GET ?only=progress — только ход подключённых: {subs:[{id,state,progress}]} (для частого опроса во время синхронизации).",
 			H:    handleAPI},
 		addons.Route{Path: "/api/mirror/dirs", Methods: "GET",
 			Desc: "Дерево раздаваемой папки по индексу сервера ?id=hub:<id>[&p=<папка>][&q=<поиск>]: {items:[{name,path,dir,count,size}],more,dirs:[…]} — дети папки p (поиск q — по всей папке), папки первыми.",
@@ -1077,7 +1077,37 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.URL.Query().Get("only") == "progress" {
+		writeJSON(w, m.progress())
+		return
+	}
 	writeJSON(w, m.state())
+}
+
+// progress — только ход подключённых папок (ТЗ 69): страница спрашивает его
+// раз в секунду, пока идёт синхронизация. Без подсчёта файлов, снимков и
+// найденных серверов — дёшево.
+func (m *module) progress() map[string]any {
+	type item struct {
+		ID       string    `json:"id"`
+		State    string    `json:"state"`
+		Progress *Progress `json:"progress"`
+	}
+	m.mu.Lock()
+	reps := map[string]*Replica{}
+	for id, r := range m.subs {
+		reps[id] = r.rep
+	}
+	m.mu.Unlock()
+	out := []item{}
+	for id, rep := range reps {
+		if rep == nil {
+			continue
+		}
+		st := rep.Status()
+		out = append(out, item{id, st.State, st.Progress})
+	}
+	return map[string]any{"subs": out}
 }
 
 // handleDirs — подпапки раздаваемой папки (выбор записываемых, ТЗ 61).
