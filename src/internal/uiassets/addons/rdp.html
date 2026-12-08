@@ -119,6 +119,12 @@
     <div class="bar" style="margin-top:8px"><button class="btn primary" id="fAdd"></button><button class="btn" id="fCancel" hidden></button><span class="hint" id="note"></span></div>
   </details>
   <div class="card" id="list"></div>
+  <!-- Группа синхронизации (ТЗ 68): список машин, общий со своими устройствами. -->
+  <details class="card fold" id="syncFold">
+    <summary><span class="mi" style="--i:url(/icons/sync.svg)"></span><b id="syncT"></b> <span class="hint" id="syncS"></span><span class="mi chev" style="--i:url(/icons/keyboard_arrow_down.svg)"></span></summary>
+    <div class="hint" id="syncH" style="margin:6px 0"></div>
+    <div id="syncBox" style="display:flex;flex-direction:column;gap:8px"></div>
+  </details>
 </div>
 
 <div class="wrap over" id="pick" hidden>
@@ -856,6 +862,58 @@ $('lPhoto').textContent = L('Компьютер для файлов', 'Computer 
 $('fSec').innerHTML = [['', L('авто', 'auto')], ['nla', 'NLA'], ['tls', 'TLS'], ['rdp', 'RDP']].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
 $('relayT').textContent = L('Настройка ретранслятора', 'Relay settings');
 $('addT').textContent = L('Добавить устройство', 'Add a device');
+$('syncT').textContent = L('Общий список с устройствами', 'List shared with your devices');
+setTip($('syncH'), L('Заполнил на одном устройстве — тот же список на всех своих.', 'Fill it on one device — the same list on all of yours.'),
+  L('Группа делится всем списком машин по сети устройств. При создании группы или входе в неё машины этого устройства уходят в группу, при выходе машины группы остаются здесь. Пароли не делятся: у каждого устройства свои. Выключенное устройство догоняет, когда вернётся в сеть.',
+    'The group shares the whole machine list over the device network. When you create or join a group, this device’s machines go into it; when you leave, the group’s machines stay here. Passwords are not shared: each device keeps its own. A device that was off catches up when it is back online.'));
+$('syncFold').addEventListener('toggle', () => { if($('syncFold').open) drawSync(); });
+
+// Группа синхронизации машин (/api/syncgroups, kind rdp).
+async function syncOp(body){
+  const r = await api('/api/syncgroups', Object.assign({kind: 'rdp'}, body)).catch(e => ({error: String(e)}));
+  if(r && r.error) $('syncS').textContent = r.error;
+  return r;
+}
+async function drawSync(list){
+  const box = $('syncBox');
+  const v = await api('/api/syncgroups?kind=rdp').catch(() => null);
+  box.innerHTML = '';
+  if(!v || !v.groups) return;
+  const g = v.groups[0];
+  $('syncS').textContent = g ? g.name : '';
+  if(g){
+    const who = g.members.map(m => (m.online ? '● ' : '○ ') + (m.self ? L('это устройство', 'this device') : (m.name || m.id))).join(', ');
+    box.innerHTML = `<div class="hint">${esc(L('Группа', 'Group'))} <b>${esc(g.name)}</b> · ${esc(L('машин', 'machines'))}: ${g.count}<br>${esc(who)}</div>
+      <div class="bar"><button class="btn" id="syncLeave">${esc(L('Выйти из группы', 'Leave the group'))}</button></div>`;
+    $('syncLeave').onclick = async () => { await syncOp({op: 'leave', id: g.id}); await load(); drawSync(); };
+    return;
+  }
+  if(v.mesh === 'off'){ box.innerHTML = `<div class="hint">${esc(L('Нужна включённая сеть устройств.', 'Turn on the device network first.'))}</div>`; return; }
+  box.innerHTML = `<div class="bar"><input id="syncName" placeholder="${esc(L('Имя группы', 'Group name'))}">
+      <button class="btn" id="syncCreate">${esc(L('Создать группу', 'Create group'))}</button>
+      <button class="btn" id="syncJoin">${esc(L('Подключиться к группе', 'Join a group'))}</button></div><div class="bar" id="syncList"></div>`;
+  $('syncCreate').onclick = async () => {
+    const r = await syncOp({op: 'create', name: $('syncName').value});
+    if(r && !r.error){ await load(); drawSync(); }
+  };
+  $('syncJoin').onclick = async () => {
+    $('syncJoin').disabled = true;
+    const r = await syncOp({op: 'available'});
+    drawSync(r && !r.error ? (r.available || []) : null);
+  };
+  if(!list) return;
+  if(!list.length){ $('syncList').innerHTML = `<span class="hint">${esc(L('Своих устройств с такими группами сейчас в сети нет.', 'None of your devices with such groups is online now.'))}</span>`; return; }
+  list.forEach(a => {
+    const b = document.createElement('button');
+    const owner = (a.members.find(m => m.id === a.owner) || {}).name || '';
+    b.className = 'btn'; b.textContent = '+ ' + a.name + (owner ? ' · ' + owner : '') + ' · ' + a.count;
+    b.onclick = async () => {
+      const r = await syncOp({op: 'join', id: a.id, via: a.via});
+      if(r && !r.error){ await load(); drawSync(); }
+    };
+    $('syncList').appendChild(b);
+  });
+}
 $('wolT').textContent = L('Пробуждение (Wake-on-LAN)', 'Wake-on-LAN');
 setTip($('wolH'), L('По желанию. Включить машину по сети.', 'Optional. Turn the machine on over the network.'),
   L('Запись видят все твои устройства сети, а «Разбудить» шлёт пакет со всех сразу — поэтому машину можно включить и не из дома: пакет отправит устройство рядом с ней. На самой машине Wake-on-LAN включают в BIOS и в свойствах сетевой карты.',

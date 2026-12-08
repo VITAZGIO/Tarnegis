@@ -159,7 +159,7 @@ func New(cfg config.Config) *App {
 		cfg:      cfg,
 		sys:      sysproxy.NewManager(config.Dir()),
 		policy:   routing.New(routing.Mode(active.FilterMode), active.FilterApps),
-		direct:   routing.NewDirectList(active.DirectHosts),
+		direct:   routing.NewDirectList(sharedDirect(active.DirectHosts)),
 		tunneled: routing.NewDirectList(active.TunnelHosts),
 		seenApps: map[string]struct{}{},
 	}
@@ -177,6 +177,7 @@ func New(cfg config.Config) *App {
 		Changed:   a.publishState,
 		ErrorKind: errorKind,
 	})
+	a.watchShared()
 	go a.collectSeenApps()
 	if cfg.Device != nil {
 		a.startDeviceLoop()
@@ -273,7 +274,7 @@ func (a *App) SetConfig(cfg config.Config) (string, error) {
 
 	active := cfg.Active()
 	a.policy.Set(routing.Mode(active.FilterMode), active.FilterApps)
-	a.direct.Set(active.DirectHosts)
+	a.direct.Set(sharedDirect(active.DirectHosts))
 	a.tunneled.Set(active.TunnelHosts)
 	if tun != nil {
 		tun.SetPolicy(a.policy)

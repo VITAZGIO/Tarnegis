@@ -60,6 +60,14 @@ Remote Desktop must be on in Windows (Settings → System → Remote Desktop;
 Windows Pro). If you see «wrong security type», try another «Security» in the
 entry.
 
+### One list on all devices
+
+«List shared with your devices» at the bottom of the page: create a group on
+one device and join it on the others — the machine list becomes the same
+everywhere. Your machines go into the group, and when you leave the group the
+machines stay on the device. Passwords are not shared: «Remember» works only on
+the device where you ticked it.
+
 ## In a session
 
 - **⌨** — on-screen keyboard (tap to open, tap again to hide). What you type

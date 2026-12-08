@@ -89,7 +89,10 @@ type Tunnel struct {
 	// смене режима).
 	pool   *core.FakePool
 	direct *routing.DirectList
-	block  *core.BlockList
+	// directOwn — свой список «всегда напрямую»; в direct к нему добавлены
+	// записи групп синхронизации (ТЗ 68, этап 3).
+	directOwn []string
+	block     *core.BlockList
 	// tunneled — «всегда через сервер» (см. SetTunnelHosts).
 	tunneled *routing.DirectList
 
@@ -164,6 +167,7 @@ func NewTunnel() *Tunnel {
 	// дополнительным приложениям.
 	devnet.Set(devnetSrc{t})
 	homelan.SetLog(logf)
+	t.watchShared()
 	return t
 }
 
@@ -226,7 +230,8 @@ func (t *Tunnel) Configure(
 	if t.direct == nil {
 		t.direct = routing.NewDirectList(nil)
 	}
-	t.direct.Set(routing.SplitEntries(directHosts))
+	t.directOwn = routing.SplitEntries(directHosts)
+	t.direct.Set(withShared(t.directOwn))
 	t.block = block
 	t.cfg = tunnel.Config{
 		Host:            host,
@@ -851,7 +856,8 @@ func (t *Tunnel) UpdateRouting(directHosts string, localViaTunnel bool) {
 	if t.direct == nil {
 		t.direct = routing.NewDirectList(nil)
 	}
-	t.direct.Set(routing.SplitEntries(directHosts))
+	t.directOwn = routing.SplitEntries(directHosts)
+	t.direct.Set(withShared(t.directOwn))
 	t.cfg.Direct = t.direct
 	t.cfg.LocalViaTunnel = localViaTunnel
 	tun, direct := t.core, t.direct
