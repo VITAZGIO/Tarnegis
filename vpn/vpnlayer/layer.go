@@ -32,6 +32,9 @@ type Layer struct {
 	// current — туннель, куда сейчас идут соединения из адаптера.
 	current atomic.Pointer[tunnel.Tunnel]
 
+	// fast — маршруты мимо адаптера к адресам имён «напрямую» (fast.go).
+	fast fastRoutes
+
 	mu     sync.Mutex
 	direct *routing.DirectList
 	// fakeIP, realIP — чем отвечает наш DNS (галочка «Подставные адреса» и
@@ -96,7 +99,14 @@ func (l *Layer) SetNetworkHook(f func()) {
 
 // New готовит слой. Адаптер появится только при подключении.
 func New(bus *events.Bus) *Layer {
-	return &Layer{bus: bus, sys: newSys(bus), block: core.NewBlockList(nil, nil), realIP: routing.NewDirectList(nil)}
+	l := &Layer{bus: bus, sys: newSys(bus), block: core.NewBlockList(nil, nil), realIP: routing.NewDirectList(nil)}
+	l.fast.route = l.sys.fastRoute
+	l.fast.logf = bus.Infof
+	l.fast.allow = func(name string, a netip.Addr) bool {
+		t := l.current.Load()
+		return t != nil && !l.sys.fastBlocked() && core2.FastDirect(t.Rules(), name, a)
+	}
+	return l
 }
 
 // Prepare вызывается перед созданием каждого туннеля.
@@ -107,6 +117,7 @@ func (l *Layer) Prepare(cfg *tunnel.Config) {
 	cfg.SocksAddr, cfg.HTTPAddr = "", ""
 	cfg.ProtectSocket = l.sys.protect
 	cfg.PinDirect = l.sys.pinner()
+	cfg.OnDirectNames = l.fast.direct
 	cfg.Resolver = l.resolver()
 	cfg.TunProcessRules = true
 	// Контейнеры Docker «через сервер» (Linux): стек узнаёт их по адресу
@@ -150,6 +161,10 @@ func (l *Layer) Apply(tun *tunnel.Tunnel, p config.Profile, m core2.Modes, h cor
 	if err := l.sys.apply(plan); err != nil {
 		return err
 	}
+	// Правила могли смениться: снять маршруты мимо адаптера, которым они
+	// больше не позволяют.
+	l.fast.setOn(plan.FastDirect)
+	l.fast.sweep()
 	if h.ResetFakeIP && l.pool != nil {
 		l.pool.Reset()
 	}
@@ -266,6 +281,7 @@ func (l *Layer) bringDown() {
 	// Сначала адаптер, потом всё остальное (запрет DNS, настройки DNS
 	// системы): наоборот на долю секунды открылось бы окно, когда DNS ещё
 	// смотрит в адаптер, а защиты уже нет.
+	l.fast.setOn(false)
 	l.sys.beforeClose()
 	if l.engine != nil {
 		l.engine.Close() // закрывает и устройство
@@ -352,7 +368,12 @@ func (l *Layer) startStack(dev core.Device) error {
 			if t == nil {
 				return nil, errors.New("нет связи с сервером")
 			}
-			return t.LookupViaServer(name)
+			ips, err := t.LookupViaServer(name)
+			if err == nil {
+				// Адрес имени «через сервер» мимо адаптера не пускать (CDN).
+				l.fast.viaServer(name, ips)
+			}
+			return ips, err
 		},
 		// С галочкой «Подставные адреса» имя, которое на самом деле ведёт
 		// в сеть устройств (публичное имя с адресом 198.19.x.y), получает
@@ -378,6 +399,9 @@ func (l *Layer) startStack(dev core.Device) error {
 			if t := l.current.Load(); t != nil {
 				t.LearnDirectTimed(name, addrs, time.Since(t0))
 			}
+			// Маршрут мимо адаптера — до ответа: первое же соединение
+			// приложения пойдёт ядром системы (fast.go).
+			l.fast.direct(name, addrs)
 			return addrs, nil
 		},
 	}

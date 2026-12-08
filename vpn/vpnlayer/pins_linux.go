@@ -56,6 +56,9 @@ type pins struct {
 	on      bool
 	direct  map[netip.Addr]*linuxPin
 	servers []*netlink.Route
+	// fast — маршруты мимо адаптера к адресам имён «напрямую» (fast.go): в
+	// таблице интернета (main), для всех программ.
+	fast map[netip.Addr]*linuxPin
 }
 
 // uplinkRoute — куда ставить маршрут к a: карта и роутер настоящей сети;
@@ -197,6 +200,12 @@ func addRoute(r *netlink.Route) *netlink.Route {
 	return r
 }
 
+// sameRoute — маршруты к одному адресу через ту же карту и тот же роутер.
+func sameRoute(a, b *netlink.Route) bool {
+	return a != nil && b != nil && a.LinkIndex == b.LinkIndex && a.Gw.Equal(b.Gw) &&
+		a.Table == b.Table && a.Dst.String() == b.Dst.String()
+}
+
 func delRoute(r *netlink.Route) {
 	if r != nil {
 		_ = netlink.RouteDel(r)
@@ -204,6 +213,51 @@ func delRoute(r *netlink.Route) {
 }
 
 func (s *sys) pinner() func(netip.Addr) func() { return s.pinDirect }
+
+// fastBlocked — маршруты мимо адаптера сейчас нельзя (см. fastRoute); стоящие
+// снимает ближайшая сверка (fastRoutes.sweep).
+func (s *sys) fastBlocked() bool {
+	return s.egressTable != 0 || (s.dk != nil && s.dk.anyForced())
+}
+
+// fastRoute — маршрут мимо адаптера к адресу имени «напрямую» (fast.go): в
+// той же таблице, где маршруты интернета в TUN, так что /32 сильнее их. Не
+// ставится, когда сервер выходит через другой сервер (своя таблица, правила
+// панели) и когда есть контейнеры «только через сервер»: их правила могут
+// дойти до main, и адрес ушёл бы мимо туннеля.
+func (s *sys) fastRoute(a netip.Addr) func() {
+	a = a.Unmap()
+	if s.fastBlocked() {
+		return func() {}
+	}
+	p := &s.pin
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.on || !pinnable(a) || s.isServer(a) {
+		return func() {}
+	}
+	d := p.fast[a]
+	if d == nil {
+		d = &linuxPin{route: addRoute(s.uplinkRoute(a, 0))}
+		if p.fast == nil {
+			p.fast = map[netip.Addr]*linuxPin{}
+		}
+		p.fast[a] = d
+	}
+	d.refs++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if d.refs--; d.refs > 0 || p.fast[a] != d {
+				return
+			}
+			delRoute(d.route)
+			delete(p.fast, a)
+		})
+	}
+}
 
 // pinDirect ставит маршрут к адресу на время прямого соединения
 // (tunnel.Config.PinDirect).
@@ -275,6 +329,20 @@ func (s *sys) setDirectPins(on bool) {
 			continue
 		}
 		delete(p.direct, a)
+	}
+	for a, d := range p.fast {
+		// Сеть та же — маршрут не трогаем: снять и поставить заново значит
+		// на миг увести живые соединения в TUN.
+		if on && d.refs > 0 && sameRoute(d.route, s.uplinkRoute(a, 0)) {
+			continue
+		}
+		delRoute(d.route)
+		d.route = nil
+		if on && d.refs > 0 {
+			d.route = addRoute(s.uplinkRoute(a, 0))
+			continue
+		}
+		delete(p.fast, a)
 	}
 }
 

@@ -72,6 +72,12 @@ func (k *dockerKernel) isForced(a netip.Addr) bool {
 	return m != nil && (*m)[a.Unmap()]
 }
 
+// anyForced — есть ли сейчас контейнеры «только через сервер».
+func (k *dockerKernel) anyForced() bool {
+	m := k.forced.Load()
+	return m != nil && len(*m) > 0
+}
+
 // forcedSource — для стека (tunnel.Config.ForcedSource).
 func (s *sys) forcedSource(a netip.Addr) bool { return s.dk != nil && s.dk.isForced(a) }
 

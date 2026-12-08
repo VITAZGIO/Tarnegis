@@ -125,6 +125,9 @@ func (t *Tunnel) resolveDirectNames(ctx context.Context) {
 		}
 		t.LearnDirect(name, ips)
 		t.logDirectName(name, ips)
+		if t.cfg.OnDirectNames != nil {
+			t.cfg.OnDirectNames(name, ips)
+		}
 	}
 }
 
