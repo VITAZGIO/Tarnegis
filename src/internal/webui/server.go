@@ -268,7 +268,7 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.allowed(r) {
-			http.Error(w, "запрещено", http.StatusForbidden)
+			s.deny(w, r)
 			return
 		}
 		if s.hasToken(r) {

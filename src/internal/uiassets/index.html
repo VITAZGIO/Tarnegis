@@ -191,7 +191,7 @@
   .hexwrap.on::before{content:"";position:absolute;inset:-1.5px;z-index:-1;background:var(--ok);
           clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,20px 100%,0 50%)}
   .hexbtn{width:100%;height:50px;border:0;padding:0;cursor:pointer;
-          background:var(--card2);color:var(--dim);font:inherit;font-size:11px;font-weight:600;
+          background:var(--card2);color:var(--dim);font:inherit;font-weight:500;
           clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,20px 100%,0 50%);
           display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
   .hexbtn:hover{color:var(--text)}
@@ -204,10 +204,14 @@
      шестиугольник «Устройства» на главном (колонка 104px + по 12px полей
      = 128px, высота 50px). Виден, пока открыт список устройств; кнопку
      избранных плагинов на это время прячем. */
-  .bar .hexwrap#devUpWrap{position:absolute;left:50%;top:11px;width:128px;margin:0 0 0 -64px}
-  /* Крупнее стрелка и подпись: шестиугольник тот же, а пустого места внутри меньше. */
-  .hexbtn.up{gap:0;font-size:15px;font-weight:700;letter-spacing:.01em}
-  .hexbtn.up svg{width:26px;height:26px;stroke-width:2.4}
+  /* ТЗ 69: низ «Наверх» — по нижней линии шапки, там, где под шапку уходят
+     «Тест скорости» и «Самопроверка»: шестиугольник останавливается на той
+     же линии, что и они. */
+  .bar .hexwrap#devUpWrap{position:absolute;left:50%;bottom:0;width:128px;margin:0 0 0 -64px}
+  /* ТЗ 69: подпись — как у соседних кнопок; стрелка вместо галочки и крупнее
+     обычного значка, чтобы кнопка не терялась. */
+  .hexbtn.up{gap:0}
+  .hexbtn.up svg{width:24px;height:24px;stroke-width:2.2}
   /* ТЗ 56: при прокрутке шестиугольник «Устройства» сам летит в шапку и
      становится «Наверх» (и обратно): две копии кнопки летят вместе, подпись
      одной гаснет, другой проявляется. */
@@ -830,7 +834,7 @@
     </div>
     <span class="hexwrap on" id="devUpWrap" hidden>
       <button class="hexbtn on up" id="devUp" title="Наверх" data-i18n-title="to_top">
-        <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
         <span data-i18n="to_top">Наверх</span>
       </button>
     </span>
@@ -2145,16 +2149,26 @@ if(ANDROID) window.sshtunnelPicked = (id, path) => {
 const $ = id => document.getElementById(id);
 /* raw=true — тело уходит как есть, без JSON.stringify: так отправляется
    вставленный человеком текст выгрузки настроек, который сервер разбирает
-   сам и должен видеть ровно в том виде, в каком его скопировали. */
+   сам и должен видеть ровно в том виде, в каком его скопировали.
+   403 (ТЗ 69): сеанс гостя панели пропал (служба перезапустилась) — окно
+   входа; после входа страница перезагружается и всё грузит заново. Ответ не
+   JSON — исключение с текстом сервера, а не SyntaxError. */
 const api = (path, body, raw) => fetch(path, {
   method: body ? 'POST' : 'GET',
   headers: {'X-Token': T, 'Content-Type': 'application/json'},
   body: body ? (raw ? body : JSON.stringify(body)) : undefined
-}).then(r => r.json());
+}).then(async r => {
+  if(r.status === 403 && await checkLogin()) return new Promise(() => {}); // ждём входа, потом перезагрузка
+  const text = await r.text();
+  try { return JSON.parse(text); }
+  catch(e) { throw new Error(text.trim() || ('HTTP ' + r.status)); }
+});
 // Вход по паролю (Linux, панель по локальной сети; webui/login.go).
+// true — нужен вход, окно входа показано.
 async function checkLogin(){
   const r = await fetch('/api/login', {cache: 'no-store'}).then(x => x.json()).catch(() => null);
-  if(!r || !r.need) return;
+  if(!r || !r.need) return false;
+  if(!$('loginView').hidden) return true;
   $('loginView').hidden = false;
   $('loginPass').focus();
   const how = $('loginHow');
@@ -2165,7 +2179,11 @@ async function checkLogin(){
     c.textContent = line;
     how.append(document.createElement('br'), c);
   }
+  return true;
 }
+// Страницы во фреймах (плагины, Книга) на 403 просят вход здесь: окно входа
+// одно, после входа перезагружается всё окно (pages.js: loginGate).
+window.tarnegisLogin = async () => (await checkLogin()) ? new Promise(() => {}) : false;
 function loginGo(){
   fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({password: $('loginPass').value})}).then(x => x.json()).then(r => {
@@ -3840,50 +3858,66 @@ function scrollMainTo(top){
   syncDevBar();
   vm.scrollTo({top, behavior: reduce ? 'auto' : 'smooth'});
 }
-// flyHex — шестиугольник летит снизу в шапку (down = к списку) или обратно.
-// Летят две одинаковые по форме копии: «Устройства» гаснет, «Наверх»
-// проявляется. Настоящие кнопки на это время спрятаны; в конце — обычный
-// syncDevBar, когда и полёт, и прокрутка закончились.
+// flyHex — шестиугольник едет снизу в шапку (down = к списку) или обратно.
+// ТЗ 69: не своим таймером, а вместе с прокруткой — каждый кадр он стоит
+// там, где был бы в строке «Тест скорости» / «Самопроверка», пока не дойдёт
+// до своего места в шапке (низ — по нижней линии шапки, где соседи уходят
+// под неё). Так он едет с той же скоростью, что соседние кнопки, и
+// останавливается на той же линии. Едут две одинаковые по форме копии:
+// «Устройства» гаснет, «Наверх» проявляется — по пройденному пути.
+// Настоящие кнопки на это время спрятаны; в конце — обычный syncDevBar.
 function flyHex(down, scrollTop){
-  const low = $('devWrap'), up = $('devUpWrap');
+  const low = $('devWrap'), up = $('devUpWrap'), vm = $('viewMain');
   // «Наверх» спрятан — меряем его место, не показывая.
   up.style.visibility = 'hidden'; up.hidden = false;
   const rUp = up.getBoundingClientRect();
   up.hidden = true; up.style.visibility = '';
   const rLow0 = low.getBoundingClientRect();
-  // Внизу — где шестиугольник будет при прокрутке в самый верх.
-  const rLow = {left: rLow0.left, top: rLow0.top + scrollTop, width: rLow0.width, height: rLow0.height};
-  const from = down ? rLow0 : rUp, to = down ? rUp : rLow;
+  // Внизу — где шестиугольник при прокрутке в самый верх.
+  const top0 = rLow0.top + scrollTop;
   const mk = (src, opacity) => {
     const c = src.cloneNode(true);
     c.removeAttribute('id'); c.hidden = false;
     c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
     c.classList.add('hexfly');
-    c.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;visibility:visible;opacity:${opacity}`;
+    c.style.cssText = `left:0;top:0;width:${rLow0.width}px;height:${rLow0.height}px;visibility:visible;opacity:${opacity}`;
     document.body.appendChild(c);
     return c;
   };
-  const a = mk(down ? low : up, 1), b = mk(down ? up : low, 0);
+  const dev = mk(low, 1), toUp = mk(up, 0);
   hexFlying = true;
   low.style.visibility = 'hidden'; up.hidden = true;
-  const sx = to.width / from.width, sy = to.height / from.height;
-  const move = [{transform: 'translate(0,0) scale(1,1)'}, {transform: `translate(${to.left - from.left}px,${to.top - from.top}px) scale(${sx},${sy})`}];
-  const opt = {duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards'};
-  const anims = [
-    a.animate(move.map((k, i) => Object.assign({opacity: 1 - i}, k)), opt),
-    b.animate(move.map((k, i) => Object.assign({opacity: i}, k)), opt)];
+  const path = Math.max(1, top0 - rUp.top);
+  const place = () => {
+    const y = Math.max(rUp.top, top0 - vm.scrollTop); // в строке, но не выше шапки
+    const k = Math.min(1, Math.max(0, (top0 - y) / path)); // 0 — внизу, 1 — в шапке
+    const x = rLow0.left + (rUp.left - rLow0.left) * k;
+    const sx = (rLow0.width + (rUp.width - rLow0.width) * k) / rLow0.width;
+    const sy = (rLow0.height + (rUp.height - rLow0.height) * k) / rLow0.height;
+    const tf = `translate(${x}px,${y}px) scale(${sx},${sy})`;
+    dev.style.transform = toUp.style.transform = tf;
+    dev.style.opacity = String(1 - k);
+    toUp.style.opacity = String(k);
+  };
+  place();
+  // Каждый кадр и на каждую прокрутку: событие прокрутки приходит и там,
+  // где кадры придерживаются (окно в фоне).
+  let raf = 0;
+  const loop = () => { place(); raf = requestAnimationFrame(loop); };
+  raf = requestAnimationFrame(loop);
+  vm.addEventListener('scroll', place, {passive: true});
   // Конец прокрутки: scrollend там, где он есть, иначе — запасной таймер.
-  const vm = $('viewMain');
-  const scrolled = new Promise(res => {
+  new Promise(res => {
     const done = () => { vm.removeEventListener('scrollend', done); res(); };
     vm.addEventListener('scrollend', done);
-    setTimeout(done, 900);
-  });
-  Promise.all([...anims.map(x => x.finished.catch(() => {})), scrolled]).then(() => {
+    setTimeout(done, 1200);
+  }).then(() => {
+    cancelAnimationFrame(raf);
+    vm.removeEventListener('scroll', place);
     hexFlying = false;
     low.style.visibility = '';
     syncDevBar();
-    a.remove(); b.remove();
+    dev.remove(); toUp.remove();
   });
 }
 $('viewMain').addEventListener('scroll', syncDevBar, {passive: true});

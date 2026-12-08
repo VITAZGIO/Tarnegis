@@ -59,3 +59,21 @@ button.q:hover,button.q[aria-expanded=true]{border-color:var(--accent);color:var
 .spc{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   vertical-align:middle;margin-left:6px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);
   background:var(--card2);color:var(--dim);font-size:11.5px;font-weight:400;line-height:1.5}
+
+/* ТЗ 69: вход поверх страницы, когда сеанс панели закончился (loginForm в
+   pages.js), и ошибка загрузки вместо пустой страницы (loadError). */
+.loginOver{position:fixed;inset:0;z-index:300;background:var(--bg);display:grid;place-items:center;padding:16px}
+.loginOver form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px}
+.loginOver input{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:var(--text);font:inherit}
+.loginOver .err{color:var(--err)}
+.loginOver .err:empty{display:none}
+.loginOver code{display:block;margin-top:4px;-webkit-user-select:text;user-select:text}
+.loadErr{color:var(--err);text-align:center;padding:32px 16px;overflow-wrap:anywhere}
+
+/* ТЗ 69: вопрос «да/нет» внутри окна (askConfirm в pages.js) — не выходит
+   за края окна: ширина и высота ограничены им, длинный текст прокручивается. */
+.askOver{position:fixed;inset:0;z-index:250;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.askOver .card{width:100%;max-width:420px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.askText{white-space:pre-line;overflow-wrap:anywhere;font-size:13.5px;line-height:1.45;margin-bottom:14px}
+.askBtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.btn.primary.danger{background:var(--err)}

@@ -77,7 +77,7 @@ $('clear').innerHTML = icon('delete') + esc(L('Очистить историю',
 async function push(kind, name, mime, body){
   const q = new URLSearchParams({kind, name, mime, lang: LANG});
   try {
-    const r = await fetch('/api/clipboard/push?' + q, {method: 'POST', headers: {'X-Token': T}, body}).then(r => r.json());
+    const r = await apiFetch('/api/clipboard/push?' + q, {method: 'POST', headers: {'X-Token': T}, body}).then(r => r.json());
     if(r.error) msg(r.tooBig ? L('Больше 50 МБ — передай через «Файлы устройства».', 'Over 50 MB — use Device files.') : r.error);
     else msg(L(`Отправлено устройств: ${r.item.sent || 0}`, `Sent to devices: ${r.item.sent || 0}`));
   } catch(e) { msg(String(e)); }

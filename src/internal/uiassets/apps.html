@@ -179,14 +179,33 @@ function setIcons(){
   document.title = L('Плагины', 'Plugins') + ' — Tarnegis';
 }
 
+// load — список и каталог. Не загрузилось (нет связи, отказ) — ошибка и в
+// списке, и в каталоге, а не пустой каталог (ТЗ 69); 403 с паролем входа
+// pages.js уже обработал: спросил вход и повторил запрос.
 async function load(){
-  ST = await api('/api/addons');
+  let r;
+  try { r = await api('/api/addons'); }
+  catch(e) { loadError(L('Нет связи с программой', 'No connection to the app') + (e && e.message ? ': ' + e.message : '')); return false; }
+  if(!r || r.error || !Array.isArray(r.catalog) || !Array.isArray(r.added)){
+    loadError(L('Список плагинов не загрузился', 'The plugin list did not load') + (r && r.error ? ': ' + r.error : ''));
+    return false;
+  }
+  ST = r;
   renderList();
   renderCatalog();
+  return true;
+}
+function loadError(msg){
+  for(const id of ['grid', 'cat']){
+    const el = $(id);
+    el.className = id === 'grid' ? '' : 'cat';
+    el.innerHTML = `<div class="loadErr">${esc(msg)}</div><div style="text-align:center"><button class="btn" type="button">${esc(L('Повторить', 'Retry'))}</button></div>`;
+    el.querySelector('button').onclick = () => load();
+  }
 }
 
 async function op(o, id, value){
-  const r = await api('/api/addons', {op: o, id, value});
+  const r = await api('/api/addons', {op: o, id, value}).catch(e => ({error: e.message}));
   if(r.error){ alert(r.error); return false; }
   ST = r;
   renderList();
@@ -368,9 +387,9 @@ $('fileInput').onchange = async () => {
   show('vPerm');
 };
 function upload(body, dry){
-  return fetch('/api/addons/file?lang=' + LANG + (dry ? '&dry=1' : ''), {
+  return apiFetch('/api/addons/file?lang=' + LANG + (dry ? '&dry=1' : ''), {
     method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/zip'}, body,
-  }).then(r => r.json());
+  }).then(apiJSON).catch(e => ({error: e.message}));
 }
 $('permYes').onclick = async () => {
   if(!pending) return;
@@ -393,12 +412,9 @@ if(!SOLO && typeof BroadcastChannel === 'function'){
   bus.onmessage = () => load();
 }
 setIcons();
-load().then(() => {
+load().then(ok => {
   const id = Q.get('open');
-  if(id) openApp(id, true);
-}).catch(() => {
-  $('grid').className = 'empty';
-  $('grid').textContent = L('Нет связи с программой.', 'No connection to the app.');
+  if(ok && id) openApp(id, true);
 });
 // Плагин просит весь экран — прячем свою строку и передаём выше.
 window.addEventListener('message', ev => {

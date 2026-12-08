@@ -38,8 +38,12 @@ class VaultFill : AutofillService() {
         super.attachBaseContext(Lang.wrap(base))
     }
 
-    /** Поля формы: логин и пароль, и чей экран (сайт или пакет). */
-    class Form(var user: AutofillId? = null, var pass: AutofillId? = null, var web: String = "", var pkg: String = "")
+    /** Поля формы: логин и пароль, и чей экран (сайт или пакет). lastText —
+     *  последнее текстовое поле перед паролем: логин, когда у поля нет
+     *  подсказок (у многих приложений их нет — раньше тогда заполнялся
+     *  только пароль, а сохранялся пароль без логина). */
+    class Form(var user: AutofillId? = null, var pass: AutofillId? = null, var web: String = "", var pkg: String = "",
+               var lastText: AutofillId? = null)
 
     companion object {
         fun parse(s: AssistStructure): Form {
@@ -48,21 +52,54 @@ class VaultFill : AutofillService() {
             return f
         }
 
+        /** Поле для текста: в приложении — класс «текст», но не адрес; на
+         *  странице — input типа text, email или tel. */
+        private fun textual(type: Int, htype: String?): Boolean {
+            if (htype != null) return htype == "text" || htype == "email" || htype == "tel"
+            return (type and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT &&
+                (type and InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI
+        }
+
+        /** Системные экраны (ТЗ 69): пароль Wi-Fi в Настройках — не вход на
+         *  сайт; раньше он попадал в «Пароли» записью вида
+         *  «com.<производитель>.settings». Там не подсказываем и не сохраняем. */
+        fun system(f: Form): Boolean {
+            if (f.web.isNotEmpty()) return false
+            val p = f.pkg
+            return p.isEmpty() || p == "android" || p.endsWith(".settings") || p.contains(".settings.") ||
+                p.endsWith(".systemui") || p == "com.google.android.gms" || p.endsWith(".packageinstaller") ||
+                p.endsWith(".permissioncontroller") || p.endsWith(".launcher") || p.contains(".launcher.")
+        }
+
         private fun walk(n: AssistStructure.ViewNode, f: Form) {
-            n.webDomain?.takeIf { it.isNotEmpty() }?.let { f.web = it }
+            // Начало страницы сайта: всё текстовое до неё — строка адреса и
+            // панели браузера, не логин.
+            n.webDomain?.takeIf { it.isNotEmpty() }?.let { f.web = it; if (f.pass == null) f.lastText = null }
+            val htype = n.htmlInfo?.attributes?.firstOrNull { it.first.equals("type", true) }?.second?.lowercase()
             val hints = (n.autofillHints?.joinToString(" ") ?: "").lowercase() + " " +
                 (n.idEntry ?: "").lowercase() + " " + (n.hint ?: "").lowercase()
             val type = n.inputType
-            val isPass = hints.contains("password") || hints.contains("парол") ||
-                (type and InputType.TYPE_TEXT_VARIATION_PASSWORD) == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                (type and InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            // Вариант поля — число в своих битах, а не набор флагов (ТЗ 69):
+            // раньше проверка «бит пароля стоит» ловила и обычное поле
+            // веб-страницы (WEB_EDIT_TEXT), и почту на странице (WEB_EMAIL) —
+            // логин принимался за пароль, и подставлялось не туда.
+            val cls = type and InputType.TYPE_MASK_CLASS
+            val vari = type and InputType.TYPE_MASK_VARIATION
+            val passType = (cls == InputType.TYPE_CLASS_TEXT && (vari == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                vari == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || vari == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
+                (cls == InputType.TYPE_CLASS_NUMBER && vari == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+            val mailType = cls == InputType.TYPE_CLASS_TEXT && (vari == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                vari == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+            val isPass = hints.contains("password") || hints.contains("парол") || htype == "password" || passType
             val isUser = !isPass && (hints.contains("username") || hints.contains("email") || hints.contains("login") ||
-                hints.contains("логин") || hints.contains("почт") || hints.contains("phone") ||
-                (type and InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS) == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+                hints.contains("логин") || hints.contains("почт") || hints.contains("phone") || htype == "email" || mailType)
             val id = n.autofillId
             if (id != null && n.autofillType == View.AUTOFILL_TYPE_TEXT) {
-                if (isPass && f.pass == null) f.pass = id
-                else if (isUser && f.user == null) f.user = id
+                if (isPass && f.pass == null) {
+                    f.pass = id
+                    if (f.user == null) f.user = f.lastText
+                } else if (isUser && f.user == null) f.user = id
+                else if (!isPass && f.pass == null && n.visibility == View.VISIBLE && textual(type, htype)) f.lastText = id
             }
             for (i in 0 until n.childCount) walk(n.getChildAt(i), f)
         }
@@ -98,7 +135,7 @@ class VaultFill : AutofillService() {
         val s = req.fillContexts.lastOrNull()?.structure ?: return cb.onSuccess(null)
         val f = parse(s)
         if (f.pass == null && f.user == null) return cb.onSuccess(null)
-        if (f.pkg == packageName) return cb.onSuccess(null)
+        if (f.pkg == packageName || system(f)) return cb.onSuccess(null)
         AndroidApi.init(this)
         val b = FillResponse.Builder()
         if (mobile.Mobile.vaultUnlocked()) {
@@ -129,7 +166,7 @@ class VaultFill : AutofillService() {
             for (i in 0 until n.childCount) read(n.getChildAt(i))
         }
         for (i in 0 until s.windowNodeCount) read(s.getWindowNodeAt(i).rootViewNode)
-        if (pass.isEmpty()) return cb.onSuccess()
+        if (pass.isEmpty() || system(f)) return cb.onSuccess()
         AndroidApi.init(this)
         val err = mobile.Mobile.vaultSave(site(f), login, pass)
         if (err.isEmpty()) cb.onSuccess() else cb.onFailure(err)
