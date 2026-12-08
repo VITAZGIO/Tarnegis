@@ -681,6 +681,46 @@
   .nav .v{font-size:12px;font-weight:400;color:var(--dim);display:flex;align-items:center;gap:6px}
   .nav .v svg{width:16px;height:auto;flex:none}
   .nav .arr{color:var(--dim);font-size:18px}
+  /* ТЗ 69 (дизайн ТЗ 70, «7б»): кнопки корня настроек — плитки по две в ряд,
+     нечётная последняя на всю ширину. Сверху значок в квадратике цвета
+     главных кнопок темы, название и «›», под линией — описание. */
+  .navlist.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:0}
+  .tiles .nav{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"i n a" "d d d";
+    align-items:center;column-gap:10px;border:1px solid var(--line);border-radius:12px;
+    background:var(--card);padding:11px 12px;text-align:left}
+  .tiles .nav:last-child:nth-child(odd){grid-column:span 2}
+  .tiles .nav:hover{border-color:var(--accent);background:var(--card)}
+  .tiles .nav .t{display:contents}
+  .tiles .nav .ic{grid-area:i;width:20px;height:20px;box-sizing:content-box;padding:6px;border-radius:8px;
+    color:var(--accent-muted);background:color-mix(in srgb,var(--accent-muted) 22%,transparent)}
+  .tiles .nav .tt{grid-area:n;font-size:14px;font-weight:600;line-height:1.25;min-width:0}
+  .tiles .nav .v{grid-area:d;font-size:12px;font-weight:400;color:var(--dim);line-height:1.35;
+    border-top:1px solid var(--line);padding-top:7px;margin-top:7px}
+  .tiles .nav .v:empty{display:none}
+  .tiles .nav .arr{grid-area:a}
+  /* «Тёмная»: accent-muted почти чёрный — значку нужен цвет посветлее. */
+  :root[data-theme="dark"] .tiles .nav .ic{color:#6a6a6a;background:color-mix(in srgb,#6a6a6a 22%,transparent)}
+  /* Тот же вид у групп и ссылок «Настроек приложения» (значков у них нет:
+     в строке заголовка только название и знак справа). */
+  #viewApp .grp{border:0;margin-bottom:8px}
+  #viewApp .grpHead{display:grid;grid-template-columns:1fr auto;grid-template-areas:"n a" "d d";
+    align-items:center;column-gap:10px;border:1px solid var(--line);border-radius:12px;
+    background:var(--card);padding:11px 12px}
+  #viewApp .grpHead:hover{border-color:var(--accent)}
+  #viewApp .grpHead .t{display:contents}
+  #viewApp .grpHead .t>span:first-child{grid-area:n;font-size:14px;line-height:1.25}
+  #viewApp .grpHead .sub{grid-area:d;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);line-height:1.35}
+  #viewApp .grpHead .chev{grid-area:a}
+  #viewApp .grpIn{padding:10px 2px 6px}
+  #viewApp .row-link{display:grid;grid-template-columns:1fr auto;grid-template-areas:"n a" "d d";
+    align-items:center;column-gap:10px;border-radius:12px;padding:11px 12px;margin-bottom:8px}
+  #viewApp .grpIn .row-link + .row-link{margin-top:0}
+  #viewApp .row-link .t{display:contents}
+  #viewApp .row-link .t>span:first-child{grid-area:n;font-size:14px;font-weight:600;line-height:1.25}
+  #viewApp .row-link .v{grid-area:d;font-size:12px;line-height:1.35;margin-top:7px;padding-top:7px;
+    border-top:1px solid var(--line)}
+  #viewApp .row-link .v:empty{display:none}
+  #viewApp .row-link .arr{grid-area:a;font-size:18px}
   .xfer .xh{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.5px;
             text-transform:uppercase;color:var(--dim);margin-bottom:8px}
   .xfer .xh .infoq{text-transform:none;letter-spacing:0}
@@ -983,16 +1023,16 @@
 
     <div class="apBar" id="appProfilesBar" hidden></div>
 
-    <div class="navlist">
-      <button class="nav" id="toServers"><span class="t"><span data-i18n="servers_title">Выбор сервера</span>
+    <div class="navlist tiles">
+      <button class="nav" id="toServers"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><rect x="4" y="9.5" width="16" height="5" rx="1.5"/><rect x="4" y="16" width="16" height="5" rx="1.5"/><path d="M7.5 5.5h.01M7.5 12h.01M7.5 18.5h.01M12 5.5h4M12 12h4M12 18.5h4"/></svg><span class="t"><span class="tt" data-i18n="servers_title">Выбор сервера</span>
         <span class="v" id="serversSummary"></span></span><span class="arr">›</span></button>
-      <button class="nav" id="toApp"><span class="t"><span data-i18n="app_title">Настройки приложения</span>
+      <button class="nav" id="toApp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="t"><span class="tt" data-i18n="app_title">Настройки приложения</span>
         <span class="v" data-i18n="app_sub">Программы, сеть устройств, запуск, оформление</span></span><span class="arr">›</span></button>
-      <button class="nav" id="toWizard"><span class="t"><span data-i18n="wizard_title">Мастер настройки</span>
+      <button class="nav" id="toWizard"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l11-11"/><path d="M17 3l1.2 2.8L21 7l-2.8 1.2L17 11l-1.2-2.8L13 7l2.8-1.2z"/></svg><span class="t"><span class="tt" data-i18n="wizard_title">Мастер настройки</span>
         <span class="v" data-i18n="wizard_sub">Подключить телефон или новый сервер</span></span><span class="arr">›</span></button>
-      <button class="nav" id="toAddons"><span class="t"><span data-i18n="addons_title">Плагины</span>
+      <button class="nav" id="toAddons"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg><span class="t"><span class="tt" data-i18n="addons_title">Плагины</span>
         <span class="v" data-i18n="addons_sub">Добавляешь сам, что нужно</span></span><span class="arr">›</span></button>
-      <button class="nav" id="toBook"><span class="t"><span data-i18n="book_title">Книга</span>
+      <button class="nav" id="toBook"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c2.5-1 5.5-1 9 1.5 3.5-2.5 6.5-2.5 9-1.5V19c-2.5-1-5.5-1-9 1.5-3.5-2.5-6.5-2.5-9-1.5z"/><path d="M12 7v13.5"/></svg><span class="t"><span class="tt" data-i18n="book_title">Книга</span>
         <span class="v" data-i18n="book_sub">Справка: с чего начать, режимы, частые проблемы</span></span><span class="arr">›</span></button>
     </div>
 
