@@ -125,6 +125,37 @@ const api = (path, body) => apiFetch(path + (path.includes('?') ? '&' : '?') + '
   body: body ? JSON.stringify(body) : undefined,
 }).then(apiJSON);
 
+// askConfirm — вопрос «да/нет» внутри окна (ТЗ 69) вместо confirm(): у
+// системного окна заголовок «Сообщение с 127.0.0.1:…», и в окне программы
+// оно вылезало за его края. Обещание: true — согласились. danger — кнопка
+// согласия красная (удалить, отключить). Esc и щелчок мимо — отказ.
+function askConfirm(text, okLabel, danger){
+  return new Promise(done => {
+    const prev = document.activeElement;
+    const box = document.createElement('div');
+    box.className = 'askOver';
+    box.innerHTML = `<div class="card" role="dialog" aria-modal="true"><div class="askText"></div>
+      <div class="askBtns"><button class="btn" type="button" data-a="no">${esc(L('Отмена', 'Cancel'))}</button>
+      <button class="btn primary${danger ? ' danger' : ''}" type="button" data-a="yes">${esc(okLabel || 'OK')}</button></div></div>`;
+    box.querySelector('.askText').textContent = text;
+    const end = ok => {
+      box.remove();
+      document.removeEventListener('keydown', key, true);
+      try { if(prev && prev.focus) prev.focus(); } catch(e) {}
+      done(ok);
+    };
+    const key = ev => { if(ev.key === 'Escape'){ ev.preventDefault(); end(false); } };
+    box.onclick = ev => {
+      if(ev.target === box) return end(false);
+      const a = ev.target.closest('[data-a]');
+      if(a) end(a.dataset.a === 'yes');
+    };
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(box);
+    box.querySelector('[data-a=yes]').focus();
+  });
+}
+
 // pageURL — адрес своей страницы с ключом, языком и темой.
 function pageURL(file, extra){
   const p = new URLSearchParams({t: T, lang: LANG});

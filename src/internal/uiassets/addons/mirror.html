@@ -432,12 +432,12 @@ function draw(r){
       ${st.hide && st.hide.length ? `<div class="ro">${tipHTML(L('Скрыто владельцем: ', 'Hidden by the owner: ') + st.hide.join(', '),
         L('Этого устройству не отдают: полученное раньше убрано отсюда (на сервере оно цело), своё здесь остаётся и никуда не уходит.',
           'Not given to this device: copies received earlier were removed here (they stay on the server), your own files here stay and are not sent.'))}</div>` : ''}
-      ${progHTML(st.progress)}
+      <div class="progBox" data-id="${esc(s.id)}">${progHTML(st.progress)}</div>
       <div class="ctl"><select title="${esc(L('Режим', 'Mode'))}">${Object.entries(MODES).map(([k, v]) => `<option value="${k}"${k === s.mode ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
     c.querySelector('select').onchange = ev => post({op: 'mode', id: s.id, mode: ev.target.value});
     c.querySelector('[data-a=sync]').onclick = () => post({op: 'sync', id: s.id});
-    c.querySelector('[data-a=leave]').onclick = () => {
-      if(confirm(L(`Отключить «${s.name}»? Файлы на этом устройстве останутся, синхронизация остановится.`, `Disconnect «${s.name}»? Files on this device stay, syncing stops.`)))
+    c.querySelector('[data-a=leave]').onclick = async () => {
+      if(await askConfirm(L(`Отключить «${s.name}»? Файлы на этом устройстве останутся, синхронизация остановится.`, `Disconnect «${s.name}»? Files on this device stay, syncing stops.`), L('Отключить', 'Disconnect'), true))
         post({op: 'leave', id: s.id});
     };
     sb.appendChild(c);
@@ -457,8 +457,8 @@ function draw(r){
         <textarea>${esc((f.ignore || []).join('\n'))}</textarea><button class="btn">${esc(L('Сохранить', 'Save'))}</button></div>`;
     c.querySelector('[data-a=ign]').onclick = () => { const x = c.querySelector('.ign'); x.hidden = !x.hidden; };
     c.querySelector('.ign button').onclick = () => post({op: 'ignore', id: 'hub:' + f.id, list: c.querySelector('textarea').value.split('\n')});
-    c.querySelector('[data-a=off]').onclick = () => {
-      if(confirm(L(`Перестать раздавать «${f.name}»? Сама папка не тронется; у других устройств синхронизация остановится.`, `Stop sharing «${f.name}»? The folder itself is untouched; other devices stop syncing.`)))
+    c.querySelector('[data-a=off]').onclick = async () => {
+      if(await askConfirm(L(`Перестать раздавать «${f.name}»? Сама папка не тронется; у других устройств синхронизация остановится.`, `Stop sharing «${f.name}»? The folder itself is untouched; other devices stop syncing.`), L('Перестать', 'Stop sharing'), true))
         post({op: 'unserve', id: 'hub:' + f.id});
     };
     c.appendChild(snapBlock(f));
@@ -551,8 +551,8 @@ async function snapDownload(f, s){
   document.body.appendChild(a); a.click(); a.remove();
 }
 async function snapRestore(f, s){
-  if(!confirm(L(`Вернуть всю папку «${f.name}» к снимку от ${when(s.time)}?\n\nСначала сделается снимок «перед восстановлением». Файлы, которых нет в снимке, уйдут в корзину (30 дней), изменённые заменятся, недостающие вернутся — все устройства получат это обычной синхронизацией. Неотправленные правки на устройствах станут конфликт-копиями.`,
-    `Restore the whole folder «${f.name}» to the snapshot from ${when(s.time)}?\n\nA «before restore» snapshot is taken first. Files missing from the snapshot go to the trash (30 days), changed ones are replaced, missing ones come back — every device gets this through normal sync. Unsent edits on devices become conflict copies.`))) return;
+  if(!await askConfirm(L(`Вернуть всю папку «${f.name}» к снимку от ${when(s.time)}?\n\nСначала сделается снимок «перед восстановлением». Файлы, которых нет в снимке, уйдут в корзину (30 дней), изменённые заменятся, недостающие вернутся — все устройства получат это обычной синхронизацией. Неотправленные правки на устройствах станут конфликт-копиями.`,
+    `Restore the whole folder «${f.name}» to the snapshot from ${when(s.time)}?\n\nA «before restore» snapshot is taken first. Files missing from the snapshot go to the trash (30 days), changed ones are replaced, missing ones come back — every device gets this through normal sync. Unsent edits on devices become conflict copies.`), L('Вернуть', 'Restore'), true)) return;
   msg(L('Возвращаю папку…', 'Restoring the folder…'));
   await post({op: 'snap_restore', id: 'hub:' + f.id, snap: s.file});
 }
@@ -871,6 +871,31 @@ $('reloadAll').onclick = async () => {
 refresh();
 setInterval(() => { if(!document.hidden && TAB !== 'trash') refresh(); }, 5000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) refresh(); });
+
+// Ход синхронизации раз в секунду (ТЗ 69). Полный список — раз в 5 с и не
+// перерисовывается, пока человек в поле или выпадающем списке; поэтому
+// процент обновляется отдельно, лёгким запросом ?only=progress, прямо в
+// карточке. Идёт, только пока что-то синхронизируется и вкладка видна;
+// папка досинхронизировалась — полный список, чтобы обновился статус.
+let progBusy = false;
+async function progTick(){
+  if(progBusy || document.hidden || TAB !== 'subs' || !S || !S.subs.some(x => x.status && x.status.progress)) return;
+  progBusy = true;
+  try {
+    const r = await api('/api/mirror?only=progress');
+    let done = false;
+    for(const x of (r && r.subs) || []){
+      const box = document.querySelector(`.progBox[data-id="${CSS.escape(x.id)}"]`);
+      const old = S.subs.find(s => s.id === x.id);
+      if(!old || !old.status) continue;
+      if(old.status.progress && !x.progress) done = true;
+      old.status.progress = x.progress;
+      if(box) box.innerHTML = progHTML(x.progress);
+    }
+    if(done) refresh();
+  } catch(e) {} finally { progBusy = false; }
+}
+setInterval(progTick, 1000);
 </script>
 </body>
 </html>
