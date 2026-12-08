@@ -108,6 +108,11 @@ type Config struct {
 	// ответа (см. dialDirect). nil — платформе это не нужно (прокси, Android).
 	PinDirect func(addr netip.Addr) (release func())
 
+	// OnDirectNames — имена из «всегда напрямую» разрешились заранее (см.
+	// keepDirectResolved): платформа может поставить к их адресам маршрут
+	// мимо адаптера (ТЗ 68, этап 2). nil — не нужно.
+	OnDirectNames func(name string, ips []net.IP)
+
 	// Resolver разрешает имена для соединений, которые программа открывает
 	// сама: адрес сервера и цели «напрямую». nil — системный резолвер.
 	//

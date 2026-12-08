@@ -453,12 +453,33 @@ func (t *Tunnel) serveUDPDirect(app net.Conn, c core.Conn, why core.Why, proc st
 		t.bus.Publish(timed(eventConn(proc, pid, c.Target, "udp", byIP, true, err), why, st))
 		return
 	}
+	setUDPBuffers(remote)
 	remote = metered(remote, owner, core.RouteDirect)
 	defer remote.Close()
 	untrack := t.track(c, core.RouteDirect, entryStack, func() { app.Close(); remote.Close() })
 	defer untrack()
 	t.bus.Publish(timed(eventConn(proc, pid, c.Target, "udp", byIP, true, nil), why, st))
 	pumpDatagrams(app, remote)
+}
+
+// udpSockBuf — буферы приёма и отправки сокета прямого UDP. С буфером
+// системы (64 КБ на Windows) поток QUIC пачками по ~1 МБ терял около 5%
+// датаграмм ещё в сокете, пока перекладчик ждал своей очереди, — видео
+// «напрямую» в режиме VPN тормозило; с 4 МБ потерь нет (замер ТЗ 68, этап 2:
+// android/core/speed_test.go). Linux урежет до net.core.rmem_max — не беда.
+const udpSockBuf = 4 << 20
+
+func setUDPBuffers(c net.Conn) {
+	if p, ok := c.(*pinnedConn); ok {
+		c = p.Conn
+	}
+	if u, ok := c.(interface {
+		SetReadBuffer(int) error
+		SetWriteBuffer(int) error
+	}); ok {
+		u.SetReadBuffer(udpSockBuf)
+		u.SetWriteBuffer(udpSockBuf)
+	}
 }
 
 // pumpDatagrams перекладывает датаграммы в обе стороны, пока поток не
