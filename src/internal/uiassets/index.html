@@ -2123,16 +2123,26 @@ if(ANDROID) window.sshtunnelPicked = (id, path) => {
 const $ = id => document.getElementById(id);
 /* raw=true — тело уходит как есть, без JSON.stringify: так отправляется
    вставленный человеком текст выгрузки настроек, который сервер разбирает
-   сам и должен видеть ровно в том виде, в каком его скопировали. */
+   сам и должен видеть ровно в том виде, в каком его скопировали.
+   403 (ТЗ 69): сеанс гостя панели пропал (служба перезапустилась) — окно
+   входа; после входа страница перезагружается и всё грузит заново. Ответ не
+   JSON — исключение с текстом сервера, а не SyntaxError. */
 const api = (path, body, raw) => fetch(path, {
   method: body ? 'POST' : 'GET',
   headers: {'X-Token': T, 'Content-Type': 'application/json'},
   body: body ? (raw ? body : JSON.stringify(body)) : undefined
-}).then(r => r.json());
+}).then(async r => {
+  if(r.status === 403 && await checkLogin()) return new Promise(() => {}); // ждём входа, потом перезагрузка
+  const text = await r.text();
+  try { return JSON.parse(text); }
+  catch(e) { throw new Error(text.trim() || ('HTTP ' + r.status)); }
+});
 // Вход по паролю (Linux, панель по локальной сети; webui/login.go).
+// true — нужен вход, окно входа показано.
 async function checkLogin(){
   const r = await fetch('/api/login', {cache: 'no-store'}).then(x => x.json()).catch(() => null);
-  if(!r || !r.need) return;
+  if(!r || !r.need) return false;
+  if(!$('loginView').hidden) return true;
   $('loginView').hidden = false;
   $('loginPass').focus();
   const how = $('loginHow');
@@ -2143,7 +2153,11 @@ async function checkLogin(){
     c.textContent = line;
     how.append(document.createElement('br'), c);
   }
+  return true;
 }
+// Страницы во фреймах (плагины, Книга) на 403 просят вход здесь: окно входа
+// одно, после входа перезагружается всё окно (pages.js: loginGate).
+window.tarnegisLogin = async () => (await checkLogin()) ? new Promise(() => {}) : false;
 function loginGo(){
   fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({password: $('loginPass').value})}).then(x => x.json()).then(r => {

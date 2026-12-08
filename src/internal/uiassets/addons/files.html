@@ -132,13 +132,13 @@ function rURL(x, extra){
   return '/api/files/remote?' + p.toString();
 }
 async function rGet(x, extra){
-  const r = await fetch(rURL(x, extra), {headers: {'X-Token': T}});
+  const r = await apiFetch(rURL(x, extra), {headers: {'X-Token': T}});
   const j = await r.json().catch(() => ({error: r.statusText}));
   if(!r.ok && !j.error) j.error = r.statusText;
   return j;
 }
 async function rPost(body){
-  const r = await fetch(rURL('op'), {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const r = await apiFetch(rURL('op'), {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   return r.json().catch(() => ({error: r.statusText}));
 }
 
@@ -311,7 +311,7 @@ async function upload(f){
     show(off);
     const end = Math.min(off + CHUNK, f.size), done = end >= f.size;
     try {
-      const r = await fetch(rURL('put', {s: CUR.id, p, off, total: f.size, done: done ? '1' : ''}),
+      const r = await apiFetch(rURL('put', {s: CUR.id, p, off, total: f.size, done: done ? '1' : ''}),
                             {method: 'PUT', headers: {'X-Token': T}, body: f.slice(off, end)});
       const j = await r.json().catch(() => ({}));
       if(r.status === 409 && j.size !== undefined){ off = j.size; continue; }

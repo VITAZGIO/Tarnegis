@@ -618,7 +618,7 @@ function whoHas(f){
 // (treepick.js): папка или файл.
 async function loadTree(fid, p, q){
   const u = `/api/mirror/dirs?id=${encodeURIComponent('hub:' + fid)}&p=${encodeURIComponent(p || '')}&q=${encodeURIComponent(q || '')}&t=${T}`;
-  const r = await fetch(u, {headers: {'X-Token': T}}).then(x => x.json());
+  const r = await apiFetch(u, {headers: {'X-Token': T}}).then(x => x.json());
   if(r.error) throw new Error(r.error);
   return r;
 }
@@ -762,7 +762,7 @@ $('accReload').onclick = () => refresh(true);
 async function text(id, p){
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), 20000);
   try {
-    const r = await fetch(`/api/mirror/file?id=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}&t=${T}`, {headers: {'X-Token': T}, signal: ac.signal});
+    const r = await apiFetch(`/api/mirror/file?id=${encodeURIComponent(id)}&p=${encodeURIComponent(p)}&t=${T}`, {headers: {'X-Token': T}, signal: ac.signal});
     if(!r.ok) return L('(не удалось открыть: ', '(cannot open: ') + r.statusText + ')';
     const b = new Uint8Array(await r.arrayBuffer());
     if(b.subarray(0, 8192).includes(0)) return L('(не текст — сравни, открыв файл в папке)', '(not text — open the file in the folder to compare)');
@@ -810,7 +810,7 @@ async function drawConflicts(){
 async function loadTrash(){
   const id = $('trashOf').value, box = $('trash');
   if(!id){ box.innerHTML = `<div class="empty" style="padding:20px">${esc(L('Нет папок.', 'No folders.'))}</div>`; return; }
-  const r = await fetch(`/api/mirror/versions?id=${encodeURIComponent(id)}&t=${T}&lang=${LANG}`, {headers: {'X-Token': T}}).then(x => x.json()).catch(e => ({error: e.message}));
+  const r = await apiFetch(`/api/mirror/versions?id=${encodeURIComponent(id)}&t=${T}&lang=${LANG}`, {headers: {'X-Token': T}}).then(x => x.json()).catch(e => ({error: e.message}));
   if(r.error){ box.innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
   if(!r.length){ box.innerHTML = `<div class="empty" style="padding:20px">${esc(L('Пусто.', 'Empty.'))}</div>`; return; }
   box.innerHTML = '';

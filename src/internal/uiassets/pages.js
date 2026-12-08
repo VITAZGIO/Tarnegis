@@ -50,11 +50,80 @@ const icon = (n, cls) => `<span class="mi ${cls || ''}" style="--i:url(/icons/${
 const appIcon = (m, cls) => m.iconUrl ? `<img class="${cls || ''}" src="${esc(m.iconUrl)}" alt="">`
   : icon(m.custom ? 'extension' : m.icon, cls);
 
-const api = (path, body) => fetch(path + (path.includes('?') ? '&' : '?') + 'lang=' + LANG, {
+// Вход по паролю (ТЗ 69). Сеансы гостя панели живут в памяти службы и
+// пропадают при её перезапуске: открытая страница получает 403. apiFetch —
+// общий запрос всех страниц: на 403 спрашивает /api/login, нужен ли пароль;
+// нужен — показывает вход (один на все одновременные запросы) и повторяет
+// запрос уже с новой кукой. Встроенная в главное окно страница просит вход
+// у него: верхнее окно одно, после входа оно перезагружается целиком.
+let loginWait = null;
+async function loginNeeded(){
+  try {
+    const r = await fetch('/api/login', {cache: 'no-store'}).then(x => x.json());
+    return !!(r && r.need) ? r : null;
+  } catch(e) { return null; }
+}
+function loginGate(){
+  if(loginWait) return loginWait;
+  loginWait = (async () => {
+    const need = await loginNeeded();
+    if(!need) return false;
+    try {
+      if(window.top !== window && typeof window.top.tarnegisLogin === 'function'){
+        return await window.top.tarnegisLogin();
+      }
+    } catch(e) {} // чужой родитель — свой вход
+    return await loginForm(need);
+  })().finally(() => { loginWait = null; });
+  return loginWait;
+}
+// loginForm — окно входа поверх страницы; true — вошли.
+function loginForm(need){
+  return new Promise(done => {
+    const box = document.createElement('div');
+    box.className = 'loginOver';
+    box.innerHTML = `<form class="card">
+      <b>${esc(L('Вход в панель', 'Sign in'))}</b>
+      <span class="hint">${esc(L('Сеанс закончился — например, служба перезапустилась. Войди ещё раз.', 'The session has ended — for example, the service restarted. Sign in again.'))}</span>
+      <input type="password" autocomplete="current-password" placeholder="${esc(L('пароль', 'password'))}">
+      <button class="btn primary" type="submit">${esc(L('Войти', 'Sign in'))}</button>
+      <span class="hint err"></span>
+      <span class="hint how">${esc(L('Забыли пароль? На сервере в консоли под root:', 'Forgot the password? On the server, in a root console:'))}
+        <code>${esc((need.exe || 'ssh_tunnel_linux') + ' -reset-password')}</code></span></form>`;
+    document.body.appendChild(box);
+    const inp = box.querySelector('input'), note = box.querySelector('.err');
+    inp.focus();
+    box.querySelector('form').onsubmit = async ev => {
+      ev.preventDefault();
+      let r = null;
+      try {
+        r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({password: inp.value})}).then(x => x.json());
+      } catch(e) { r = {error: L('нет связи с программой', 'no connection to the app')}; }
+      if(r && r.ok){ box.remove(); done(true); return; }
+      note.textContent = (r && r.error) || L('не вышло', 'failed');
+    };
+  });
+}
+async function apiFetch(url, opt){
+  const r = await fetch(url, opt);
+  if(r.status === 403 && await loginGate()) return fetch(url, opt);
+  return r;
+}
+// apiJSON — разбор ответа. JSON — как есть (ошибка — в поле error), иначе
+// исключение с текстом сервера: страница показывает ошибку, а не пустоту.
+async function apiJSON(r){
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text); } catch(e) {}
+  if(j !== undefined && (r.ok || (j && typeof j === 'object'))) return j;
+  throw new Error(text.trim() || ('HTTP ' + r.status));
+}
+const api = (path, body) => apiFetch(path + (path.includes('?') ? '&' : '?') + 'lang=' + LANG, {
   method: body ? 'POST' : 'GET',
   headers: {'X-Token': T, 'Content-Type': 'application/json'},
   body: body ? JSON.stringify(body) : undefined,
-}).then(r => r.json());
+}).then(apiJSON);
 
 // pageURL — адрес своей страницы с ключом, языком и темой.
 function pageURL(file, extra){
