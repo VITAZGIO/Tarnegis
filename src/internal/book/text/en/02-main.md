@@ -46,6 +46,12 @@ banks”) are not hand-written: they are categories of the shared domain list
 (used by Xray, sing-box and mihomo); “VK” is the whole VK Group: VK, OK,
 Mail.ru, Dzen. The list is updated with the program.
 
+The “always direct” list can be **shared with your devices**: “Domain
+exceptions” → “Create group” on one device, “Join a group” on the others. An
+entry added to the group on one device appears on all of them; a device that
+was off catches up when it is back online. The device network must be on. Your
+own list stays yours: only what is entered into the group itself is shared.
+
 Direct connections bypass the VPN adapter the same way these programs do it:
 the socket is bound to the real network, the route table is left alone. The
 log shows for every connection why it took that path and how long DNS and

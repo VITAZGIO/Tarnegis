@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"sshtunnel/internal/homelan"
+	"sshtunnel/internal/syncgroup"
 )
 
 // HomeRoutes — домашние сети других устройств, включённые на телефоне
@@ -13,5 +14,8 @@ import (
 // данных приложения (настройки homelan.json).
 func HomeRoutes(dir string) string {
 	homelan.Ensure(dir)
+	// Группы синхронизации (ТЗ 68, этап 3) — из той же папки: служба VPN
+	// может подняться раньше окна, а записи групп нужны её списку напрямую.
+	syncgroup.Ensure(dir)
 	return strings.Join(homelan.UsedNets(), ",")
 }

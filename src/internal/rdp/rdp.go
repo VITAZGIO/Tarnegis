@@ -194,13 +194,29 @@ type conf struct {
 	RelayNet string `json:"relayNet,omitempty"`
 	RelayDev string `json:"relayDev,omitempty"`
 	Hosts    []Host `json:"hosts"`
+	// Secrets — пароль и метка машин из группы синхронизации (ТЗ 68): в
+	// группу они не уходят, у каждого устройства свои.
+	Secrets map[string]secret `json:"secrets,omitempty"`
+	// group — группа, откуда взяты машины (loadConf), "" — машины свои;
+	// fromGroup — машины, взятые из неё (id → запись): удалять и
+	// переписывать в группе можно только их и только если запись поменялась
+	// здесь — иначе правка с другого устройства после чтения потерялась бы.
+	group     string
+	fromGroup map[string]string
 }
 
 var confMu sync.Mutex
 
 func confPath() string { return filepath.Join(addons.DataDir(), "rdp.json") }
 
-func loadConf() conf {
+// loadConf — настройки и машины: свои или, если устройство в группе
+// синхронизации, машины группы со своими паролями (withGroup).
+func loadConf() conf { return withGroup(loadLocal()) }
+
+// saveConf — машины группы уходят в группу (без паролей), остальное — в файл.
+func saveConf(c conf) error { return saveLocal(toGroup(c)) }
+
+func loadLocal() conf {
 	var c conf
 	if b, err := os.ReadFile(confPath()); err == nil {
 		_ = json.Unmarshal(b, &c)
@@ -211,7 +227,7 @@ func loadConf() conf {
 	return c
 }
 
-func saveConf(c conf) error {
+func saveLocal(c conf) error {
 	b, _ := json.MarshalIndent(c, "", "  ")
 	tmp := confPath() + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {

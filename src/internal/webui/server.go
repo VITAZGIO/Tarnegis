@@ -56,6 +56,7 @@ import (
 	"sshtunnel/internal/mirror"
 	"sshtunnel/internal/procinfo"
 	"sshtunnel/internal/serverusers"
+	"sshtunnel/internal/syncgroup"
 	"sshtunnel/internal/sysproxy"
 	"sshtunnel/internal/tunnel"
 	"sshtunnel/internal/uiassets"
@@ -122,6 +123,8 @@ func NewOn(a *App, addr string) (*Server, error) {
 	// запуска модулей приложений.
 	calendar.Init(config.Dir())
 	homelan.Init(config.Dir())
+	// Группы синхронизации (ТЗ 68, этап 3): списки, общие со своими устройствами.
+	syncgroup.Init(config.Dir())
 	if a != nil {
 		calendar.SetDial(a.DialSelf)
 	}
