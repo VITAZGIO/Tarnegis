@@ -156,6 +156,11 @@
             <intent-filter>
                 <action android:name="android.service.autofill.AutofillService" />
             </intent-filter>
+            <!-- Браузеры, которые не отдают поля службе сами: режим
+                 совместимости Android (ТЗ 69). -->
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
         </service>
         <activity
             android:name=".VaultUnlockActivity"

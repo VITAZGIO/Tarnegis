@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "ssh_tunnel — пароли",
-  "version": "1.0",
+  "name": "Tarnegis — пароли",
+  "version": "1.1",
   "description": "Подставляет логины и пароли из плагина «Пароли» программы Tarnegis на этом компьютере.",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1:47840/*"],
   "background": {"service_worker": "background.js"},
-  "action": {"default_popup": "popup.html", "default_title": "ssh_tunnel — пароли"},
+  "action": {"default_popup": "popup.html", "default_title": "Tarnegis — пароли"},
   "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "run_at": "document_idle"}]
 }

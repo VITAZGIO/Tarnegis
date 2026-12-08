@@ -3850,9 +3850,12 @@ function flyHex(down, scrollTop){
     toUp.style.opacity = String(k);
   };
   place();
+  // Каждый кадр и на каждую прокрутку: событие прокрутки приходит и там,
+  // где кадры придерживаются (окно в фоне).
   let raf = 0;
   const loop = () => { place(); raf = requestAnimationFrame(loop); };
   raf = requestAnimationFrame(loop);
+  vm.addEventListener('scroll', place, {passive: true});
   // Конец прокрутки: scrollend там, где он есть, иначе — запасной таймер.
   new Promise(res => {
     const done = () => { vm.removeEventListener('scrollend', done); res(); };
@@ -3860,6 +3863,7 @@ function flyHex(down, scrollTop){
     setTimeout(done, 1200);
   }).then(() => {
     cancelAnimationFrame(raf);
+    vm.removeEventListener('scroll', place);
     hexFlying = false;
     low.style.visibility = '';
     syncDevBar();
