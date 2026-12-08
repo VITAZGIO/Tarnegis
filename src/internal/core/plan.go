@@ -66,12 +66,18 @@ type VPNPlan struct {
 	PinDirect bool
 	// Share — раздавать VPN на мобильную точку доступа, если она включена.
 	Share bool
+	// HomeRoutes — домашние сети других устройств (ТЗ 68), которые надо
+	// завести в адаптер: к ним идут через сеть устройств. Своя местная сеть
+	// сюда не попадает (HomeNet.Local) — она остаётся местной.
+	HomeRoutes []netip.Prefix
 }
 
 // PlanOptions — что про систему знает платформа и что выбрано в настройках.
 type PlanOptions struct {
 	IPv6        bool // у адаптера есть IPv6
 	ShareWanted bool // галочка «раздавать VPN на точку доступа»
+	// Home — включённые домашние сети других устройств (Rules.Home).
+	Home []HomeNet
 }
 
 // PlanVPN — план для режима m. Одна функция и для включения с нуля, и для
@@ -81,6 +87,11 @@ func PlanVPN(m Modes, o PlanOptions) VPNPlan {
 	var p VPNPlan
 	if m.Mesh {
 		p.DNSDomains = []string{MeshDomain}
+		for _, h := range o.Home {
+			if !h.Local {
+				p.HomeRoutes = append(p.HomeRoutes, h.Prefix)
+			}
+		}
 	}
 	if !m.Bypass {
 		return p

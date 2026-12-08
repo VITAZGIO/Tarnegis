@@ -1,6 +1,7 @@
 package core
 
 import (
+	"net/netip"
 	"testing"
 
 	"sshtunnel/internal/routing"
@@ -208,5 +209,38 @@ func TestDecideWhy(t *testing.T) {
 	off.Bypass = false
 	if route, why := DecideWhy(off, Conn{Target: "x.com:443"}); route != RouteDirect || why != WhyOff {
 		t.Errorf("обход выключен: %v %q", route, why)
+	}
+}
+
+// Домашняя сеть через устройство (ТЗ 68): к роутеру, но не когда такая сеть
+// есть здесь же, и не при выключенной сети устройств.
+func TestDecideHome(t *testing.T) {
+	router := netip.MustParseAddr("198.19.0.9")
+	home := []HomeNet{{Prefix: netip.MustParsePrefix("192.168.1.0/24"), Router: router}}
+	r := Rules{Bypass: true, Mesh: true, Home: home}
+	if route, why := DecideWhy(r, Conn{Target: "192.168.1.5:8123"}); route != RouteMesh || why != WhyHome {
+		t.Fatalf("домашний адрес: %v %v", route, why)
+	}
+	if h, ok := HomeVia(r, "192.168.1.5:8123"); !ok || h.Router != router {
+		t.Fatal("HomeVia должен назвать роутер")
+	}
+	if route := Decide(r, Conn{Target: "192.168.2.5:80"}); route != RouteDirect {
+		t.Fatalf("чужой адрес локальной сети: %v", route)
+	}
+	r.Home = []HomeNet{{Prefix: home[0].Prefix, Router: router, Local: true}}
+	if route := Decide(r, Conn{Target: "192.168.1.5:8123"}); route != RouteDirect {
+		t.Fatalf("сеть есть и здесь — напрямую: %v", route)
+	}
+	off := Rules{Bypass: true, Mesh: false, Home: home}
+	if route := Decide(off, Conn{Target: "192.168.1.5:8123"}); route != RouteDirect {
+		t.Fatalf("сеть устройств выключена — как без неё: %v", route)
+	}
+	only := Rules{Mesh: true, Home: home}
+	if route := Decide(only, Conn{Target: "192.168.1.5:22"}); route != RouteMesh {
+		t.Fatalf("«только сеть»: домашний адрес всё равно к роутеру: %v", route)
+	}
+	p := PlanVPN(Modes{Mesh: true}, PlanOptions{Home: home})
+	if len(p.HomeRoutes) != 1 || p.HomeRoutes[0] != home[0].Prefix {
+		t.Fatalf("маршрут в адаптер: %v", p.HomeRoutes)
 	}
 }

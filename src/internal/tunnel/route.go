@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"sshtunnel/internal/core"
+	"sshtunnel/internal/homelan"
 	"sshtunnel/internal/procinfo"
 	"sshtunnel/internal/traffic"
 )
@@ -30,9 +31,15 @@ func (t *Tunnel) rules() core.Rules {
 	t.mu.RLock()
 	policy, direct, tunneled := t.cfg.Policy, t.cfg.Direct, t.cfg.Tunneled
 	t.mu.RUnlock()
+	mesh := !t.meshPaused.Load() && (t.cfg.Mesh != nil || !t.ownMesh)
+	var home []core.HomeNet
+	if mesh && t.meshHost != nil {
+		home = homelan.Nets(t.meshHost.Client()) // домашние сети через устройства (ТЗ 68)
+	}
 	return core.Rules{
 		Bypass:         !t.bypassOff.Load(),
-		Mesh:           !t.meshPaused.Load() && (t.cfg.Mesh != nil || !t.ownMesh),
+		Mesh:           mesh,
+		Home:           home,
 		Draining:       t.draining.Load(),
 		LocalViaTunnel: t.localViaTunnel.Load(),
 		Policy:         policy,
@@ -102,7 +109,15 @@ func (t *Tunnel) dialRouteTimed(route core.Route, target string) (net.Conn, dial
 			return nil, dialStats{}, errMeshNotReady
 		}
 		t0 := time.Now()
-		c, err := m.DialPeer(target)
+		var c net.Conn
+		var err error
+		if h, ok := core.HomeVia(t.rules(), target); ok {
+			// Домашняя сеть другого устройства (ТЗ 68): к нему, а оно
+			// соединится с адресом в своей сети.
+			c, err = m.DialHome(h.Router, target)
+		} else {
+			c, err = m.DialPeer(target)
+		}
 		if err != nil {
 			// В файл журнала: события соединений видны только в окне, а по
 			// отказу сети устройств потом ищут причину (ТЗ 55).

@@ -681,3 +681,18 @@ func (s *sys) setDirectPins(on bool) {
 		delete(s.pins, a)
 	}
 }
+
+// addHomeRoute / delHomeRoute — маршрут домашней сети другого устройства в
+// адаптер (ТЗ 68, home.go).
+func (s *sys) addHomeRoute(p netip.Prefix) error {
+	if s.dev == nil {
+		return errors.New("адаптера нет")
+	}
+	return addRoute(s.dev.luid, p, netip.IPv4Unspecified())
+}
+
+func (s *sys) delHomeRoute(p netip.Prefix) {
+	if s.dev != nil {
+		_ = s.dev.luid.DeleteRoute(p, netip.IPv4Unspecified())
+	}
+}

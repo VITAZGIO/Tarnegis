@@ -2,6 +2,7 @@ package core
 
 import (
 	"net"
+	"net/netip"
 	"strings"
 
 	"sshtunnel/internal/mesh"
@@ -58,6 +59,46 @@ type Rules struct {
 	// RealIP — «всегда настоящий адрес»: имена, которым подставной адрес не
 	// выдаётся и с галочкой (программы, которые проверяют адрес). nil — пусто.
 	RealIP *routing.DirectList
+	// Home — домашние сети других устройств, включённые здесь вручную
+	// (ТЗ 68): их адреса идут в сеть устройств к роутеру. nil — ни одной.
+	Home []HomeNet
+}
+
+// HomeNet — домашняя сеть, доступная через устройство сети (ТЗ 68).
+type HomeNet struct {
+	Prefix netip.Prefix // сеть, например 192.168.1.0/24
+	Router netip.Addr   // адрес устройства-роутера в сети устройств
+	// Local — такая сеть есть и здесь: устройство дома (или местная сеть
+	// совпала с домашней) — адреса идут в местную сеть, как без неё.
+	Local bool
+}
+
+// HomeVia — через какую домашнюю сеть вести адрес target («адрес:порт»):
+// самая узкая из включённых, кроме тех, что есть здесь же (Local).
+func HomeVia(r Rules, target string) (HomeNet, bool) {
+	var best HomeNet
+	found := false
+	if len(r.Home) == 0 {
+		return best, false
+	}
+	host := target
+	if h, _, err := net.SplitHostPort(target); err == nil {
+		host = h
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return best, false
+	}
+	a = a.Unmap()
+	for _, h := range r.Home {
+		if h.Prefix.Contains(a) && (!found || h.Prefix.Bits() > best.Prefix.Bits()) {
+			best, found = h, true
+		}
+	}
+	if found && best.Local {
+		return HomeNet{}, false
+	}
+	return best, found
 }
 
 // Conn — что известно о соединении в момент решения.
@@ -100,7 +141,9 @@ func (c Conn) named() string {
 // Порядок:
 //  1. Сеть устройств — раньше всего: её адреса достижимы только через неё.
 //     Выключена — отказ, а не «через сервер»: сервер всё равно не знает
-//     дороги к устройству, а человек выключил сеть нарочно.
+//     дороги к устройству, а человек выключил сеть нарочно. Сюда же —
+//     адреса включённой домашней сети другого устройства (Rules.Home), если
+//     такой сети нет здесь же: к роутеру в сеть устройств (HomeVia).
 //  2. Круглая кнопка выключена или идёт слив — напрямую, как без программы.
 //  3. «Всегда через сервер» — сильнее правил ниже.
 //  4. Локальная сеть — напрямую (сервер искал бы такой адрес у себя).
@@ -125,6 +168,7 @@ type Why string
 const (
 	WhyMesh     Why = "mesh"     // адрес сети устройств
 	WhyMeshOff  Why = "mesh-off" // сеть устройств выключена — отказ
+	WhyHome     Why = "home"     // домашняя сеть через устройство (ТЗ 68)
 	WhyForced   Why = "forced"   // источник только через сервер (Docker)
 	WhyOff      Why = "off"      // круглая кнопка выключена или слив
 	WhyTunneled Why = "tunneled" // список «всегда через сервер»
@@ -143,6 +187,11 @@ func DecideWhy(r Rules, c Conn) (Route, Why) {
 			return RouteMesh, WhyMesh
 		}
 		return RouteBlock, WhyMeshOff
+	}
+	if r.Mesh {
+		if _, ok := HomeVia(r, c.Target); ok {
+			return RouteMesh, WhyHome
+		}
 	}
 	if c.Forced {
 		if !r.Bypass || r.Draining {

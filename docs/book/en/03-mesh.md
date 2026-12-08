@@ -84,6 +84,38 @@ another server both devices share; direct connections notice nothing.
   their own space. Remote desktop, files, SSH and wake-up also work with
   devices of another space when the server rules allow it.
 
+## Home network through a device
+
+A home computer can give your devices access to the whole home network — the
+router, a NAS, home services — wherever they are.
+
+**On the home computer:** "Device network" → "Home network" → "Give access to
+the home network through this device". Enter the network (e.g.
+`192.168.50.0/24`) and tick the devices that may use it. New devices get no
+access by themselves; devices of another space are not listed. Access covers
+all TCP ports of that network (no UDP yet).
+
+**On a phone or laptop:** the same block shows "Home network … via …" — tick it.
+Addresses of that network now open through the home computer. On the phone a
+newly enabled network starts working after the VPN reconnects.
+
+What the line under the tick means:
+
+- "go through the device" — everything works through the home computer;
+- "this device is in that network now" — you are at home, addresses go
+  directly;
+- "the local network here matches the home one" — where you are now uses the
+  same addresses (`192.168.x.x` is everywhere): the app does not break the local
+  network, addresses go there and will not reach home. Pick a less common home
+  address range if this happens often;
+- "the device is offline" — the home computer is off or stopped giving access.
+
+Home services will see connections coming from the home computer: address rules
+that let it in will let the ticked devices in too. In the version without VPN,
+browsers usually reach local-network addresses past the proxy — the VPN version
+is more convenient for the home network. All of this is in the API too:
+`GET/POST /api/homelan`.
+
 ## If the server is unreachable
 
 Home internet is down or the server is off — devices that have already

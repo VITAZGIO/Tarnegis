@@ -1026,6 +1026,19 @@ func (p *p2p) direct(peerIP string) (bool, time.Duration) {
 	return false, 0
 }
 
+// remoteAddr — адрес собеседника у прямого соединения (ТЗ 68: по нему
+// видно, что устройство в той же локальной сети); false — прямого нет.
+func (p *p2p) remoteAddr(peerIP string) (netip.Addr, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if peer := p.peers[peerIP]; peer != nil && peer.conn != nil {
+		if ap, err := netip.ParseAddrPort(peer.conn.RemoteAddr().String()); err == nil {
+			return ap.Addr().Unmap(), true
+		}
+	}
+	return netip.Addr{}, false
+}
+
 // finishStream закрывает поток до конца: своё направление — закрытием,
 // встречное — дочитав до конца (FIN) от собеседника. Недочитанный поток QUIC
 // считает живым, а живых потоков у соединения не больше 100: раньше замеры
