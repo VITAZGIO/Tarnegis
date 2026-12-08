@@ -62,6 +62,9 @@ type Layer struct {
 	// заблокированных имён. Атомарно, без mu: запрос состояния не должен
 	// ждать, пока адаптер поднимается или снимается.
 	stats atomic.Pointer[core.Stats]
+	// home — маршруты домашних сетей других устройств, которые сейчас стоят
+	// в адаптере (ТЗ 68, см. home.go). Под mu.
+	home map[netip.Prefix]bool
 }
 
 // ApplyConfig принимает общие настройки программы (реализует app.ConfigLayer):
@@ -146,10 +149,11 @@ func (l *Layer) Apply(tun *tunnel.Tunnel, p config.Profile, m core2.Modes, h cor
 		}
 	}
 	l.sys.setServers(servers)
-	plan := core2.PlanVPN(m, core2.PlanOptions{IPv6: l.sys.hasV6(), ShareWanted: l.sys.wantShare()})
+	plan := l.planLocked()
 	if err := l.sys.apply(plan); err != nil {
 		return err
 	}
+	l.syncHomeLocked(plan.HomeRoutes)
 	if h.ResetFakeIP && l.pool != nil {
 		l.pool.Reset()
 	}
@@ -242,6 +246,9 @@ func (l *Layer) watchHotspot(stop chan struct{}) {
 		if l.up {
 			changed = l.sys.refresh()
 			l.sys.syncShare()
+			// Домашние сети (ТЗ 68) меняются без смены режима: включили
+			// сеть, роутер объявил или убрал её, устройство пришло домой.
+			l.syncHomeLocked(l.planLocked().HomeRoutes)
 		}
 		l.mu.Unlock()
 		if changed {
@@ -273,6 +280,7 @@ func (l *Layer) bringDown() {
 	}
 	l.sys.close()
 	l.sys.flushDNS()
+	l.home = nil // маршруты ушли вместе с адаптером
 }
 
 // onceDevice — устройство, которое можно закрывать сколько угодно раз:

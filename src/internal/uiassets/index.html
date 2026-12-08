@@ -1900,6 +1900,28 @@
     <div class="hint" id="meshState" style="margin:0 0 8px"></div>
     <div id="meshPeers"></div>
     <div id="meshAds"></div>
+
+    <!-- Домашняя сеть через устройство (ТЗ 68): всё — через /api/homelan. -->
+    <div id="homeLan" hidden>
+      <div class="peerSep" data-i18n="hl_title">Домашняя сеть</div>
+      <div id="hlShare">
+        <label class="chk"><input type="checkbox" id="hlOn">
+          <span class="lbl" data-i18n="hl_share">Дать доступ к домашней сети через это устройство</span> <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="hl_share_hint">Отмеченные устройства
+          смогут открывать адреса этой сети (все порты TCP), где бы они ни были. Новые устройства доступа не получают.</span></span></label>
+        <div id="hlShareBox" hidden>
+          <div class="field"><label for="hlNets" data-i18n="hl_nets">Сети через запятую</label>
+            <input type="text" id="hlNets" spellcheck="false" placeholder="192.168.50.0/24"></div>
+          <div class="hint" style="margin:0 0 4px" data-i18n="hl_allow">Каким устройствам можно:</div>
+          <div id="hlAllow"></div>
+          <div class="hint" data-i18n="hl_ip_warn">Службы домашней сети увидят подключение от этого устройства: правила по адресу, которые пускают его, пустят и отмеченные устройства.</div>
+        </div>
+        <div style="display:flex;gap:9px;align-items:center;margin:6px 0 10px">
+          <button class="btn" id="hlSave" data-i18n="save">Сохранить</button>
+          <span class="hint" id="hlNote" style="margin:0"></span>
+        </div>
+      </div>
+      <div id="hlOffers"></div>
+    </div>
   </div>
 
   <div class="view" id="viewAdvanced">
@@ -2457,6 +2479,20 @@ const I18N = {
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
     mesh_space_other:'Другое пространство', mesh_space_unnamed:'другое',
+    hl_title:'Домашняя сеть', hl_share:'Дать доступ к домашней сети через это устройство',
+    hl_share_hint:'Отмеченные устройства смогут открывать адреса этой сети (все порты TCP), где бы они ни были. '+
+      'Новые устройства доступа не получают.',
+    hl_nets:'Сети через запятую', hl_allow:'Каким устройствам можно:', hl_offline:'не в сети',
+    hl_no_devices:'В сети устройств пока нет других твоих устройств.',
+    hl_ip_warn:'Службы домашней сети увидят подключение от этого устройства: правила по адресу, которые пускают его, '+
+      'пустят и отмеченные устройства.',
+    hl_offer:'Домашняя сеть {n} через {d}',
+    hl_state_via:'Адреса этой сети идут через устройство.',
+    hl_state_home:'Это устройство сейчас в этой сети — адреса идут напрямую.',
+    hl_state_overlap:'Местная сеть здесь совпадает с домашней, а устройства рядом нет: адреса идут в местную сеть, до дома не дойдут.',
+    hl_state_offline:'Устройство сейчас не в сети или перестало давать доступ — адреса не откроются.',
+    hl_state_off:'',
+    hl_android_reconnect:'Новая сеть начнёт работать после переподключения VPN.',
     mesh_was:'раньше: {h}', mesh_busy:'имя занято другим устройством: {d}', mesh_busy_server:'имя занято сервером',
     mesh_click_copy_ip:'Нажми, чтобы скопировать адрес', mesh_grp_servers:'Серверы', copied_short:'Скопировано',
     to_top:'Наверх', dev_name:'Имя', dev_domain:'Домен', dev_domain_ip:'Домен · IP', mesh_no_peers:'Других устройств пока нет',
@@ -2874,6 +2910,20 @@ const I18N = {
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
     mesh_space_other:'Another space', mesh_space_unnamed:'other',
+    hl_title:'Home network', hl_share:'Give access to the home network through this device',
+    hl_share_hint:'Ticked devices can open addresses of this network (all TCP ports) from anywhere. '+
+      'New devices get no access by themselves.',
+    hl_nets:'Networks, comma-separated', hl_allow:'Which devices may use it:', hl_offline:'offline',
+    hl_no_devices:'There are no other devices of yours in the device network yet.',
+    hl_ip_warn:'Home services will see connections coming from this device: address rules that let it in will let '+
+      'the ticked devices in too.',
+    hl_offer:'Home network {n} via {d}',
+    hl_state_via:'Addresses of this network go through the device.',
+    hl_state_home:'This device is in that network now — addresses go directly.',
+    hl_state_overlap:'The local network here matches the home one and the device is not nearby: addresses go to the local network and will not reach home.',
+    hl_state_offline:'The device is offline or stopped giving access — addresses will not open.',
+    hl_state_off:'',
+    hl_android_reconnect:'A newly enabled network starts working after the VPN reconnects.',
     mesh_was:'was: {h}', mesh_busy:'name taken by another device: {d}', mesh_busy_server:'name taken by a server',
     mesh_click_copy_ip:'Click to copy the address', mesh_grp_servers:'Servers', copied_short:'Copied',
     to_top:'Top', dev_name:'Name', dev_domain:'Domain', dev_domain_ip:'Domain · IP', mesh_no_peers:'No other devices yet',
@@ -3127,7 +3177,7 @@ Object.assign(I18N.ru, {
   log_app:'приложение',
   log_bypass:'напрямую', log_via_server:'через сервер',
   why_list:'в списке «напрямую»', why_default:'по умолчанию', why_local:'локальная сеть', why_app:'программа мимо VPN',
-  why_tunneled:'в списке «через сервер»', why_off:'обход выключен', why_mesh:'сеть устройств', why_forced:'только через сервер', why_mesh_off:'сеть устройств выключена',
+  why_tunneled:'в списке «через сервер»', why_off:'обход выключен', why_mesh:'сеть устройств', why_forced:'только через сервер', why_mesh_off:'сеть устройств выключена', why_home:'домашняя сеть через устройство',
   log_ms:'мс', log_dns:'DNS', log_conn:'соединение', log_pinned:'с маршрутом к адресу',
   log_why_tip:'Почему так и сколько ушло времени: DNS — разрешение имени, соединение — до ответа сайта (через сервер — открыть канал SSH).',
   log_bypass_tip:'по твоим правилам эта программа идёт напрямую, минуя туннель',
@@ -3180,7 +3230,7 @@ Object.assign(I18N.en, {
   log_app:'app',
   log_bypass:'direct', log_via_server:'via server',
   why_list:'in the «direct» list', why_default:'default', why_local:'local network', why_app:'app bypasses VPN',
-  why_tunneled:'in the «via server» list', why_off:'bypass is off', why_mesh:'device network', why_forced:'server only', why_mesh_off:'device network is off',
+  why_tunneled:'in the «via server» list', why_off:'bypass is off', why_mesh:'device network', why_forced:'server only', why_mesh_off:'device network is off', why_home:'home network via a device',
   log_ms:'ms', log_dns:'DNS', log_conn:'connect', log_pinned:'with a route to the address',
   log_why_tip:'Why this path and how long it took: DNS — name lookup, connect — until the site answered (via server — opening the SSH channel).',
   log_bypass_tip:'by your rules this app goes direct, bypassing the tunnel',
@@ -3939,7 +3989,7 @@ $('backFromFilter').onclick = () => show('viewApp');
 $('toFilter').onclick = () => show('viewFilter');
 $('backFromSelfCheck').onclick = () => show('viewMain');
 let meshFrom = 'viewApp';
-$('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); };
+$('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); loadHomeLan(true); };
 // Шестиугольник «Устройства» прокручивает вниз к списку, «Наверх» — обратно.
 $('toMeshMain').onclick = () => {
   $('devPage').hidden = false;
@@ -5239,7 +5289,95 @@ async function pollMesh(){
   try { st = await api('/api/mesh'); } catch(e) { return; }
   meshLast = st;
   renderMesh(st);
+  if(current === 'viewMesh') loadHomeLan(false);
 }
+
+// ---- Домашняя сеть через устройство (ТЗ 68) ----
+// Экран только показывает /api/homelan и шлёт «хочу»: что куда идёт, решает
+// ядро. hlDirty — человек правит доступ, свежий ответ его не перетирает.
+let hlDirty = false, hlLast = null;
+async function loadHomeLan(force){
+  let v;
+  try { v = await api('/api/homelan'); } catch(e) { return; }
+  if(!v || v.error) return;
+  hlLast = v;
+  renderHomeLan(v, force);
+}
+function renderHomeLan(v, force){
+  const offers = v.offers || [];
+  // Доступ дают домашние компьютеры, не телефон.
+  const canShare = !ANDROID;
+  $('homeLan').hidden = !(canShare || offers.length);
+  $('hlShare').hidden = !canShare;
+  if(canShare && (force || !hlDirty)){
+    hlDirty = false;
+    const sh = v.share || {};
+    $('hlOn').checked = !!sh.on;
+    $('hlNets').value = (sh.nets || []).join(', ');
+    $('hlShareBox').hidden = !sh.on;
+    const allow = new Set(sh.allow || []);
+    const box = $('hlAllow');
+    box.innerHTML = '';
+    (v.devices || []).forEach(d => {
+      const l = document.createElement('label');
+      l.className = 'chk';
+      const c = document.createElement('input');
+      c.type = 'checkbox';
+      c.dataset.id = d.id;
+      c.checked = allow.has(d.id);
+      c.onchange = () => { hlDirty = true; };
+      const t = document.createElement('span');
+      t.className = 'lbl';
+      t.textContent = d.name + (d.online ? '' : ' · ' + tr('hl_offline'));
+      l.append(c, t);
+      box.appendChild(l);
+    });
+    if(!(v.devices || []).length){
+      const e = document.createElement('div');
+      e.className = 'hint';
+      e.textContent = tr('hl_no_devices');
+      box.appendChild(e);
+    }
+  }
+  const ob = $('hlOffers');
+  ob.innerHTML = '';
+  offers.forEach(o => {
+    const l = document.createElement('label');
+    l.className = 'chk';
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.checked = !!o.use;
+    c.onchange = async () => {
+      const r = await fetch('/api/homelan', {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'},
+        body: JSON.stringify({use: {router: o.router, net: o.net, on: c.checked}})}).then(x => x.json()).catch(() => null);
+      if(r && !r.error) renderHomeLan(r, false);
+    };
+    const t = document.createElement('span');
+    t.className = 'lbl';
+    t.textContent = fillTr('hl_offer', {n: o.net, d: o.name || o.router});
+    l.append(c, t);
+    ob.appendChild(l);
+    if(o.use){
+      const h = document.createElement('div');
+      h.className = 'hint';
+      h.style.margin = '0 0 8px 26px';
+      h.textContent = tr('hl_state_' + o.state) + (ANDROID ? ' ' + tr('hl_android_reconnect') : '');
+      if(o.state === 'overlap' || o.state === 'offline') h.style.color = 'var(--warn, #c80)';
+      ob.appendChild(h);
+    }
+  });
+}
+$('hlOn').onchange = () => { hlDirty = true; $('hlShareBox').hidden = !$('hlOn').checked; };
+$('hlNets').oninput = () => { hlDirty = true; };
+$('hlSave').onclick = async () => {
+  const allow = [...$('hlAllow').querySelectorAll('input[data-id]')].filter(c => c.checked).map(c => c.dataset.id);
+  const nets = $('hlNets').value.split(/[\s,;]+/).filter(Boolean);
+  const r = await fetch('/api/homelan', {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'},
+    body: JSON.stringify({share: {on: $('hlOn').checked, nets, allow}})}).then(x => x.json()).catch(e => ({error: String(e)}));
+  if(r.error){ $('hlNote').textContent = r.error; return; }
+  $('hlNote').textContent = tr('saved');
+  renderHomeLan(r, true);
+};
 
 // natText — итог проверки NAT одной строкой (см. internal/mesh/natprobe.go).
 function natText(n){

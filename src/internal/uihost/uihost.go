@@ -26,6 +26,7 @@ import (
 	_ "sshtunnel/internal/addons/devapps"
 	"sshtunnel/internal/book"
 	"sshtunnel/internal/calendar"
+	"sshtunnel/internal/homelan"
 	"sshtunnel/internal/uiassets"
 )
 
@@ -52,6 +53,8 @@ func Start(dir string) (*Host, error) {
 	// Календарь: данные — до запуска модулей приложений; как ходить к
 	// Nextcloud, задаёт ядро телефона (calendar.SetDial в android/core/mobile).
 	calendar.Init(dir)
+	// Домашняя сеть через устройство (ТЗ 68): настройки — в той же папке.
+	homelan.Init(dir)
 	h := &Host{ln: ln, token: hex.EncodeToString(b), svc: addons.New(dir),
 		subs: map[chan []byte]struct{}{}}
 
@@ -63,6 +66,7 @@ func Start(dir string) (*Host, error) {
 		mux.HandleFunc(rt.Path, h.guard(rt.H))
 	}
 	mux.HandleFunc("/api/book", h.guard(book.Handler(addons.BookChapters)))
+	mux.HandleFunc("/api/homelan", h.guard(homelan.Handler))
 	// Всё остальное API — платформе (ServeMux выбирает самый длинный
 	// подходящий путь, поэтому свои адреса выше остаются своими).
 	mux.HandleFunc("/api/", h.guard(h.platform))

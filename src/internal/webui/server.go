@@ -51,6 +51,7 @@ import (
 	"sshtunnel/internal/diag"
 	"sshtunnel/internal/events"
 	"sshtunnel/internal/filedialog"
+	"sshtunnel/internal/homelan"
 	"sshtunnel/internal/mesh"
 	"sshtunnel/internal/mirror"
 	"sshtunnel/internal/procinfo"
@@ -120,6 +121,7 @@ func NewOn(a *App, addr string) (*Server, error) {
 	// Календарь ходит к Nextcloud через ядро (сеть устройств); данные — до
 	// запуска модулей приложений.
 	calendar.Init(config.Dir())
+	homelan.Init(config.Dir())
 	if a != nil {
 		calendar.SetDial(a.DialSelf)
 	}
@@ -135,6 +137,13 @@ func NewOn(a *App, addr string) (*Server, error) {
 		devnet.Set(appNet{a})
 		if a.Bus != nil {
 			devfiles.SetLog(func(t string) { a.Bus.Infof("%s", t) })
+			homelan.SetLog(func(level, t string) {
+				if level == "warn" {
+					a.Bus.Warnf("%s", t)
+				} else {
+					a.Bus.Infof("%s", t)
+				}
+			})
 			mirror.SetNotify(func(t string) { a.Bus.Warnf("%s", t) })
 		}
 	}

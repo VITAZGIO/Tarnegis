@@ -26,6 +26,7 @@ import (
 	core2 "sshtunnel/internal/core"
 	"sshtunnel/internal/devnet"
 	"sshtunnel/internal/events"
+	"sshtunnel/internal/homelan"
 	"sshtunnel/internal/hostkey"
 	"sshtunnel/internal/mesh"
 	"sshtunnel/internal/routing"
@@ -162,6 +163,7 @@ func NewTunnel() *Tunnel {
 	// Туннель в процессе один (служба VPN): он и даёт сеть устройств
 	// дополнительным приложениям.
 	devnet.Set(devnetSrc{t})
+	homelan.SetLog(logf)
 	return t
 }
 

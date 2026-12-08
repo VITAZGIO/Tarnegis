@@ -954,6 +954,7 @@ class TunnelService : VpnService(), Callbacks {
         if (!settings.localViaTunnel) {
             excludeLocalNetworks(builder)
         }
+        addHomeNetworks(builder)
 
         applyAppFilter(builder, settings)
 
@@ -976,6 +977,31 @@ class TunnelService : VpnService(), Callbacks {
      * сеть остаётся в туннеле — иначе список маршрутов пришлось бы считать как
      * дополнение диапазонов, и одна ошибка в нём отрезала бы связь целиком.
      */
+    /**
+     * Домашние сети других устройств, включённые вручную (ТЗ 68): в туннель,
+     * даже когда локальные сети исключены (маршрут уже /16 — точнее
+     * исключения). Куда вести адрес — к устройству-роутеру или напрямую,
+     * если телефон сам дома, — решает ядро. Меняется при следующем
+     * подключении VPN.
+     */
+    private fun addHomeNetworks(builder: Builder) {
+        val list = try {
+            Mobile.homeRoutes(filesDir.absolutePath)
+        } catch (e: Exception) {
+            Log.w(TAG, "домашние сети: ${e.message}")
+            ""
+        }
+        for (item in list.split(",")) {
+            val parts = item.trim().split("/")
+            if (parts.size != 2) continue
+            try {
+                builder.addRoute(parts[0], parts[1].toInt())
+            } catch (e: Exception) {
+                Log.w(TAG, "не удалось добавить маршрут $item: ${e.message}")
+            }
+        }
+    }
+
     private fun excludeLocalNetworks(builder: Builder) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Log.i(TAG, "Android старее 13: локальная сеть останется в туннеле")
