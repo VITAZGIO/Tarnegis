@@ -253,6 +253,12 @@ class TunnelService : VpnService(), Callbacks {
 
         /** Сколько ждать остановки ядра, прежде чем закрыться без неё. */
         private const val STOP_WAIT_MS = 4000L
+
+        // Ожидание сети при запуске (waitForNetwork).
+        private const val WAIT_FALLBACK_MS = 30_000L
+        private const val NET_SETTLE_MS = 2_000L
+        private const val RETRY_FIRST_S = 5
+        private const val RETRY_MAX_S = 60
     }
 
     private var fd: ParcelFileDescriptor? = null
@@ -312,6 +318,24 @@ class TunnelService : VpnService(), Callbacks {
 
     /** Последний текст уведомления: обновляем, только когда он сменился. */
     private var lastNotice = ""
+
+    // ---------- ожидание сети при запуске ----------
+    //
+    // Always-on VPN система запускает сразу после разблокировки — на
+    // ТВ-приставке это секунд на десять раньше, чем поднимается Wi-Fi.
+    // Подключение падает, и раньше служба просто гасла до тех пор, пока
+    // кто-нибудь не откроет приложение. Теперь служба ждёт: нет сети —
+    // подключается, когда она появится; запуск системой (не кнопкой) —
+    // ещё и повторяет с паузой, если сервер не ответил сразу.
+
+    /** Запуск не человеком: always-on VPN, перезапуск системой. */
+    private var autoStart = false
+
+    /** Служба ждёт сеть или повтора подключения (состояние «переподключение»). */
+    private var waitingNet = false
+    private var retryAttempt = 0
+    private var waitCallback: ConnectivityManager.NetworkCallback? = null
+    private val retryNow = Runnable { retryStart() }
 
     private fun accumulateBlockedTotal() {
         val s = activeSettings ?: return
@@ -726,9 +750,9 @@ class TunnelService : VpnService(), Callbacks {
             humanSeq++
             val bypass = intent.getBooleanExtra(EXTRA_BYPASS, true)
             val mesh = intent.getBooleanExtra(EXTRA_MESH, true)
-            val running = state != "stopped" && state != "error" && !draining
+            val running = state != "stopped" && state != "error" && !draining && !waitingNet
             if (!bypass && !(mesh && Settings(this).meshConfigured())) {
-                if (running) stopTunnel()
+                if (running || waitingNet) stopTunnel()
                 return START_NOT_STICKY
             }
             bypassOn = bypass
@@ -754,6 +778,16 @@ class TunnelService : VpnService(), Callbacks {
             bypassOn = true
             meshOn = true
             bypassAutoOff = false
+        }
+        // Кнопкой (большой, плиткой, режимами) — человек; остальное (always-on
+        // VPN, перезапуск системой с пустым intent) — автоматический запуск.
+        // В ожидании сети повтор системы не меняет того, кто начал.
+        val byHuman = intent?.action == ACTION_START || intent?.action == ACTION_MODES
+        if (!waitingNet || byHuman) autoStart = !byHuman
+        // Ждём сеть, а человек нажал «Подключить» — пробуем сразу.
+        if (waitingNet) {
+            if (byHuman) retryStart()
+            return START_STICKY
         }
         // Включили обратно, пока шёл слив: интерфейс VPN никуда не девался,
         // поэтому достаточно поднять пул. Сокеты приложений при этом не
@@ -814,6 +848,7 @@ class TunnelService : VpnService(), Callbacks {
         }
 
         stopping = false
+        errorKind = ""
         serverDown = ""
         serverDownKind = ""
         activeSettings = settings
@@ -906,15 +941,132 @@ class TunnelService : VpnService(), Callbacks {
                 // дёшево: нового нет — Go отвечает пустой строкой.
                 applyNetServers()
 
-                ticker.post { if (!stopping) ticker.post(poll) }
+                ticker.post {
+                    if (!stopping) {
+                        retryAttempt = 0
+                        ticker.post(poll)
+                    }
+                }
             } catch (e: Exception) {
                 // Нажали «стоп», не дождавшись подключения, — это не ошибка, и
                 // красной надписи здесь быть не должно.
                 if (stopping) return@Thread
                 val why = e.message ?: getString(R.string.err_start_failed)
-                ticker.post { stopTunnel("error", why) }
+                val offline = !hasNetwork()
+                if (shouldWait(offline)) {
+                    // Ядро могло подняться наполовину (сеть устройств) —
+                    // гасим здесь же, в потоке, до следующей попытки.
+                    try { tunnel.stop() } catch (_: Exception) {}
+                    ticker.post { if (!stopping) waitForNetwork(offline, why) }
+                } else {
+                    ticker.post { stopTunnel("error", why) }
+                }
             }
         }.start()
+    }
+
+    /** Есть ли сеть с проверенным интернетом (не наш же VPN). */
+    private fun hasNetwork(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        return try {
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+            netUsable(caps)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun netUsable(caps: NetworkCapabilities): Boolean =
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+
+    /**
+     * Ждать ли после неудачного подключения вместо остановки. Ключ отклонён
+     * или сменился ключ сервера — повтор не поможет, ошибка как раньше. Сети
+     * нет — ждём её всегда. Запуск системой (always-on) — повторяем, пока не
+     * подключимся: система хочет VPN, гаснуть ему незачем. Кнопкой при живой
+     * сети — ошибка сразу, как раньше: человек смотрит на экран.
+     */
+    private fun shouldWait(offline: Boolean): Boolean {
+        val kind = errorKind
+        if (kind == "auth" || kind == "hostkey_changed") return false
+        return offline || autoStart
+    }
+
+    /**
+     * Ожидание вместо остановки: служба остаётся на переднем плане с
+     * уведомлением, кнопка «Отключить» в нём работает. Нет сети — повтор,
+     * когда появится (и раз в WAIT_FALLBACK_MS на всякий случай: проверка
+     * интернета системой бывает недоступна). Сеть есть, сервер не ответил —
+     * повтор с растущей паузой до RETRY_MAX_S.
+     */
+    private fun waitForNetwork(offline: Boolean, why: String) {
+        unregisterNetworkCallback()
+        statsJson = "{}"
+        meshSummary = """{"state":"off"}"""
+        exitJson = ""
+        waitingNet = true
+        ticker.removeCallbacks(retryNow)
+        val text: String
+        if (offline) {
+            text = getString(R.string.wait_network)
+            registerWaitCallback()
+            ticker.postDelayed(retryNow, WAIT_FALLBACK_MS)
+        } else {
+            val delayS = minOf(RETRY_FIRST_S shl minOf(retryAttempt, 4), RETRY_MAX_S)
+            retryAttempt++
+            text = getString(R.string.wait_retry, delayS, why)
+            ticker.postDelayed(retryNow, delayS * 1000L)
+        }
+        onLog(text)
+        report("reconnecting", text)
+    }
+
+    private fun registerWaitCallback() {
+        if (waitCallback != null) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (!netUsable(caps)) return
+                ticker.post {
+                    if (!waitingNet || waitCallback !== this) return@post
+                    // Сеть появилась: короткая пауза, пока система допишет
+                    // маршруты и DNS, и подключаемся.
+                    unregisterWaitCallback()
+                    ticker.removeCallbacks(retryNow)
+                    ticker.postDelayed(retryNow, NET_SETTLE_MS)
+                }
+            }
+        }
+        waitCallback = cb
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+        } catch (e: Exception) {
+            waitCallback = null
+            Log.w(TAG, "ожидание сети: ${e.message}")
+        }
+    }
+
+    private fun unregisterWaitCallback() {
+        val cb = waitCallback ?: return
+        waitCallback = null
+        try {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+                ?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {}
+    }
+
+    private fun cancelWaiting() {
+        waitingNet = false
+        ticker.removeCallbacks(retryNow)
+        unregisterWaitCallback()
+    }
+
+    private fun retryStart() {
+        if (!waitingNet || stopping) return
+        cancelWaiting()
+        startTunnel()
     }
 
     /**
@@ -1081,6 +1233,8 @@ class TunnelService : VpnService(), Callbacks {
      * почему.
      */
     private fun stopTunnel(finalState: String = "stopped", finalDetail: String = "") {
+        cancelWaiting()
+        retryAttempt = 0
         ticker.removeCallbacks(poll)
         unregisterNetworkCallback()
         statsJson = "{}"
@@ -1259,7 +1413,7 @@ class TunnelService : VpnService(), Callbacks {
     override fun onState(state: String, detail: String, errorKind: String) {
         // После «Выключить» ядро ещё может прислать «переподключение» —
         // для человека туннель уже выключен, кнопку обратно не красим.
-        if (stopping || draining) return
+        if (stopping || draining || waitingNet) return
         TunnelService.errorKind = if (state == "error" || state == "reconnecting") errorKind else ""
         report(state, connErrorText(errorKind, detail))
     }
@@ -1345,6 +1499,7 @@ class TunnelService : VpnService(), Callbacks {
         val text = when (state) {
             "connected" -> getString(R.string.state_connected)
             "connecting" -> getString(R.string.state_connecting)
+            "reconnecting" -> getString(R.string.state_reconnecting)
             "error" -> getString(R.string.state_error)
             else -> state
         }

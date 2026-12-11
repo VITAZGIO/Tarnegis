@@ -6,6 +6,8 @@
     <string name="state_connecting">Connecting…</string>
     <string name="state_connected">Connected</string>
     <string name="state_reconnecting">Reconnecting…</string>
+    <string name="wait_network">No network — will connect when it appears</string>
+    <string name="wait_retry">Server did not answer, retrying in %1$d s: %2$s</string>
     <string name="state_error">Error</string>
 
     <!-- Common connection errors (ТЗ-13) — the reason code is classified once

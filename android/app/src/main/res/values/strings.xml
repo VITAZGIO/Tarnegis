@@ -6,6 +6,8 @@
     <string name="state_connecting">Подключение…</string>
     <string name="state_connected">Подключено</string>
     <string name="state_reconnecting">Переподключение…</string>
+    <string name="wait_network">Нет сети — подключусь, когда появится</string>
+    <string name="wait_retry">Сервер не ответил, повтор через %1$d с: %2$s</string>
     <string name="state_error">Ошибка</string>
 
     <!-- Типовые ошибки подключения (ТЗ-13) — код причины разбирается один раз
