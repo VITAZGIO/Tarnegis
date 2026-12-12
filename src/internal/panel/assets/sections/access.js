@@ -457,10 +457,11 @@ function renderSimple(){
     });
   });
   const wrap = $('smTable');
-  const keep = [wrap.scrollLeft, wrap.scrollTop];
+  const keep = wrap.scrollLeft;
   wrap.innerHTML = '';
   if (!empty) wrap.appendChild(brd);
-  [wrap.scrollLeft, wrap.scrollTop] = keep;
+  smWide();
+  wrap.scrollLeft = keep;
 
   // Список (телефон): по устройству — к кому оно может, те же клетки галочками.
   const list = $('smList');
@@ -629,8 +630,15 @@ function devSpacePick(part, c){
 }
 
 /* ---------- высота по окну ---------- */
-// Доска и журнал занимают окно до низа: длинное листается внутри них, а не
-// вся страница (ТЗ 28).
+// smWide — доске тесно в ширину: тогда и только тогда она листается вбок.
+function smWide(){
+  const w = $('smTable'), x = w.scrollLeft;
+  w.classList.remove('wide');
+  w.classList.toggle('wide', w.scrollWidth > w.clientWidth + 1);
+  w.scrollLeft = x;
+}
+// Журнал занимает окно до низа и листается внутри себя (ТЗ 28). Доска — во
+// всю длину: прокрутка вниз одна, у страницы.
 function accFit(){
   const phone = matchMedia('(max-width:760px)').matches;
   const pad = phone ? 100 : 44;
@@ -639,7 +647,7 @@ function accFit(){
     const top = node.getBoundingClientRect().top + scrollY;
     node.style[prop] = Math.max(min, Math.floor(innerHeight - top - pad)) + 'px';
   };
-  fit($('smTable'), 240, 'maxHeight');
+  smWide();
   fit($('journal'), 260, 'height');
 }
 addEventListener('resize', () => { if (TAB === 'Access') accFit(); });
