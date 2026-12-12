@@ -30,12 +30,16 @@
 .card p.nd-legacy{margin:-4px 0 12px}
 
 /* Шахматка — сетка: клетки делят всю ширину между собой, имена — по
-   содержимому. Много устройств — листается только сама доска. */
-.sm-wrap{overflow:auto;min-width:0;border-radius:8px}
+   содержимому. Доска рисуется во всю длину, вниз листается страница, а строка
+   имён прилипает под шапкой. Не влезла в ширину (.wide) — вбок листается
+   сама доска. */
+.sm-wrap{min-width:0;border-radius:8px}
+.sm-wrap.wide{overflow-x:auto}
 .smb{display:grid;gap:4px;align-items:center;min-width:min-content}
-.smb .hd{position:sticky;top:0;z-index:2;background:var(--card);font-size:11px;color:var(--dim);font-weight:600;
+.smb .hd{position:sticky;top:56px;z-index:2;background:var(--card);font-size:11px;color:var(--dim);font-weight:600;
      padding:4px 2px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;
      display:flex;align-items:flex-end;justify-content:center}
+.sm-wrap.wide .hd{top:0}
 .smb .hd.corner{left:0;z-index:3;justify-content:flex-start}
 .smb.many .hd:not(.corner){writing-mode:vertical-rl;transform:rotate(180deg);justify-content:flex-start;
      max-height:120px;padding:4px 0}
