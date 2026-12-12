@@ -457,7 +457,24 @@ type Policy struct {
 	// Main — пространство, которому принадлежат прежние общие данные хоста
 	// плагинов (meshd 13, ТЗ 72): его id — "", а у базовой сети — свой.
 	Main string `json:"main,omitempty"`
+	// Доступ по парам устройств (meshd 14, ТЗ 73): Deny — закрыто, хотя сеть
+	// разрешает; Allow — открыто в базовой сети; Hide — сети, которые не
+	// показывают устройств без доступа; Grid — раскладка новая, в базовой
+	// видно только доступное. Старый meshd полей не знает.
+	Deny  []PolicyPair `json:"deny,omitempty"`
+	Allow []PolicyPair `json:"allow,omitempty"`
+	Hide  []string     `json:"hide,omitempty"`
+	Grid  bool         `json:"grid,omitempty"`
 }
+
+// PolicyPair — учётная запись From → учётная запись To (или "@servers").
+type PolicyPair struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// MaxPairs — сколько пар принимает meshd (maxPairs в cmd/meshd).
+const MaxPairs = 20000
 
 // SetPolicy передаёт meshd права доступа устройств (он их сохраняет сам).
 func (a *Admin) SetPolicy(ctx context.Context, p Policy) error {

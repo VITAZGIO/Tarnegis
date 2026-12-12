@@ -2530,7 +2530,7 @@ const I18N = {
       'это порт 8080 здесь (Docker, веб-панели, SSH). Выключи на устройствах, к которым ходить не нужно, — '+
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
-    mesh_net_other:'Другая сеть',
+    mesh_net_other:'Другая сеть', mesh_closed:'нет доступа',
     hl_title:'Домашняя сеть', hl_share:'Дать доступ к домашней сети через это устройство',
     hl_share_hint:'Отмеченные устройства смогут открывать адреса этой сети (все порты TCP), где бы они ни были. '+
       'Новые устройства доступа не получают.',
@@ -2966,7 +2966,7 @@ const I18N = {
     mesh_incoming_hint:'Then another device can open what listens here: e.g. "server.mesh:8080" is port 8080 on '+
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
-    mesh_net_other:'Another network',
+    mesh_net_other:'Another network', mesh_closed:'no access',
     hl_title:'Home network', hl_share:'Give access to the home network through this device',
     hl_share_hint:'Ticked devices can open addresses of this network (all TCP ports) from anywhere. '+
       'New devices get no access by themselves.',
@@ -5591,7 +5591,7 @@ function renderMesh(st){
       (p.directRttMs ? ' · ' + (p.directRttMs < 10 ? p.directRttMs.toFixed(1) : Math.round(p.directRttMs)) + ' ms' : '') : '') +
       (p.noCommon ? ' · ' + tr('mesh_no_common') + ' (' + (p.elsewhere || []).join(', ') + ')' :
         (!p.direct && (p.servers || []).length > 1 ? ' · ' + tr('mesh_via') + ' ' + p.servers.join(', ') : '')) +
-      nameNote(p);
+      (p.closed ? ' · ' + tr('mesh_closed') : '') + nameNote(p);
     const ipEl = row.querySelector('.ip');
     ipEl.textContent = p.ip;
     ipEl.title = tr('mesh_click_copy_ip');
@@ -5669,7 +5669,7 @@ function devRow(p, alt){
   row.className = 'devRow' + (alt ? ' alt' : '') + (p.online ? '' : ' off');
   row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '\n');
   row.innerHTML = '<span class="nm"></span><span class="rt"><span class="dm"></span><span class="ip"></span></span>';
-  row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '');
+  row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '') + (p.closed ? ' · ' + tr('mesh_closed') : '');
   if(p.was) dmNote(row, p);
   const dmEl = row.querySelector('.dm'), ipEl = row.querySelector('.ip');
   dmEl.textContent = dom;

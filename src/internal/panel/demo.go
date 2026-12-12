@@ -502,7 +502,7 @@ func (p demoPolicy) match(from, to string, port int) int {
 }
 
 func (p demoPolicy) allowed(from, to string, port int) bool {
-	return !p.Enabled || p.match(from, to, port) >= 0
+	return policyAllowed(meshsvc.Policy(p), from, to, port)
 }
 
 // visible — видно ли b у a (с пространствами — в одну сторону, ТЗ 65).
@@ -908,6 +908,7 @@ func (d *demoBackend) routes() http.Handler {
 		if !decodePost(w, r, &req) {
 			return
 		}
+		req.Nets, req.Grid = d.access.Nets, d.access.Grid
 		if err := req.clean(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return

@@ -167,6 +167,10 @@ type cachedPeer struct {
 	// Пространство (ТЗ 65): без сервера плагины должны знать, кто чужой.
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
+	// Closed — доступа к нему нет; Gate — напрямую не соединяться (ТЗ 73):
+	// отпечатка у такой записи нет, поэтому её не находят и маяки.
+	Closed bool `json:"closed,omitempty"`
+	Gate   bool `json:"gate,omitempty"`
 }
 
 type cacheFile struct {
@@ -221,8 +225,9 @@ func (pc *peerCache) snapshot() cacheFile {
 }
 
 // setList заменяет список тем, что прислал meshd. Отпечатки и адреса
-// оставшихся устройств сохраняются; возвращает адреса устройств, которых в
-// списке больше нет («Убрать» в панели).
+// оставшихся устройств сохраняются; возвращает адреса устройств, прямой путь
+// к которым надо закрыть: их в списке больше нет («Убрать» в панели) или
+// доступ между нами стал неполным (Gate).
 func (pc *peerCache) setList(self cachedPeer, list, in []cachedPeer) (removed []string) {
 	pc.mu.Lock()
 	defer pc.mu.Unlock()
@@ -240,7 +245,11 @@ func (pc *peerCache) setList(self cachedPeer, list, in []cachedPeer) (removed []
 		next := make([]cachedPeer, 0, len(list))
 		for _, p := range list {
 			if o, ok := old[p.IP]; ok {
-				p.FP, p.Cands = o.FP, o.Cands
+				if !p.Gate {
+					p.FP, p.Cands = o.FP, o.Cands
+				} else if o.FP != "" {
+					removed = append(removed, p.IP) // был прямой путь — закрыть
+				}
 				if o.LastSeen > p.LastSeen {
 					p.LastSeen = o.LastSeen
 				}
@@ -297,6 +306,9 @@ func (pc *peerCache) worked(ip, fp, addr string) {
 	for _, p := range all {
 		if p.IP != ip {
 			continue
+		}
+		if p.Gate {
+			return
 		}
 		if fp != "" {
 			p.FP = fp

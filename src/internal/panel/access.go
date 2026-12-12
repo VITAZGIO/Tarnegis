@@ -50,6 +50,8 @@ type AccessSettings struct {
 	// Nets — раскладка сетей устройств (ТЗ 72, nets.go). nil — ещё не
 	// настраивали (или запись прислал сервер старой версии, см. keepNets).
 	Nets *NetsState `json:"nets,omitempty"`
+	// Grid — снятые и поставленные клетки сетки доступа (ТЗ 73, grid.go).
+	Grid *GridState `json:"grid,omitempty"`
 }
 
 // AccessRule — устройства группы From могут открывать соединения к
@@ -118,6 +120,9 @@ func (a *AccessSettings) clean() error {
 	if err := a.cleanSpaces(); err != nil {
 		return err
 	}
+	if err := a.cleanGrid(); err != nil {
+		return err
+	}
 	for i := range a.Rules {
 		r := &a.Rules[i]
 		r.From, r.To = strings.TrimSpace(r.From), strings.TrimSpace(r.To)
@@ -150,6 +155,7 @@ func buildPolicy(a AccessSettings, clients []Client) meshsvc.Policy {
 	for _, r := range a.Rules {
 		p.Rules = append(p.Rules, meshsvc.PolicyRule{From: r.From, To: r.To, Ports: r.Ports})
 	}
+	gridPolicy(&p, a, clients)
 	return p
 }
 
@@ -208,6 +214,7 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	cur := s.settings.Get().Access
 	req.keepSpaceIDs(cur)
 	req.Nets = cur.Nets // раскладку сетей меняет только /api/nets
+	req.Grid = cur.Grid // клетки — только /api/access/cell
 	if err := req.clean(); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

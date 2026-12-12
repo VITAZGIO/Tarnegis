@@ -235,7 +235,12 @@ servers,sees,devices:[client id]}]}` writes the whole layout at once (the base
 network in `sees` is `"@home"`); 409 `{"code":"stale"}` — changed elsewhere, 409
 `{"code":"servers","nets","me?"}` — the network of the device the panel is open
 from does not see the servers (repeat with `force`); `POST /api/nets/simple`
-`{}`; `POST /api/access/space/move` `{id,space,force}` moves one device.
+`{}`; `POST /api/access/space/move` `{id,space,force}` moves one device. A network in `nets` has `hide` — do not
+show devices without access. The access board: `POST /api/access/cell`
+`{from,to,on,force}` — accounts, `to` may be `"@servers"`; 409
+`{"code":"servers","me"}` — closes the servers for the device the panel is open
+from; 400 — the networks do not allow it or some server runs `meshd` older than
+14. Cells are kept in `access.grid` `{off,on,hide}`.
 
 Details and the upgrade order for several servers — in [MESH.md](MESH.md)
 (Russian).

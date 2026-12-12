@@ -21,10 +21,32 @@ advanced setup".
 
 ### Who sees whom
 
-The board only shows: a row is who connects, a column is to whom. **✓** —
-allowed, **·** — not, **◐** — only some ports (a rule from "Advanced"). While
-the networks are in the simple setup, everyone sees everyone and everything is
-ticked.
+On the board, the top is who connects and the left is to whom. **✓** —
+allowed, **·** — not, **◐** — only some ports (a rule from "Advanced"). A click
+on a cell closes or opens access at once, and only in that direction: for two
+devices to connect to each other, both cells are needed.
+
+**Simple network setup** — one board, everything is ticked by default. A cleared
+cell closes access, but the device stays in the list.
+
+**Advanced** — each network has its own board; the network is chosen above it.
+On top are the devices of this network. On the left are the same devices, then
+below a line the devices of the networks it sees, and the servers. A network
+without a link does not appear on the board: links are changed in **Networks**.
+
+**Base network** — nothing is ticked at first, for new devices too. Tick a cell
+and the device on top will see the one on the left in its list and can connect
+to it.
+
+A cleared cell also closes plugins between these devices: folders, clipboard,
+files. If **Servers** is closed for a device, it has no folders or plugins from
+the server; internet through the server stays. Cleared cells are kept when a
+device is moved to another network and when the setup is switched. Cells ticked
+in the base network work only while both devices are in it.
+
+Cells can be cleared once every server of the network runs `meshd` 14 or newer.
+Update the app on the devices too: an old one may keep a direct connection that
+was opened before access was closed.
 
 The same for one device is on its card (**Devices** → **Access**): which
 network it is in, whom it sees and who sees it. It can be moved to another
@@ -49,8 +71,9 @@ connections from A to B. The other way round needs its own rule. Between
 different networks only a rule that names a network works; "All → All" does not
 join networks.
 
-Links from the "Networks" section are rules too: they are seen in this list. It
-is easier to change them there.
+Links from the "Networks" section are rules too. Here they are shown in one
+line and changed there. A rule with ports is stronger than a cleared cell: the
+named ports stay open.
 
 The limits are 64 groups and 256 rules. If saving would go over them, the panel
 writes nothing and says how many are needed and how many are allowed.

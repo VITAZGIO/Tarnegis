@@ -120,5 +120,19 @@
 
 /* пространства (ТЗ 65) */
 
-.cell.ro{display:flex;align-items:center;justify-content:center;cursor:default}
-.cell.ro:hover{border-color:var(--line)}
+/* сетка доступа: у каждой сети своя (ТЗ 73) */
+.smb .cell{padding:0}
+.smb .cell:hover,.smb .cell:focus-visible{border-color:var(--accent)}
+.smb .cell.self:hover{border:0}
+.smb .sep{grid-column:1/-1;padding:4px 0 2px;font-size:11.5px;font-weight:600;color:var(--dim)}
+.smb .sep span{position:sticky;left:0}
+.smb .sep.line{margin-top:8px;padding-top:9px;border-top:2px solid var(--line)}
+.sm-nets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.sm-nets button{padding:6px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card2);color:var(--dim);
+     font:inherit;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.sm-nets button.on{background:var(--accent-muted);border-color:transparent;color:#fff}
+.sm-nets .n{margin-left:7px;opacity:.7;font-weight:400}
+#smNote .note{margin:0 0 8px}
+summary.sm-ih{cursor:pointer;margin:0;justify-content:space-between}
+details.sm-item .sm-checks{display:grid;gap:10px}
+details.sm-item .sm-checks input{width:18px;height:18px}

@@ -106,12 +106,17 @@ type NetLinks struct {
 type NetView struct {
 	Name string `json:"name"`
 	NetLinks
+	// Hide — не показывать устройства, к которым нет доступа (ТЗ 73); у
+	// базовой всегда.
+	Hide    bool        `json:"hide,omitempty"`
 	Devices []NetDevice `json:"devices"`
 }
 
 type NetDevice struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Acct — имя учётной записи, если устройство зовётся иначе.
+	Acct   string `json:"acct,omitempty"`
 	Online bool   `json:"online,omitempty"`
 	// New — появилось, пока стояла простая настройка.
 	New bool `json:"new,omitempty"`
@@ -156,12 +161,12 @@ func netsRev(a AccessSettings, clients []Client) string {
 }
 
 // netsView — ответ GET /api/nets.
-func netsView(a AccessSettings, clients []Client, online map[string]bool) map[string]any {
+func netsView(a AccessSettings, clients []Client, seen map[string]netUser) map[string]any {
 	mode := "simple"
 	if a.Enabled {
 		mode = "advanced"
 	}
-	base := NetView{Name: a.Home, NetLinks: netLinks(a, GroupHome), Devices: []NetDevice{}}
+	base := NetView{Name: a.Home, NetLinks: netLinks(a, GroupHome), Hide: true, Devices: []NetDevice{}}
 	if base.Name == "" || !a.netsSet() {
 		base.Name = defaultHome
 	}
@@ -169,10 +174,14 @@ func netsView(a AccessSettings, clients []Client, online map[string]bool) map[st
 	idx := map[string]int{}
 	for _, sp := range a.Spaces {
 		idx[sp] = len(nets)
-		nets = append(nets, NetView{Name: sp, NetLinks: netLinks(a, sp), Devices: []NetDevice{}})
+		nets = append(nets, NetView{Name: sp, NetLinks: netLinks(a, sp), Hide: a.hidden(sp), Devices: []NetDevice{}})
 	}
 	for _, c := range clients {
-		d := NetDevice{ID: c.ID, Name: c.Name, Online: online[c.Username], Off: c.NoMesh}
+		u := seen[c.Username]
+		d := NetDevice{ID: c.ID, Name: c.Name, Online: u.online, Off: c.NoMesh}
+		if u.name != "" && u.name != c.Name {
+			d.Name, d.Acct = u.name, c.Name
+		}
 		if sp := spaceOfGroups(a, c.Groups); sp != "" {
 			nets[idx[sp]].Devices = append(nets[idx[sp]].Devices, d)
 			continue
@@ -193,6 +202,7 @@ type NetDef struct {
 	Name string `json:"name"`
 	From string `json:"from"`
 	NetLinks
+	Hide    bool     `json:"hide"`
 	Devices []string `json:"devices"`
 }
 
@@ -228,6 +238,10 @@ func netsPlan(a AccessSettings, clients []Client, req netsApplyReq) (ch spaceCha
 			out.Groups = append(out.Groups, g)
 		}
 	}
+	// Клетки сетки (ТЗ 73) переживают раскладку.
+	if a.Grid != nil {
+		out.Grid = &GridState{Off: a.Grid.Off, On: a.Grid.On}
+	}
 	oldIDs := a.spaceIDs()
 	to := map[string]string{} // прежнее имя → новое
 	for i := range req.Nets {
@@ -260,6 +274,15 @@ func netsPlan(a AccessSettings, clients []Client, req netsApplyReq) (ch spaceCha
 	for _, n := range req.Nets {
 		if n.From == "" {
 			out.SpaceIDs[n.Name] = newSpaceID(AccessSettings{Spaces: out.Spaces, SpaceIDs: out.SpaceIDs})
+		}
+	}
+
+	for _, n := range req.Nets {
+		if n.Hide {
+			if out.Grid == nil {
+				out.Grid = &GridState{}
+			}
+			out.Grid.Hide = append(out.Grid.Hide, out.SpaceIDs[n.Name])
 		}
 	}
 
@@ -402,7 +425,7 @@ func seesServers(a AccessSettings, user string, groups []string) bool {
 	if !a.Enabled {
 		return true
 	}
-	p := buildPolicy(a, nil)
+	p := buildPolicy(a, nil) // без клеток: снятое хозяин снял сам
 	p.Users[user] = groups
 	return policyMatch(p, user, GroupServers, 0) >= 0
 }
@@ -507,7 +530,7 @@ func (s *Server) handleNets(w http.ResponseWriter, r *http.Request) {
 	if !s.spaceSettings(w) {
 		return
 	}
-	v := netsView(s.settings.Get().Access, s.clients.List(), s.onlineUsers(r.Context()))
+	v := netsView(s.settings.Get().Access, s.clients.List(), s.netUsers(r.Context()))
 	if c, ok := s.netsCaller(r); ok {
 		v["me"] = c.ID
 	}
@@ -545,6 +568,12 @@ func (s *Server) handleNetsApply(w http.ResponseWriter, r *http.Request) {
 	if s.meshdOlderThan(r.Context(), netsMeshdVersion) {
 		badSpace(w, errors.New("meshd на этом сервере старый и раскладки сетей не знает — сначала обнови его: «Настройки» → «Сеть устройств»"))
 		return
+	}
+	if ch.access.Grid != nil && len(ch.access.Grid.Hide) > 0 {
+		if old := s.oldMeshds(r.Context()); len(old) > 0 {
+			badSpace(w, errOldMeshds(old))
+			return
+		}
 	}
 	if !req.Force {
 		me, ok := s.netsCaller(r)

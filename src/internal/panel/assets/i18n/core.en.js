@@ -174,7 +174,7 @@ Object.assign(I18N.en, {
   demo_text:'The data is made up and lives only in memory — nothing changes on the server.',
   old_meshd:'The device network service (meshd) on the server is old: network names and deletion, the journal and the access check will work after an update — Settings → “Update meshd”. Everything else works as before.',
   hint_jr:'<p>What happened in the device network: who connected and disconnected, who was refused by access rules, what was renamed or deleted.</p><p>The network service keeps the journal in memory: after a restart it starts over, rows already shown stay here.</p>',
-  hint_sm:'<p>The board shows what the network service decides: by networks, links between them and the rules from “Advanced”.</p><p>Rights belong to the <b>SSH user</b> the device logged in with, not to the device itself: the server knows it by its key, it cannot be faked.</p>',
+  hint_sm:'<p>A cell is access in one direction: the device on top connects to the device on the left. For both to connect, both cells are needed.</p><p>In the advanced setup every network has its own board: its devices on top; on the left the same devices, then the networks it sees and the servers.</p><p>A cleared cell closes everything, plugins between these devices included: folders, clipboard, files. Only ports opened by a rule in “Advanced” stay (◐). A connection already open is not cut, a new one will not pass.</p><p>Rights belong to the <b>SSH user</b> the device logged in with: the server knows it by its key, it cannot be faked.</p>',
   sm_role_mine:'My device',
   sm_role_server:'Server',
   sm_role_guest:'Guest',

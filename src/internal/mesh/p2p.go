@@ -526,6 +526,9 @@ func (p *p2p) autoConnect() {
 		if peer.Self || !peer.Online || serverNodes.Contains(peer.IP) {
 			continue
 		}
+		if p.c.isGated(peer.IP.String()) {
+			continue // доступ неполный — только через сервер (ТЗ 73)
+		}
 		if peer.Other {
 			// Другое пространство (ТЗ 65): meshd сводит напрямую, только если
 			// правила пускают в обе стороны; обычно — только через сервер.
@@ -541,6 +544,9 @@ func (p *p2p) autoConnect() {
 // auto — попытка сама по себе (а не ради соединения человека): после
 // неудач реже.
 func (p *p2p) connect(peerIP string, auto bool) {
+	if p.c.isGated(peerIP) {
+		return
+	}
 	p.mu.Lock()
 	if p.stun == nil {
 		// Сервера нет (или он старый, без прямых): сводить некому — без
@@ -759,6 +765,11 @@ func (p *p2p) acceptLoop() {
 // adopt — прямое соединение установлено: с этого момента новые соединения к
 // этому устройству идут по нему.
 func (p *p2p) adopt(peerIP string, conn quic.Connection) {
+	if p.c.isGated(peerIP) {
+		// Доступ сузили, пока пробивали путь.
+		conn.CloseWithError(0, "")
+		return
+	}
 	p.mu.Lock()
 	peer := p.peers[peerIP]
 	if peer == nil {
