@@ -1,7 +1,7 @@
 package panel
 
 // Режим показа: пространства (ТЗ 65) — те же проверки, что у настоящей
-// панели (spaces.go), приглашение — как в demo_registry.go.
+// панели (spaces.go), сети — nets.go.
 
 import (
 	"net/http"
@@ -9,7 +9,6 @@ import (
 )
 
 func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http.Request))) {
-	ok := map[string]bool{"ok": true}
 	apply := func(w http.ResponseWriter, ch spaceChange, err error) {
 		if err != nil {
 			badSpace(w, err)
@@ -21,9 +20,9 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 			}
 		}
 		d.access = ch.access
-		writeJSON(w, http.StatusOK, ok)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
-	h("/api/access/spaces", func(w http.ResponseWriter, r *http.Request) {
+	h("/api/nets", func(w http.ResponseWriter, r *http.Request) {
 		online := map[string]bool{}
 		for _, n := range d.nets {
 			for _, x := range n.Devices {
@@ -32,54 +31,32 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 				}
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"enabled": d.access.Enabled, "home": d.access.homeName(),
-			"spaces": spacesView(d.access, d.clients, online)})
-	})
-	h("/api/access/space/add", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Name string `json:"name"`
+		v := netsView(d.access, d.clients, online)
+		if len(d.clients) > 0 {
+			v["me"] = d.clients[0].ID
 		}
+		writeJSON(w, http.StatusOK, v)
+	})
+	h("/api/nets/apply", func(w http.ResponseWriter, r *http.Request) {
+		var req netsApplyReq
 		if !decodePost(w, r, &req) {
 			return
 		}
-		a, err := spaceAdd(d.access, req.Name)
-		apply(w, spaceChange{access: a}, err)
-	})
-	h("/api/access/space/rename", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Name string `json:"name"`
-			To   string `json:"to"`
-		}
-		if !decodePost(w, r, &req) {
-			return
-		}
-		ch, err := spaceRename(d.access, d.clients, req.Name, req.To)
-		apply(w, ch, err)
-	})
-	h("/api/access/space/delete", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Name       string `json:"name"`
-			Move       bool   `json:"move"`
-			DeleteData bool   `json:"deleteData"`
-		}
-		if !decodePost(w, r, &req) {
-			return
-		}
-		ch, err := spaceDelete(d.access, d.clients, req.Name, req.Move)
-		if err == nil && !req.DeleteData && ch.gone != "" {
-			d.nodeGoneSpace = ch.gone // показ: оставленные данные видны в «Плагинах»
+		ch, _, err := netsPlan(d.access, d.clients, req)
+		if err == nil && !req.Force && len(d.clients) > 0 {
+			me := d.clients[0]
+			if blind := netsBlind(ch, d.clients, &me); len(blind) > 0 {
+				netsConfirm(w, blind, &me)
+				return
+			}
 		}
 		apply(w, ch, err)
 	})
-	h("/api/access/space/open-plugins", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Name string `json:"name"`
+	h("/api/nets/simple", func(w http.ResponseWriter, r *http.Request) {
+		var req struct{}
+		if decodePost(w, r, &req) {
+			apply(w, spaceChange{access: netsSimple(d.access, d.clients)}, nil)
 		}
-		if !decodePost(w, r, &req) {
-			return
-		}
-		a, err := openPluginsPlan(d.access, req.Name)
-		apply(w, spaceChange{access: a}, err)
 	})
 	h("/api/access/space/move", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -97,42 +74,17 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 		gs, err := spaceMove(d.access, *c, req.Space)
 		apply(w, spaceChange{access: d.access, groups: map[string][]string{c.ID: gs}}, err)
 	})
-	h("/api/access/invite-person", func(w http.ResponseWriter, r *http.Request) {
-		var req invitePersonReq
-		if !decodePost(w, r, &req) {
-			return
-		}
-		a, change, err := invitePlan(d.access, req.Name, spaceServerPorts)
-		if err != nil {
-			badSpace(w, err)
-			return
-		}
-		if req.Dry {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "change": change})
-			return
-		}
-		d.access = a
-		space := a.Spaces[len(a.Spaces)-1]
-		name := req.Device
-		if name == "" {
-			name = space
-		}
-		res := d.demoInvite(name, DeviceWindows, "", []string{d.srvnetState().SelfID}, space, true)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "change": change, "space": space, "invite": res})
-	})
 }
 
-// demoSpacesPreset — пространство в наборе прав показа: планшет гостя в
-// своём пространстве, хозяин к нему может, оно к хозяину — нет.
+// demoSpacesPreset — сеть в наборе прав показа: планшет гостя в своей сети,
+// остальные к нему могут, он к ним — нет.
 func demoSpacesPreset(a *AccessSettings, groups map[int][]string) {
 	a.Groups = append(a.Groups, "Гости")
 	slices.Sort(a.Groups)
 	a.Spaces = []string{"Гости"}
-	// Пространство «как от прошлой версии»: id из имени, серверные плагины
-	// ещё не открыты — в списке видна кнопка «Открыть серверные плагины».
 	a.Rules = append(a.Rules,
 		AccessRule{From: "Гости", To: "Гости"},
 		AccessRule{From: GroupHome, To: "Гости"},
-		AccessRule{From: "Гости", To: GroupServers, Ports: spaceServerPortsOld})
+		AccessRule{From: "Гости", To: GroupServers})
 	groups[6] = append(groups[6], "Гости")
 }

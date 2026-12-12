@@ -82,8 +82,8 @@ func updNode(t *testing.T, ver, latest string) (*netNode, *updMemAdmin, *int) {
 	nd.n.panelVer = func() string { mu.Lock(); defer mu.Unlock(); return cur }
 	nd.n.startUpdate = func() error { mu.Lock(); calls++; mu.Unlock(); return nil }
 	nd.n.nu.latest = func(context.Context) (string, error) { return latest, nil }
-	for _, c := range []Client{{ID: "c1", Username: "tun_pc", Groups: []string{groupMine}},
-		{ID: "c2", Username: "tun_guest", Groups: []string{"~guest"}}} {
+	for _, c := range []Client{{ID: "c1", Username: "tun_pc", Groups: []string{"Друзья"}},
+		{ID: "c2", Username: "tun_guest", NoMesh: true}} {
 		if err := nd.store.Put(c); err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func TestВерсияСетиУходитВMeshd(t *testing.T) {
 	}
 }
 
-func TestОбновитьСетьМоёУстройствоДаГостьНет(t *testing.T) {
+func TestОбновитьСетьТолькоСУчётнойЗаписью(t *testing.T) {
 	nd, ua, calls := updNode(t, "1.10.6", "1.10.7")
 	ctx := context.Background()
 	ua.ask(meshsvc.NetUpdateReq{Call: "g", User: "tun_guest", Version: "1.10.7"})
@@ -109,7 +109,7 @@ func TestОбновитьСетьМоёУстройствоДаГостьНет(
 	ua.ask(meshsvc.NetUpdateReq{Call: "fake", User: "tun_pc", Version: "1.10.9"})
 	nd.n.netUpdTick(ctx)
 	nd.n.netUpdTick(ctx) // ответы уходят следующим кругом
-	for call, want := range map[string]string{"g": "Моё устройство", "old": "уже на версии", "fake": "не последний"} {
+	for call, want := range map[string]string{"g": "учётной записью", "old": "уже на версии", "fake": "не последний"} {
 		a, ok := ua.answer(call)
 		if !ok || !strings.Contains(a.Error, want) {
 			t.Errorf("%s: %+v (ждали «%s»)", call, a, want)

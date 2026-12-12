@@ -119,14 +119,5 @@
 .jr-last:hover{border-color:var(--accent)}
 
 /* пространства (ТЗ 65) */
-.acc-spaces{display:flex;flex-direction:column;gap:14px;max-width:880px}
-.sp-row{padding:10px 0;border-bottom:1px solid var(--line)}
-.sp-row:last-child{border-bottom:none}
-.sp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.sp-head input{flex:1;min-width:140px}
-.sp-sp{flex:1}
-.sp-tag{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--chip, rgba(127,127,127,.15))}
-.sp-devs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.sp-dev{font-size:13px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);opacity:.7}
-.sp-dev.on{opacity:1}
-.ip-qr{width:200px;height:200px;margin-top:10px;image-rendering:pixelated}
+
+.smb .cell.ro,.cell.ro{cursor:default}

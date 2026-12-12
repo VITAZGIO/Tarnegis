@@ -1,5 +1,6 @@
-// Раздел «Сети»: сети устройств, серверы сети и прогноз прямых соединений —
-// одной страницей (ТЗ 28). Раскладка — ТЗ 30 (nets.html, nets.css): слева
+// Раздел «Сети»: вкладка «Сети устройств» — раскладка устройств по сетям
+// (ТЗ 72, в конце файла), вкладка «Серверы сети» — серверы, сети meshd и
+// прогноз прямых соединений одной страницей (ТЗ 28). Раскладка — ТЗ 30 (nets.html, nets.css): слева
 // серверы сети и сети, справа прогноз и сам сервер в сети.
 
 // Старые ссылки #nets/servers и #nets/links (раньше — вкладки) ведут к
@@ -7,19 +8,19 @@
 // раньше него: при загрузке и при смене адреса (перехват — первым).
 let NETS_JUMP = netsJumpOf(location.hash);
 function netsJumpOf(h){
-  const m = /^#nets\/(nets|servers|links)$/.exec(h || '');
+  const m = /^#nets\/(servers|links)$/.exec(h || '');
   return m ? m[1] : '';
 }
 // Каркас к этому времени уже открыл раздел и переписал адрес — хвост берём
 // из самого события.
 addEventListener('hashchange', e => {
   const to = netsJumpOf(new URL(e.newURL).hash);
-  if (to){ NETS_JUMP = to; netsJump(); }
+  if (to){ NETS_JUMP = to; showSub('Mesh', 'servers'); netsJump(); }
 });
 function netsJump(){
   const to = NETS_JUMP;
   if (!to || $('tabMesh').hidden) return;
-  const target = {nets: $('netsPage'), servers: $('meshServersCard'), links: $('meshForecastCard')}[to];
+  const target = {servers: $('meshServersCard'), links: $('meshForecastCard')}[to];
   // Карточка ещё не показана (картина сети не пришла) — прыгнем, когда придёт.
   if (!target || target.hidden) return;
   NETS_JUMP = '';
@@ -495,4 +496,269 @@ onPanel('mesh', (m, role) => {
   renderMeshServers();
   netsJump();
 });
-onPanel('show:Mesh', () => netsJump());
+onPanel('show:Mesh', () => {
+  if (NETS_JUMP && SUB.Mesh !== 'servers') showSub('Mesh', 'servers');
+  netsJump();
+  nwLoad();
+});
+
+/* ---------- сети устройств: простая и продвинутая настройка (ТЗ 72) ---------- */
+/* NW — как на сервере (GET /api/nets), NW_DRAFT — правка на странице:
+   {base:{servers,sees}, nets:[{key,name,from,all,servers,sees,devices}]}.
+   Сети в правке зовутся ключами (имя можно менять на ходу), базовая — BASE.
+   До «Применить» на сервер ничего не уходит; уходит сразу вся раскладка. */
+const BASE = '@home';
+let NW = null, NW_DRAFT = null, NW_KEY = 0;
+
+async function nwLoad(){
+  if (NW_DRAFT) return; // не затирать правку
+  const {ok, data} = await api('/api/nets');
+  if (!ok){ showMsg($('nwMsg'), errOf(data), 'err'); return; }
+  if (NW_DRAFT) return;
+  NW = data;
+  nwRender();
+}
+function nwDevs(){ return NW.base.devices.concat(...NW.nets.map(n => n.devices)); }
+function nwNet(name, extra){
+  return Object.assign({key: 'n' + (++NW_KEY), name, from: '', all: false, servers: false, sees: [], devices: []}, extra);
+}
+// nwFromServer — правка из того, что на сервере.
+function nwFromServer(){
+  const nets = NW.nets.map(n => nwNet(n.name, {from: n.name, all: !!n.all, servers: !!n.servers, devices: n.devices.map(d => d.id)}));
+  const keyOf = name => name === BASE ? BASE : (nets.find(n => n.from === name) || {}).key;
+  NW.nets.forEach((n, i) => { nets[i].sees = (n.sees || []).map(keyOf).filter(Boolean); });
+  return {base: {servers: !!NW.base.servers, sees: (NW.base.sees || []).map(keyOf).filter(Boolean)}, nets};
+}
+// nwFresh — первая раскладка: нынешние устройства базовой — сразу в новую
+// сеть, которая видит всё, чтобы связь между ними не пропала. keep — оставить
+// сети, которые уже есть.
+function nwFresh(keep){
+  const d = keep ? nwFromServer() : {base: {servers: false, sees: []}, nets: []};
+  d.base = {servers: false, sees: []};
+  const used = new Set([].concat(...d.nets.map(n => n.devices)));
+  const taken = name => d.nets.some(n => n.name === name);
+  let name = NW.oldHome && NW.oldHome !== 'Основное' ? NW.oldHome : t('nw_first');
+  if (taken(name)) name += ' 2';
+  d.nets.unshift(nwNet(name, {all: true, servers: true, devices: nwDevs().map(x => x.id).filter(id => !used.has(id))}));
+  return d;
+}
+function nwEdit(draft, text){
+  NW_DRAFT = draft;
+  nwAsk('');
+  showMsg($('nwMsg'), text || '', text ? 'warn' : '');
+  nwRender();
+}
+// nwAsk — вопрос с кнопками прямо на карточке: [[текст, что сделать]…].
+function nwAsk(text, buttons){
+  const box = $('nwAsk');
+  box.innerHTML = '';
+  box.hidden = !text;
+  if (!text) return;
+  box.appendChild(el('p', '', text));
+  const row = el('div', 'row-inline');
+  buttons.forEach(([label, fn], i) => {
+    const b = el('button', 'btn small' + (i ? ' ghost' : ''), label);
+    b.type = 'button';
+    b.addEventListener('click', () => { nwAsk(''); if (fn) fn(); });
+    row.appendChild(b);
+  });
+  box.appendChild(row);
+  box.scrollIntoView({block: 'nearest'});
+}
+
+function nwRender(){
+  if (!NW) return;
+  const adv = NW.mode === 'advanced' || !!NW_DRAFT;
+  document.querySelectorAll('#nwMode button').forEach(b => b.classList.toggle('on', (b.dataset.m === 'advanced') === adv));
+  $('nwFoot').hidden = !NW_DRAFT;
+  const body = $('nwBody');
+  body.innerHTML = '';
+  if (!adv){
+    body.appendChild(el('p', 'note', t('nw_simple_text')));
+    return;
+  }
+  if (!NW_DRAFT && !NW.set){
+    // Правила есть, а по сетям ещё не раскладывали (до ТЗ 72).
+    body.appendChild(el('p', 'note', t('nw_old_text')));
+    const b = el('button', 'btn', t('nw_old_btn'));
+    b.type = 'button';
+    b.addEventListener('click', () => nwEdit(nwFresh(true), t('nw_first_warn')));
+    body.appendChild(b);
+    return;
+  }
+  // Любая правка в нетронутой раскладке начинает черновик.
+  const view = NW_DRAFT || nwFromServer();
+  const change = fn => { fn(); NW_DRAFT = view; nwRender(); };
+  const devs = {};
+  nwDevs().forEach(d => { devs[d.id] = d; });
+  const inNet = new Set([].concat(...view.nets.map(n => n.devices)));
+  const nameOf = key => key === BASE ? NW.base.name : (view.nets.find(n => n.key === key) || {}).name || t('nw_noname');
+  const grid = el('div', 'nw-grid');
+
+  const check = (box, text, on, disabled, fn) => {
+    const lab = el('label', disabled ? 'off' : '');
+    const cb = el('input');
+    cb.type = 'checkbox'; cb.checked = on; cb.disabled = !!disabled;
+    cb.addEventListener('change', () => change(() => fn(cb.checked)));
+    lab.appendChild(cb);
+    lab.appendChild(el('span', '', text));
+    box.appendChild(lab);
+  };
+  const links = (card, key, n) => {
+    card.appendChild(el('div', 'nw-k', t('nw_sees')));
+    const box = el('div', 'nw-links');
+    if (key !== BASE) check(box, t('nw_all'), n.all, false, on => { n.all = on; if (on) n.servers = true; });
+    check(box, t('nw_servers'), n.servers || n.all, n.all, on => { n.servers = on; });
+    [BASE].concat(view.nets.map(x => x.key)).filter(k => k !== key).forEach(k =>
+      check(box, nameOf(k), n.all || n.sees.includes(k), n.all, on => {
+        n.sees = n.sees.filter(x => x !== k).concat(on ? [k] : []);
+      }));
+    card.appendChild(box);
+  };
+  const devices = (card, key, ids) => {
+    card.appendChild(el('div', 'nw-k', fill('nw_devs', {n: ids.length})));
+    if (!ids.length) card.appendChild(el('p', 'note', t('nw_empty')));
+    ids.forEach(id => {
+      const d = devs[id];
+      if (!d) return;
+      const row = el('div', 'nw-dev');
+      row.appendChild(el('span', 'dot' + (d.online ? ' on' : '')));
+      const nm = el('span', 'n', d.name);
+      nm.title = d.name;
+      row.appendChild(nm);
+      if (id === NW.me) row.appendChild(el('span', 'badge ok', t('nw_me')));
+      if (d.new) row.appendChild(el('span', 'badge warn', t('nw_new')));
+      if (d.off) row.appendChild(el('span', 'badge dim', t('nw_off')));
+      const sel = el('select');
+      sel.setAttribute('aria-label', fill('nw_move', {d: d.name}));
+      [BASE].concat(view.nets.map(x => x.key)).forEach(k => {
+        const o = el('option', '', nameOf(k));
+        o.value = k;
+        sel.appendChild(o);
+      });
+      sel.value = key;
+      sel.addEventListener('change', () => change(() => {
+        view.nets.forEach(n => { n.devices = n.devices.filter(x => x !== id); });
+        const to = view.nets.find(n => n.key === sel.value);
+        if (to) to.devices.push(id);
+      }));
+      row.appendChild(sel);
+      card.appendChild(row);
+    });
+  };
+
+  view.nets.forEach(n => {
+    const card = el('div', 'nw-net');
+    const top = el('div', 'nw-top');
+    const inp = el('input');
+    inp.type = 'text'; inp.maxLength = 40; inp.value = n.name;
+    inp.placeholder = t('nw_name_ph');
+    inp.setAttribute('aria-label', t('nw_name_ph'));
+    inp.addEventListener('change', () => change(() => { n.name = inp.value.trim(); }));
+    top.appendChild(inp);
+    const del = el('button', 'btn ghost small', t('nw_delete'));
+    del.type = 'button';
+    del.addEventListener('click', () => change(() => {
+      view.nets = view.nets.filter(x => x !== n);
+      view.nets.concat([view.base]).forEach(x => { x.sees = x.sees.filter(k => k !== n.key); });
+    }));
+    top.appendChild(del);
+    card.appendChild(top);
+    links(card, n.key, n);
+    devices(card, n.key, n.devices);
+    grid.appendChild(card);
+  });
+  // Базовая — последней: в ней то, что ещё не разложено.
+  const base = el('div', 'nw-net base');
+  const top = el('div', 'nw-top');
+  top.appendChild(el('b', '', NW.base.name));
+  top.insertAdjacentHTML('beforeend', '<button type="button" class="hint" data-hint="hint_nw_base">?</button>');
+  base.appendChild(top);
+  base.appendChild(el('p', 'note', t('nw_base_note')));
+  links(base, BASE, view.base);
+  devices(base, BASE, nwDevs().map(d => d.id).filter(id => !inNet.has(id)));
+  grid.appendChild(base);
+  body.appendChild(grid);
+
+  const add = el('button', 'btn ghost nw-add', t('nw_add'));
+  add.type = 'button';
+  add.addEventListener('click', () => {
+    change(() => view.nets.push(nwNet('')));
+    const inputs = $('nwBody').querySelectorAll('.nw-top input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  body.appendChild(add);
+}
+
+async function nwApply(force){
+  const d = NW_DRAFT;
+  if (!d) return;
+  const nm = key => key === BASE ? BASE : d.nets.find(n => n.key === key).name;
+  const out = {rev: NW.rev, force: !!force,
+    base: {servers: d.base.servers, sees: d.base.sees.map(nm)},
+    nets: d.nets.map(n => ({name: n.name, from: n.from, all: n.all, servers: n.servers, sees: n.sees.map(nm), devices: n.devices}))};
+  $('nwApply').disabled = true;
+  const {ok, data} = await api('/api/nets/apply', out);
+  $('nwApply').disabled = false;
+  if (!ok && data.code === 'servers'){
+    const list = data.nets.map(x => '«' + (x === BASE ? NW.base.name : x) + '»').join(', ');
+    nwAsk(data.me ? fill('nw_blind_me', {d: data.me, n: list}) : fill('nw_blind', {n: list}), [
+      [t('nw_blind_on'), () => {
+        d.nets.forEach(n => { if (data.nets.includes(n.name)) n.servers = true; });
+        if (data.nets.includes(BASE)) d.base.servers = true;
+        nwRender();
+        nwApply();
+      }],
+      [t('nw_blind_force'), () => nwApply(true)],
+      [t('cancel'), null]]);
+    return;
+  }
+  if (!ok){
+    showMsg($('nwMsg'), errOf(data), 'err');
+    if (data.code === 'stale') nwAsk(t('nw_stale'), [[t('nw_reopen'), nwCancel], [t('cancel'), null]]);
+    return;
+  }
+  await nwDone(data.warning, t('nw_saved'));
+}
+async function nwDone(warning, text){
+  NW_DRAFT = null;
+  nwAsk('');
+  await nwLoad();
+  showMsg($('nwMsg'), warning || text, warning ? 'err' : 'ok');
+  emitPanel('refresh');
+  loadClients();
+  loadAccess();
+}
+async function nwCancel(){
+  NW_DRAFT = null;
+  nwAsk('');
+  showMsg($('nwMsg'), '', '');
+  nwRender();
+  await nwLoad();
+}
+$('nwApply').addEventListener('click', () => nwApply());
+$('nwCancel').addEventListener('click', nwCancel);
+$('nwMode').addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b || !NW) return;
+  if (b.dataset.m === 'advanced'){
+    if (NW.mode === 'advanced' || NW_DRAFT) return;
+    if (NW.set && NW.nets.length){
+      nwAsk(fill('nw_return', {n: NW.nets.map(n => '«' + n.name + '»').join(', ')}), [
+        [t('nw_return_yes'), () => nwEdit(nwFromServer(), t('nw_return_warn'))],
+        [t('nw_return_no'), () => nwEdit(nwFresh(false), t('nw_first_warn'))],
+        [t('cancel'), null]]);
+    } else nwEdit(nwFresh(true), t('nw_first_warn'));
+    return;
+  }
+  if (NW.mode !== 'advanced'){ nwCancel(); return; }
+  const list = NW.nets.filter(n => n.devices.length).map(n => '«' + n.name + '»').join(', ');
+  nwAsk(fill('nw_to_simple', {n: list || '—'}), [
+    [t('nw_to_simple_yes'), async () => {
+      const {ok, data} = await api('/api/nets/simple', {});
+      if (!ok){ showMsg($('nwMsg'), errOf(data), 'err'); return; }
+      await nwDone(data.warning, t('nw_simple_saved'));
+    }],
+    [t('cancel'), null]]);
+});
+onPanel('lang', nwRender);

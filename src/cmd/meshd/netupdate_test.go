@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// updServer — meshd с правами: tun_pc — «Моё устройство», tun_guest — гость.
+// updServer — meshd с правами: tun_pc и tun_guest — учётные записи сервера.
 // user задаёт, под каким SSH-пользователем придёт следующее соединение.
 func updServer(t *testing.T) (*server, string, func(string)) {
 	t.Helper()
@@ -20,7 +20,7 @@ func updServer(t *testing.T) (*server, string, func(string)) {
 		defer mu.Unlock()
 		return cur
 	}
-	s.policy = policy{Users: map[string][]string{"tun_pc": {mineGroup}, "tun_guest": {"Гости"}}}
+	s.policy = policy{Users: map[string][]string{"tun_pc": {"~mine"}, "tun_guest": {"Гости"}}}
 	return s, serve(t, s), func(u string) { mu.Lock(); cur = u; mu.Unlock() }
 }
 
@@ -148,14 +148,14 @@ func TestАвтообновлениеПоследняяПравкаПобежд�
 	})
 }
 
-func TestОбновитьСетьТолькоМоёУстройство(t *testing.T) {
+func TestОбновитьСетьТолькоСУчётнойЗаписью(t *testing.T) {
 	s, addr, as := updServer(t)
 	s.setNetVer("1.10.6")
 	pc, _ := helloConn(t, addr, msg{Net: "k", Device: "pc", Name: "pc", App: "1.10.6"})
-	as("tun_guest")
+	as("") // вошло не под пользователем этого сервера
 	guest, wg := helloConn(t, addr, msg{Net: "k", Device: "g", Name: "g", App: "1.10.6"})
 	if wg.Mine {
-		t.Fatal("гость с ролью «Моё устройство»")
+		t.Fatal("устройство без учётной записи может обновить сеть")
 	}
 
 	writeMsg(guest.c, msg{Op: "netupdate", Call: "g1", NetVer: "1.10.7"})

@@ -233,24 +233,6 @@ func (d *demoBackend) deviceRoutes(h func(string, func(http.ResponseWriter, *htt
 		d.add(meshsvc.Event{Type: "exit", Net: req.Net, Device: x.ID, Text: strings.Join(append([]string{entry}, via...), " → ")})
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "exit": o})
 	})
-	h("/api/access/simple", func(w http.ResponseWriter, r *http.Request) {
-		var req SimpleAccess
-		if !decodePost(w, r, &req) {
-			return
-		}
-		changes, err := planSimpleAccess(&req, d.clients)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		for _, c := range changes {
-			if cl := d.client(c.id); cl != nil {
-				cl.Groups = c.groups
-			}
-		}
-		d.access = req.AccessSettings
-		writeJSON(w, http.StatusOK, ok)
-	})
 	h("/api/access/newdevice", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			writeJSON(w, http.StatusOK, map[string]string{"mode": d.newDev})

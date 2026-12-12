@@ -39,3 +39,27 @@ input.net-name{font-size:15px;padding:5px 8px;min-width:min(260px,70vw)}
   .net-card .net-sec.devs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}
   .net-card .net-sec.devs > :not(.net-dev){grid-column:1/-1}
 }
+
+/* ---------- сети устройств (ТЗ 72) ---------- */
+.nw-head{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-bottom:10px}
+.nw-head h1{margin:0;flex:1}
+.nw-mode{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;max-width:100%}
+.nw-mode button{padding:7px 14px;border:0;background:var(--card2);color:var(--dim);font:inherit;cursor:pointer}
+.nw-mode button + button{border-left:1px solid var(--line)}
+.nw-mode button.on{background:var(--accent-muted);color:#fff}
+.nw-ask{border:1px solid var(--line);border-left:3px solid var(--warn,#d9a03f);border-radius:9px;padding:12px 14px;margin:10px 0}
+.nw-ask p{margin:0 0 10px;white-space:pre-line}
+.nw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
+.nw-net{border:1px solid var(--line);border-radius:11px;padding:12px 14px;min-width:0}
+.nw-net.base{border-style:dashed}
+.nw-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.nw-top b{flex:1}
+.nw-top input{flex:1;min-width:0}
+.nw-k{color:var(--dim);font-size:12.5px;margin:10px 0 4px}
+.nw-links label{display:flex;align-items:center;gap:8px;padding:3px 0}
+.nw-links label.off{opacity:.55}
+.nw-dev{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.nw-dev .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nw-dev select{max-width:45%}
+.nw-add{margin-top:14px}
+.nw-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);padding:12px 0 2px;margin-top:8px}

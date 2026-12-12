@@ -1,5 +1,30 @@
 <!-- ======== СЕТИ ======== -->
 <section id="tabMesh" hidden>
+  <div class="subtabs" data-tab="Mesh">
+    <button type="button" data-sub="nets" data-i18n="sub_mesh_nets">Сети устройств</button>
+    <button type="button" data-sub="servers" data-i18n="sub_mesh_servers">Серверы сети</button>
+  </div>
+  <!-- ТЗ 72: простая или продвинутая настройка; раскладка устройств по сетям -->
+  <div class="sub" data-sub="nets">
+    <div class="card" id="nwCard">
+      <div class="nw-head">
+        <h1><span data-i18n="nw_title">Сети устройств</span><button class="hint" data-hint="hint_nw">?</button></h1>
+        <div class="nw-mode" id="nwMode">
+          <button type="button" data-m="simple" data-i18n="nw_simple">Простая настройка</button>
+          <button type="button" data-m="advanced" data-i18n="nw_advanced">Продвинутая настройка</button>
+        </div>
+      </div>
+      <div id="nwMsg"></div>
+      <div class="nw-ask" id="nwAsk" hidden></div>
+      <div id="nwBody"></div>
+      <div class="nw-foot" id="nwFoot" hidden>
+        <button class="btn" type="button" id="nwApply" data-i18n="cap_save">Применить</button>
+        <button class="btn ghost" type="button" id="nwCancel" data-i18n="cancel">Отмена</button>
+        <span class="note" data-i18n="nw_foot">До «Применить» ничего не меняется.</span>
+      </div>
+    </div>
+  </div>
+  <div class="sub" data-sub="servers" hidden>
   <!-- ТЗ 30 (раскладка Виталия): слева широкая колонка — «Серверы сети» и
        сразу под ними сети; справа узкая — «Прямые соединения: прогноз» в
        рамке инструкции, под ней «Сервер в сети устройств». От 1920 px
@@ -75,5 +100,6 @@
         <button class="btn" id="selfSaveBtn" data-i18n="cap_save">Применить</button>
       </div>
     </aside>
+  </div>
   </div>
 </section>

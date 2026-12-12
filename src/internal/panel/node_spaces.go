@@ -54,7 +54,7 @@ func nodeSpaces(a AccessSettings, clients []Client, nets []MeshNetwork, st *node
 	if st == nil {
 		return out
 	}
-	ids := a.spaceIDs()
+	ids, baseID := a.dataIDs()
 	nameOf := map[string]string{}
 	for name, id := range ids {
 		nameOf[id] = name
@@ -73,8 +73,8 @@ func nodeSpaces(a AccessSettings, clients []Client, nets []MeshNetwork, st *node
 		if home == "" {
 			home = defaultHome // пространства убраны, остались данные удалённых
 		}
-		list := []NodeSpace{{ID: "", Name: home, Home: true}}
-		idx := map[string]int{"": 0}
+		list := []NodeSpace{{ID: baseID, Name: home, Home: true}}
+		idx := map[string]int{baseID: 0}
 		for _, sp := range a.Spaces {
 			idx[ids[sp]] = len(list)
 			list = append(list, NodeSpace{ID: ids[sp], Name: sp})
@@ -102,7 +102,11 @@ func nodeSpaces(a AccessSettings, clients []Client, nets []MeshNetwork, st *node
 		}
 		for _, b := range nn.Backups {
 			sp := spaceOfUser(a, clients, userOf[b.Device])
-			e := &list[idx[ids[sp]]] // "" и неизвестное устройство — хозяйское
+			at := 0 // неизвестное устройство — в базовой
+			if sp != "" {
+				at = idx[ids[sp]]
+			}
+			e := &list[at]
 			e.BackupBytes += b.Bytes
 			e.UsedBytes += b.Bytes
 		}
@@ -182,7 +186,11 @@ func checkGoneSpace(a AccessSettings, id string) error {
 	if id == "" || !validSpaceID(id) {
 		return errors.New("неверный id пространства")
 	}
-	for name, x := range a.spaceIDs() {
+	ids, baseID := a.dataIDs()
+	if id == baseID {
+		return errors.New("это данные базовой сети — они так не стираются")
+	}
+	for name, x := range ids {
 		if strings.EqualFold(x, id) {
 			return errors.New("пространство «" + name + "» ещё есть — его данные так не стираются")
 		}
