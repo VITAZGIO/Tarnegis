@@ -89,8 +89,9 @@
 Сборка под ARM и контрольные суммы — на
 [странице релиза](https://github.com/VITAZGIO/Tarnegis/releases/latest).
 
-<img src="docs/screenshot.png" width="300" alt="главный экран">
-<img src="docs/screenshot_filter.png" width="300" alt="выбор программ">
+<img src="docs/screenshots/readme/app_main.png" width="265" alt="главный экран">
+<img src="docs/screenshots/readme/app_devices.png" width="265" alt="устройства сети">
+<img src="docs/screenshots/readme/app_plugins.png" width="265" alt="плагины">
 
 </div>
 
@@ -167,8 +168,41 @@ HTTP CONNECT, каналы SSH и определение процесса по �
 | 📅 **Календарь**, ⌨ **SSH** | Календарь событий; SSH-консоль к своим серверам |
 | 🔍 **Проверить сайт**, **Проверка утечек**, **Кто трогает трафик**, **Отчёт для поддержки** | Диагностика: открывается ли сайт и через что, не утекает ли DNS, кто подменяет трафик по дороге |
 
+<div align="center">
+
+<img src="docs/screenshots/readme/plugin_machines.png" width="265" alt="Машины: показания серверов">
+<img src="docs/screenshots/readme/plugin_adblock.png" width="265" alt="Блокировка рекламы: статистика">
+<img src="docs/screenshots/readme/plugin_netmap.png" width="265" alt="Карта сети">
+
+<sub>«Машины», «Блокировка рекламы» и «Карта сети»</sub>
+
+</div>
+
 Свой плагин — HTML-страница с доступом к API программы:
 [CUSTOM_APPS.md](docs/CUSTOM_APPS.md).
+
+### Панель сервера
+
+Ставится на твой VPS и открывается в браузере. Из неё добавляются устройства
+(кодом или QR), видно всю сеть и кто с кем связан, ставятся обновления.
+Серверов может быть несколько: они равны, настройки у них общие.
+
+<img src="docs/screenshots/readme/panel_home.png" alt="Обзор: схема сети — серверы, устройства и прямые соединения">
+
+**Сети устройств.** В простой настройке все видят всех. В продвинутой
+устройства разложены по сетям, и у каждой сети отмечено, кого она видит:
+например, свои видят родителей, а родители своих — нет.
+
+<img src="docs/screenshots/readme/panel_mesh.png" alt="Сети устройств: устройства разложены по сетям">
+
+**Кто к кому может подключаться.** Сверху — кто, слева — к кому. Нажал на
+клетку — доступ закрылся или открылся, только в эту сторону.
+
+<img src="docs/screenshots/readme/panel_access.png" alt="Доступ: сетка, кто к кому может подключаться">
+
+Как поставить — [PANEL_SETUP.md](docs/PANEL_SETUP.md).
+
+<sub>На скриншотах режим показа: имена, адреса и цифры выдуманы.</sub>
 
 > Подробное техническое описание — в [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -210,8 +244,8 @@ HTTP CONNECT, каналы SSH и определение процесса по �
 
 ## Windows
 
-1. Скачай [**ssh_tunnel.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe)
-   (прокси) или [**ssh_tunnel_vpn.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis_vpn.exe)
+1. Скачай [**tarnegis.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe)
+   (прокси) или [**tarnegis_vpn.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis_vpn.exe)
    (VPN, см. [ниже](#режим-vpn)) и положи в постоянную папку. Дальше всё
    одинаково, в командах ниже для VPN замени имя файла.
 
@@ -221,8 +255,8 @@ HTTP CONNECT, каналы SSH и определение процесса по �
    PowerShell — заодно файл не получит метку «загружено из интернета»:
 
    ```powershell
-   curl.exe -fL --ssl-no-revoke -o "$env:USERPROFILE\Desktop\ssh_tunnel.exe" https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe
-   Get-FileHash "$env:USERPROFILE\Desktop\ssh_tunnel.exe" -Algorithm SHA256
+   curl.exe -fL --ssl-no-revoke -o "$env:USERPROFILE\Desktop\tarnegis.exe" https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe
+   Get-FileHash "$env:USERPROFILE\Desktop\tarnegis.exe" -Algorithm SHA256
    ```
 
    Вторая команда печатает контрольную сумму — сверь её с `SHA256SUMS.txt` на
@@ -247,9 +281,9 @@ HTTP CONNECT, каналы SSH и определение процесса по �
 
 ### Режим VPN
 
-`ssh_tunnel.exe` — прокси: через туннель идут программы, которые берут
+`tarnegis.exe` — прокси: через туннель идут программы, которые берут
 системный прокси или переменные окружения
-([какие](#что-идёт-через-прокси-а-что-нет)). `ssh_tunnel_vpn.exe` создаёт
+([какие](#что-идёт-через-прокси-а-что-нет)). `tarnegis_vpn.exe` создаёт
 виртуальную сетевую карту, и через
 сервер идёт **всё** — в том числе игры, Docker и утилиты, которые про прокси
 не знают. Сетевые адаптеры Windows даёт создавать только администратору,
@@ -261,7 +295,7 @@ HTTP CONNECT, каналы SSH и определение процесса по �
 кнопками. Окно, трей и настройки — те же, что у прокси, серверы у обеих
 версий общие. Одновременно работает только одна версия: если уже запущена
 другая, откроется её окно.
-Для Linux то же самое — `ssh_tunnel_vpn_linux`. Как это устроено — в
+Для Linux то же самое — `tarnegis_vpn_linux`. Как это устроено — в
 [VPN.md](docs/VPN.md).
 
 ---
@@ -276,7 +310,7 @@ Android 8.0 и новее. Устроено иначе, чем на компью
 всё тем же SSH-соединением. Приложениям настраивать нечего — они просто ходят
 в интернет, а система отдаёт их трафик нам.
 
-1. Скачай [**ssh_tunnel.apk**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.apk).
+1. Скачай [**tarnegis.apk**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.apk).
 2. Открой файл. Android спросит разрешение ставить приложения из этого
    источника — оно нужно один раз.
 3. Шестерёнка → адрес сервера, пользователь `tunnel`, закрытый ключ. Ключ
@@ -309,7 +343,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/phone -C "phone"
 
 ### Добавить по приглашению
 
-Если сервер настроен с панелью (`ssh_tunnel_panel`), ключи раздавать руками
+Если сервер настроен с панелью (`tarnegis_panel`), ключи раздавать руками
 не нужно. В панели: **Устройства → «Добавить устройство»** — она выдаёт
 одноразовое приглашение — короткий код вида `K7HQ-3MVX-9KPL-2WR8-NZC4` (и
 QR-код), который действует 24 часа. Старая длинная строка `sshtun1:…` тоже
@@ -459,7 +493,7 @@ Windows** (в настройках текущего пользователя) и
 настройках.
 
 **Когда нужен VPN.** Если нужная программа из списка «мимо прокси» — RDP,
-игра, звонки, WSL, служба — бери [`ssh_tunnel_vpn.exe`](#режим-vpn). Он
+игра, звонки, WSL, служба — бери [`tarnegis_vpn.exe`](#режим-vpn). Он
 создаёт виртуальную сетевую карту, и через сервер идёт трафик всех программ,
 включая DNS, — независимо от того, знают ли они про прокси. Сам SSH передаёт
 только TCP, поэтому UDP (звонки, игры, QUIC) в VPN-режиме идёт через
