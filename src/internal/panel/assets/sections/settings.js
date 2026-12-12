@@ -393,7 +393,7 @@ function renderMeshService(m){
   $('meshSvcSince').textContent = m.startedAt ? fmtClock(m.startedAt) : '—';
   $('meshReinstallBtn').disabled = !!(m.job && m.job.running);
   // Ретранслятор UDP: без него у клиентов с «Пробрасывать UDP» не работают
-  // звонки, игры и QUIC (видео YouTube подолгу стоит).
+  // звонки и игры.
   const relay = m.udprelay || {};
   $('udpRelayState').innerHTML = '';
   $('udpRelayState').appendChild(el('span', 'badge ' + (relay.active ? 'ok' : 'warn'),

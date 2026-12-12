@@ -407,8 +407,8 @@ func (c *pinnedConn) CloseWrite() error {
 //
 // Напрямую — для исключённых программ и целей «всегда напрямую»: им UDP
 // нужен как без программы (NetBird и WireGuard, звонки, игры). Через сервер
-// — только через ретранслятор UDP, если он есть. В сеть устройств UDP не
-// ходит.
+// — только через ретранслятор UDP, если он есть, и кроме QUIC: сайтам по TCP
+// быстрее (core.RefuseQUIC). В сеть устройств UDP не ходит.
 func (t *Tunnel) RouteUDP(src netip.AddrPort, target string, byIP bool, first []byte) func(app net.Conn) {
 	var proc string
 	var pid int
@@ -426,6 +426,10 @@ func (t *Tunnel) RouteUDP(src netip.AddrPort, target string, byIP bool, first []
 	case core.RouteDirect:
 		return func(app net.Conn) { t.serveUDPDirect(app, c, why, proc, pid, byIP, t.udpOwner(proc, src)) }
 	case core.RouteServer:
+		if core.RefuseQUIC(route, c.Target, first) {
+			t.udpDropped(f, "это QUIC, через SSH он медленнее — сайт откроется по TCP")
+			return nil
+		}
 		client, try := t.relayNow()
 		if client == nil && try == nil {
 			t.udpDropped(f, t.udpRelayWhyNot())
