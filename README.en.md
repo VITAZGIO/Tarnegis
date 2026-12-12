@@ -89,8 +89,9 @@ names like `laptop.mesh`, wherever they are.
 The ARM build and the checksums are on the
 [release page](https://github.com/VITAZGIO/Tarnegis/releases/latest).
 
-<img src="docs/screenshot.png" width="300" alt="main screen">
-<img src="docs/screenshot_filter.png" width="300" alt="per-app filter">
+<img src="docs/screenshots/readme/app_main_en.png" width="265" alt="main screen">
+<img src="docs/screenshots/readme/app_devices_en.png" width="265" alt="network devices">
+<img src="docs/screenshots/readme/app_plugins_en.png" width="265" alt="plugins">
 
 </div>
 
@@ -172,8 +173,42 @@ described in the Book (the «?» button inside the plugin).
 | 📅 **Calendar**, ⌨ **SSH** | An events calendar; an SSH console to your servers |
 | 🔍 **Check a site**, **Leak check**, **Who touches traffic**, **Support report** | Diagnostics: does a site open and through what, DNS leaks, who tampers with traffic on the way |
 
+<div align="center">
+
+<img src="docs/screenshots/readme/plugin_machines_en.png" width="265" alt="Machines: server readings">
+<img src="docs/screenshots/readme/plugin_adblock_en.png" width="265" alt="Ad blocking: statistics">
+<img src="docs/screenshots/readme/plugin_netmap_en.png" width="265" alt="Network map">
+
+<sub>Machines, Ad blocking and Network map</sub>
+
+</div>
+
 Your own plugin is an HTML page with access to the program's API:
 [CUSTOM_APPS.md](docs/CUSTOM_APPS.md).
+
+### Server panel
+
+Installed on your VPS and opened in a browser. It adds devices (by a code or a
+QR), shows the whole network and who is linked to whom, and installs updates.
+There can be several servers: they are equal and share their settings.
+
+<img src="docs/screenshots/readme/panel_home_en.png" alt="Overview: network map with servers, devices and direct links">
+
+**Device networks.** In the simple setup everyone sees everyone. In the
+advanced one devices are sorted into networks, and each network has its own list
+of whom it sees: for example, yours see your parents' devices, but not the other
+way round.
+
+<img src="docs/screenshots/readme/panel_mesh_en.png" alt="Device networks: devices sorted into networks">
+
+**Who can connect to whom.** Who connects is on top, to whom is on the left.
+Click a cell to close or open access, in that direction only.
+
+<img src="docs/screenshots/readme/panel_access_en.png" alt="Access: a grid of who can connect to whom">
+
+How to install — [PANEL_SETUP.en.md](docs/PANEL_SETUP.en.md).
+
+<sub>The screenshots use the demo mode: names, addresses and numbers are made up.</sub>
 
 > A detailed technical write-up is in [ARCHITECTURE.md](docs/ARCHITECTURE.md)
 > (in Russian).
@@ -216,8 +251,8 @@ firewall on first — a ready-to-paste block of commands is in
 
 ## Windows
 
-1. Download [**ssh_tunnel.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe)
-   (proxy) or [**ssh_tunnel_vpn.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis_vpn.exe)
+1. Download [**tarnegis.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.exe)
+   (proxy) or [**tarnegis_vpn.exe**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis_vpn.exe)
    (VPN, see [below](#vpn-mode)) and put it in a permanent folder.
 2. Run it. Windows will warn about an unknown publisher — «More info» → «Run
    anyway» (the binary is not signed with a certificate: that costs money and
@@ -238,8 +273,8 @@ command: `GOOS=windows go build -o ssh_tunnel_cli.exe ./cmd/ssh_tunnel_cli`.
 
 ### VPN mode
 
-`ssh_tunnel.exe` is a proxy: programs that use the system proxy or the proxy
-environment variables go through the tunnel ([which ones](#what-goes-through-the-proxy-and-what-does-not)). `ssh_tunnel_vpn.exe` creates a virtual network adapter, so
+`tarnegis.exe` is a proxy: programs that use the system proxy or the proxy
+environment variables go through the tunnel ([which ones](#what-goes-through-the-proxy-and-what-does-not)). `tarnegis_vpn.exe` creates a virtual network adapter, so
 **everything** goes through your server — including games, Docker and tools
 that know nothing about proxies. Windows only lets administrators create
 network adapters, so without the service there is a UAC prompt on every
@@ -250,7 +285,7 @@ from the password screen, like with NetBird. Unblocking and the device
 network have separate buttons. The window, tray icon and settings are the
 same as in the proxy edition, and both share the same servers. Only one edition runs at a time: starting the other one just
 opens the window of the running one. For Linux the same thing is
-`ssh_tunnel_vpn_linux` (run it with `sudo`). How it works —
+`tarnegis_vpn_linux` (run it with `sudo`). How it works —
 [VPN.md](docs/VPN.md) (in Russian).
 
 ---
@@ -265,7 +300,7 @@ raw IP packets out of it, parses them with its own network stack, and sends
 them out over the same SSH connection. Apps have nothing to configure — they
 just go online, and the system hands their traffic to us.
 
-1. Download [**ssh_tunnel.apk**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.apk).
+1. Download [**tarnegis.apk**](https://github.com/VITAZGIO/Tarnegis/releases/latest/download/tarnegis.apk).
 2. Open the file. Android will ask for permission to install from this
    source — needed once.
 3. Gear icon → server address, user `tunnel`, private key. Paste the key in
@@ -298,7 +333,7 @@ to TCP within a fraction of a second.
 
 ### Add by invite
 
-If your server runs the panel (`ssh_tunnel_panel`), you no longer hand out
+If your server runs the panel (`tarnegis_panel`), you no longer hand out
 keys yourself. In the panel: **Devices → “Add device”** — it issues a one-time
 invite — a short code like `K7HQ-3MVX-9KPL-2WR8-NZC4` (plus a QR code), valid
 for 24 hours. The old long `sshtun1:…` line is still issued and accepted.
@@ -448,7 +483,7 @@ settings.
 
 **When you need the VPN.** If the program you care about is on the "bypasses"
 list — RDP, a game, calls, WSL, a service — use
-[`ssh_tunnel_vpn.exe`](#vpn-mode). It creates a virtual network adapter, so the
+[`tarnegis_vpn.exe`](#vpn-mode). It creates a virtual network adapter, so the
 traffic of every program goes through the server, DNS included, whether or not
 the program knows about proxies. SSH itself only carries TCP, so in VPN mode
 UDP (calls, games, QUIC) goes through a relay on the server if one is
