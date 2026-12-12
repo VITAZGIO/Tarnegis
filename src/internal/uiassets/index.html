@@ -1412,9 +1412,10 @@
           <button class="qmark" id="udpRelayHelpBtn" data-i18n-title="more_info" title="Подробнее">?</button>
         </div>
         <div class="help" id="udpRelayHelp" hidden>
-          <p data-i18n="udp_relay_help">Звонки, игры и QUIC идут через ретранслятор UDP на сервере. Ставится
+          <p data-i18n="udp_relay_help">Звонки и игры идут через ретранслятор UDP на сервере. Ставится
             он один раз: в панели сервера или в мастере настройки VPS. Нет его или галочка снята — UDP
-            отбрасывается, мимо сервера не идёт: сайты открываются по TCP, а звонки могут не соединиться.
+            отбрасывается, мимо сервера не идёт, и звонки могут не соединиться. Сайты и видео всегда
+            открываются по TCP: так через сервер быстрее.
             Действует сразу, без переподключения. Что прошло, что отброшено и почему — в журнале.</p>
         </div>
         <div class="chk-row">
@@ -2585,9 +2586,10 @@ const I18N = {
     filter_title:'Какие программы вести через туннель',
     local_via_tunnel:'Локальную сеть тоже вести через сервер',
     udp_relay_enabled:'Пробрасывать UDP (звонки, игры) через сервер',
-    udp_relay_help:'Звонки, игры и QUIC идут через ретранслятор UDP на сервере. Ставится он один раз: в '+
+    udp_relay_help:'Звонки и игры идут через ретранслятор UDP на сервере. Ставится он один раз: в '+
       'панели сервера или в мастере настройки VPS. Нет его или галочка снята — UDP отбрасывается, мимо '+
-      'сервера не идёт: сайты открываются по TCP, а звонки могут не соединиться. Действует сразу, без '+
+      'сервера не идёт, и звонки могут не соединиться. Сайты и видео всегда открываются по TCP: так '+
+      'через сервер быстрее. Действует сразу, без '+
       'переподключения. Что прошло, что отброшено и почему — в журнале.',
     exit_via:'Выход через', exit_via_none:'— без цепочки —',
     exit_via_hint:'Подключаемся к этому серверу, а в интернет выходим только через указанный здесь '+
@@ -3021,9 +3023,10 @@ const I18N = {
     filter_title:'Which apps go through the tunnel',
     local_via_tunnel:'Route the local network through the server too',
     udp_relay_enabled:'Route UDP (calls, games) through the server',
-    udp_relay_help:'Calls, games and QUIC go through the UDP relay on the server. Install it once, in the '+
+    udp_relay_help:'Calls and games go through the UDP relay on the server. Install it once, in the '+
       'server panel or the VPS setup wizard. Without it, or with this off, UDP is dropped and never '+
-      'bypasses the server: websites load over TCP, but calls may not connect. Takes effect at once, '+
+      'bypasses the server, so calls may not connect. Websites and video always load over TCP: it is '+
+      'faster through the server. Takes effect at once, '+
       'no reconnect needed. The log shows what got through, what was dropped and why.',
     exit_via:'Exit through', exit_via_none:'— no chain —',
     exit_via_hint:'We connect to this server, but go out to the internet only through the one picked '+

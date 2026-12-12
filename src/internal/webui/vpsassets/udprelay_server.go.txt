@@ -181,6 +181,12 @@ const (
 	// Клиент держит одно на весь туннель; несколько бывает на время
 	// переподключения, пока старое ещё не закрылось.
 	maxConns = 8
+	// maxNamesPerSession — сколько имён помнит одна сессия, maxWaiting —
+	// сколько датаграмм ждёт, пока имя ищется в DNS.
+	maxNamesPerSession = 64
+	maxWaiting         = 64
+	// lookupRetry — через сколько снова искать имя, которое не нашлось.
+	lookupRetry = 3 * time.Second
 )
 
 // idleTimeout — сессия без единой датаграммы в любую сторону дольше этого
@@ -189,6 +195,82 @@ var idleTimeout = 60 * time.Second
 
 type serverSession struct {
 	pc *net.UDPConn
+
+	mu    sync.Mutex
+	names map[string]*nameEntry
+}
+
+// nameEntry — адрес имени, один на всю сессию. У больших сайтов адресов
+// несколько, и DNS отдаёт их в разном порядке: искать имя на каждую
+// датаграмму значило бы разослать один разговор (QUIC) по разным машинам.
+type nameEntry struct {
+	ready   bool
+	ip      *net.IPAddr // nil при ready — имя не нашлось
+	retry   time.Time   // когда искать не найденное имя снова
+	waiting []frame
+}
+
+// lookupIP ищет адрес имени (IPv4, если он есть). Переменная — для тестов.
+var lookupIP = func(host string) (*net.IPAddr, error) { return net.ResolveIPAddr("ip", host) }
+
+// send отправляет датаграмму и никогда не ждёт DNS: имя ищется в фоне, а
+// датаграммы к нему копятся здесь. Иначе одно медленное имя держало бы
+// датаграммы всех сессий — кадры читает один цикл (handle).
+func (s *serverSession) send(f frame) {
+	if ip := net.ParseIP(f.host); ip != nil {
+		s.write(&net.IPAddr{IP: ip}, f)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.names[f.host]
+	if e != nil && e.ready && e.ip == nil && time.Now().After(e.retry) {
+		delete(s.names, f.host)
+		e = nil
+	}
+	if e == nil {
+		if len(s.names) >= maxNamesPerSession {
+			return // как и с пределом сессий — молча
+		}
+		if s.names == nil {
+			s.names = make(map[string]*nameEntry)
+		}
+		e = &nameEntry{}
+		s.names[f.host] = e
+		go s.lookup(f.host, e)
+	}
+	switch {
+	case !e.ready:
+		if len(e.waiting) < maxWaiting {
+			e.waiting = append(e.waiting, f)
+		}
+	case e.ip != nil:
+		s.write(e.ip, f)
+	}
+}
+
+func (s *serverSession) lookup(host string, e *nameEntry) {
+	ip, err := lookupIP(host)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e.ready = true
+	if err != nil || ip == nil {
+		e.retry = time.Now().Add(lookupRetry)
+	} else {
+		e.ip = ip
+		for _, f := range e.waiting { // под замком: порядок сохраняется
+			s.write(ip, f)
+		}
+	}
+	e.waiting = nil
+}
+
+func (s *serverSession) write(ip *net.IPAddr, f frame) {
+	// Продлевает срок бездействия и на отправку: сессия, по которой только
+	// шлют и не получают ответа, не должна протухнуть раньше времени — то же
+	// самое, что и обновление срока при чтении в readSession.
+	s.pc.SetReadDeadline(time.Now().Add(idleTimeout))
+	s.pc.WriteTo(f.data, &net.UDPAddr{IP: ip.IP, Zone: ip.Zone, Port: int(f.port)}) //nolint:errcheck — одна неудачная датаграмма не повод рвать сессию
 }
 
 type conn struct {
@@ -237,15 +319,7 @@ func (c *conn) handle() {
 			c.mu.Unlock()
 		}
 
-		addr, rErr := net.ResolveUDPAddr("udp", net.JoinHostPort(f.host, strconv.Itoa(int(f.port))))
-		if rErr != nil {
-			continue
-		}
-		// Продлевает срок бездействия и на отправку: сессия, по которой
-		// только шлют и не получают ответа, не должна протухнуть раньше
-		// времени — то же самое, что и обновление срока при чтении ниже.
-		s.pc.SetReadDeadline(time.Now().Add(idleTimeout))
-		s.pc.WriteTo(f.data, addr) //nolint:errcheck — одна неудачная датаграмма не повод рвать сессию
+		s.send(f)
 	}
 }
 
