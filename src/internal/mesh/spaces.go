@@ -41,6 +41,14 @@ func (c *Client) inboundLocked(ip string) (inboundPeer, bool) {
 	return r, true
 }
 
+// isGated — с ip соединяться только через сервер: доступ между нами
+// неполный, а прямой путь правил не проверяет (ТЗ 73).
+func (c *Client) isGated(ip string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gated[ip]
+}
+
 func (c *Client) isInbound(ip string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -234,22 +234,42 @@ func (s *Server) spaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/nets/apply", s.requireAuth(s.handleNetsApply))
 	mux.HandleFunc("/api/nets/simple", s.requireAuth(s.handleNetsSimple))
 	mux.HandleFunc("/api/access/space/move", s.requireAuth(s.handleSpaceMove))
+	mux.HandleFunc("/api/access/cell", s.requireAuth(s.handleAccessCell))
 }
 
-// onlineUsers — учётные записи, чьи устройства сейчас на связи.
-func (s *Server) onlineUsers(ctx context.Context) map[string]bool {
-	out := map[string]bool{}
-	if s.mesh == nil {
-		return out
-	}
-	for _, nw := range s.mesh.State(ctx).Networks {
+// netUser — что видно в сети устройств об учётной записи.
+type netUser struct {
+	online bool
+	// name — имя её устройства: так же оно подписано в «Доступе» и в
+	// программах. Устройств несколько — пусто, годится имя учётной записи.
+	name string
+}
+
+func netUsers(nets []MeshNetwork) map[string]netUser {
+	out, ids := map[string]netUser{}, map[string]string{}
+	for _, nw := range nets {
 		for _, d := range nw.Devices {
-			if d.Online && d.User != "" {
-				out[d.User] = true
+			if d.User == "" {
+				continue
 			}
+			u := out[d.User]
+			u.online = u.online || d.Online
+			if prev, seen := ids[d.User]; !seen {
+				ids[d.User], u.name = d.ID, d.Display
+			} else if prev != d.ID {
+				u.name = ""
+			}
+			out[d.User] = u
 		}
 	}
 	return out
+}
+
+func (s *Server) netUsers(ctx context.Context) map[string]netUser {
+	if s.mesh == nil {
+		return nil
+	}
+	return netUsers(s.mesh.State(ctx).Networks)
 }
 
 // applySpace записывает группы учётных записей и права вместе (как простой

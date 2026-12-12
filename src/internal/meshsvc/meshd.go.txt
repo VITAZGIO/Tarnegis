@@ -163,8 +163,10 @@ const (
 	// и whois.spaceId для хоста плагинов (ТЗ 67); "12" — объявление
 	// домашней сети устройства: op lan и peers[].lan (ТЗ 68); "13" — сети
 	// устройств: policy.main (чьи прежние общие данные хоста плагинов), а
-	// просить «обновить сеть» может любое устройство с учётной записью (ТЗ 72).
-	version = "13"
+	// просить «обновить сеть» может любое устройство с учётной записью
+	// (ТЗ 72); "14" — доступ по парам: policy.deny/allow/hide/grid,
+	// peers[].closed и gate (ТЗ 73).
+	version = "14"
 	// spacesProto — с этой версии протокола (hello.v) клиент понимает
 	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
 	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
@@ -416,9 +418,13 @@ type peer struct {
 	// другом пространстве, чем получатель; In — запись «только входящие»:
 	// это устройство может звонить получателю, а тот ему — нет. В такой
 	// записи только id, ip, online и in: ни имени, ни системы, ни серверов.
-	Space string `json:"space,omitempty"`
-	Other bool   `json:"other,omitempty"`
-	In    bool   `json:"in,omitempty"`
+	// Closed — видно, но доступа к нему нет. Gate — только через сервер:
+	// доступ между ними неполный, а прямой путь правил не знает (ТЗ 73).
+	Closed bool   `json:"closed,omitempty"`
+	Gate   bool   `json:"gate,omitempty"`
+	Space  string `json:"space,omitempty"`
+	Other  bool   `json:"other,omitempty"`
+	In     bool   `json:"in,omitempty"`
 	// Lan — домашние сети, к которым устройство даёт доступ (ТЗ 68):
 	// только своему пространству и пока оно на связи.
 	Lan []string `json:"lan,omitempty"`
@@ -832,7 +838,8 @@ func (s *server) peersLocked(n *network, me *device) []peer {
 			}
 			if !s.policy.sees(me.User, d.User) {
 				if marks && s.policy.inbound(me.User, d.User) {
-					out = append(out, peer{ID: peerID(d.ID), IP: d.IP, Online: d.ctrl != nil, In: true})
+					out = append(out, peer{ID: peerID(d.ID), IP: d.IP, Online: d.ctrl != nil, In: true,
+						Gate: s.policy.gated(me.User, d.User)})
 				}
 				continue
 			}
@@ -845,7 +852,10 @@ func (s *server) peersLocked(n *network, me *device) []peer {
 		if marks {
 			p.Space, p.Other = s.policy.spaceName(d.User), s.policy.crossSpace(me.User, d.User)
 		}
-		if d != me && d.ctrl != nil && len(d.lan) > 0 && !s.policy.crossSpace(me.User, d.User) {
+		if d != me {
+			p.Closed, p.Gate = !s.policy.reach(me.User, d.User), s.policy.gated(me.User, d.User)
+		}
+		if d != me && d.ctrl != nil && len(d.lan) > 0 && !p.Closed && !s.policy.crossSpace(me.User, d.User) {
 			p.Lan = d.lan
 		}
 		for _, o := range d.On {
@@ -856,8 +866,12 @@ func (s *server) peersLocked(n *network, me *device) []peer {
 		}
 		out = append(out, p)
 	}
-	if !me.blocked() && s.policy.visible(me.User, serversGroup) {
-		out = append(out, s.serverPeersLocked(n)...)
+	if !me.blocked() && s.policy.sees(me.User, serversGroup) {
+		list := s.serverPeersLocked(n)
+		for i := range list {
+			list[i].Closed = !s.policy.reach(me.User, serversGroup)
+		}
+		out = append(out, list...)
 	}
 	if s.relayW != nil {
 		taken := map[string]bool{}
@@ -2094,12 +2108,18 @@ func (s *server) check(netID, from, to string, port int) (checkResult, error) {
 		res.Reason, res.Visible = held, false
 	case fromServer:
 		res.Reason = "server cannot initiate"
+	case s.policy.pairAllowed(fu, tu):
+		res.Allowed, res.Reason = true, "pair"
+	case !s.policy.Enabled && s.policy.denied(fu, tu):
+		res.Reason = "pair off"
 	case !s.policy.Enabled:
 		res.Allowed, res.Reason = true, "policy off"
 	default:
 		res.Rule = s.policy.match(fu, tu, port)
 		if res.Rule >= 0 {
 			res.Allowed, res.Reason = true, "rule"
+		} else if s.policy.denied(fu, tu) {
+			res.Reason = "pair off"
 		} else {
 			res.Reason = "no rule"
 		}
@@ -3722,7 +3742,7 @@ func (s *server) echoMessage(n *network, d *device, c *ctrlConn, in msg) {
 	if in.Op == "echo" {
 		for _, p := range s.serverPeersLocked(n) {
 			if p.IP == in.To {
-				if p.Online && s.policy.visible(d.User, serversGroup) {
+				if p.Online && s.policy.sees(d.User, serversGroup) {
 					c.send(msg{Op: "echoreply", From: in.To, Call: in.Call})
 				}
 				return
@@ -3984,6 +4004,89 @@ type policy struct {
 	// Так раскладка устройств по сетям не переносит файлов: буфер, общая
 	// папка и история машин остаются у сети, куда переехали устройства.
 	Main string `json:"main,omitempty"`
+	// Доступ по парам устройств (meshd 14, ТЗ 73) — снятые и поставленные
+	// клетки сетки в панели. Deny — from не может к to, хотя связь сетей (или
+	// выключенные правила) это разрешает; правило с портами сильнее: названные
+	// в нём порты остаются открыты. Allow — from может к to без всякого
+	// правила (так открывают доступ в базовой сети). To — и serversGroup.
+	// Действуют и при выключенных правилах.
+	Deny  []policyPair `json:"deny,omitempty"`
+	Allow []policyPair `json:"allow,omitempty"`
+	// Hide — пространства, чьи устройства не видят в списке тех, к кому
+	// доступа нет (ТЗ 73). У базовой сети («@home») так всегда, пока Grid.
+	Hide []string `json:"hide,omitempty"`
+	// Grid — раскладка по сетям новая (ТЗ 72): в базовой сети видно только
+	// то, к чему есть доступ.
+	Grid bool `json:"grid,omitempty"`
+
+	deny, allow map[policyPair]bool // собирает index
+}
+
+// policyPair — пользователь from → пользователь to (или serversGroup).
+type policyPair struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// maxPairs — сколько пар можно назвать в deny и в allow.
+const maxPairs = 20000
+
+// index — пары списками в наборы: решение спрашивают на каждое устройство
+// каждого списка.
+func (p *policy) index() {
+	set := func(list []policyPair) map[policyPair]bool {
+		if len(list) == 0 {
+			return nil
+		}
+		out := make(map[policyPair]bool, len(list))
+		for _, x := range list {
+			out[x] = true
+		}
+		return out
+	}
+	p.deny, p.allow = set(p.Deny), set(p.Allow)
+}
+
+// denied — клетка from → to снята.
+func (p policy) denied(from, to string) bool {
+	return from != to && p.deny[policyPair{from, to}]
+}
+
+// pairAllowed — клетка from → to поставлена там, где сеть сама не пускает.
+func (p policy) pairAllowed(from, to string) bool {
+	return p.Enabled && p.allow[policyPair{from, to}] && !p.denied(from, to)
+}
+
+// shows — показывать ли устройству пользователя user в списке тех, к кому
+// доступа нет.
+func (p policy) shows(user string) bool {
+	if !p.spacesOn() || user == serversGroup {
+		return true
+	}
+	sp := p.spaceOf(user)
+	if sp == "" {
+		return !p.Grid
+	}
+	for _, h := range p.Hide {
+		if h == sp {
+			return false
+		}
+	}
+	return true
+}
+
+// gated — между a и b можно не всё: напрямую (мимо сервера) их соединять
+// нельзя, правила проверяет только сервер. Не считая другого пространства,
+// которому сюда нельзя вовсе, — там прямой путь односторонний (ТЗ 65).
+func (p policy) gated(a, b string) bool {
+	ab, ba := p.allowed(a, b, 0), p.allowed(b, a, 0)
+	if ab && ba {
+		return false
+	}
+	if p.crossSpace(a, b) && ((ab && !p.reach(b, a)) || (ba && !p.reach(a, b))) {
+		return false
+	}
+	return true
 }
 
 // spaceID — постоянный id пространства учётной записи ("" — хозяина и
@@ -4145,9 +4248,9 @@ func (p policy) member(user, group string) bool {
 // подходит только правило без ограничения портов.
 func (p policy) allowed(from, to string, port int) bool {
 	if !p.Enabled {
-		return true
+		return !p.denied(from, to)
 	}
-	return p.match(from, to, port) >= 0
+	return p.pairAllowed(from, to) || p.match(from, to, port) >= 0
 }
 
 // match — индекс первого правила, которое разрешает from → to на port, или
@@ -4156,9 +4259,9 @@ func (p policy) match(from, to string, port int) int {
 	if from == serversGroup {
 		return -1
 	}
-	cross := p.crossSpace(from, to)
+	cross, off := p.crossSpace(from, to), p.denied(from, to)
 	for i, r := range p.Rules {
-		if !p.member(from, r.From) || !p.member(to, r.To) || (cross && !p.namesSpace(r)) {
+		if !p.member(from, r.From) || !p.member(to, r.To) || (cross && !p.namesSpace(r)) || (off && r.Ports == "") {
 			continue
 		}
 		if r.Ports == "" || (port > 0 && portAllowed(r.Ports, port)) {
@@ -4172,42 +4275,52 @@ func (p policy) match(from, to string, port int) int {
 // видимости, поэтому сервер как from не исключён (правило «* → группа»
 // и раньше показывало серверу группу); пускает соединения match.
 func (p policy) reach(from, to string) bool {
+	return p.linked(from, to, p.denied(from, to))
+}
+
+// linked — есть ли от from к to хоть какое-то разрешение; off — клетка
+// снята: общие разрешения не считаются, только правила с портами.
+func (p policy) linked(from, to string, off bool) bool {
 	if !p.Enabled {
+		return !off
+	}
+	if p.pairAllowed(from, to) {
 		return true
 	}
 	cross := p.crossSpace(from, to)
 	for _, r := range p.Rules {
-		if p.member(from, r.From) && p.member(to, r.To) && (!cross || p.namesSpace(r)) {
+		if p.member(from, r.From) && p.member(to, r.To) && (!cross || p.namesSpace(r)) && (!off || r.Ports != "") {
 			return true
 		}
 	}
 	return false
 }
 
-// visible — видят ли устройства друг друга в списке без учёта пространств:
-// да, если хоть в одну сторону разрешено хоть что-то.
+// visible — видят ли устройства друг друга в списке без учёта пространств и
+// снятых клеток: да, если хоть в одну сторону разрешено хоть что-то.
 func (p policy) visible(a, b string) bool {
-	if !p.Enabled {
-		return true
-	}
-	return p.reach(a, b) || p.reach(b, a)
+	return p.linked(a, b, false) || p.linked(b, a, false)
 }
 
 // sees — есть ли b в списке устройства пользователя a (ТЗ 65). В одном
 // пространстве — как visible; в другом — только если a может к b: кто
 // может только к a, a не видит (для него — запись «только входящие», см.
-// inbound).
+// inbound). Сеть a не показывает устройств без доступа (shows, ТЗ 73) —
+// видно только то, к чему a может.
 func (p policy) sees(a, b string) bool {
+	if a != b && !p.shows(a) {
+		return p.reach(a, b)
+	}
 	if !p.crossSpace(a, b) {
 		return p.visible(a, b)
 	}
-	return p.reach(a, b)
+	return p.linked(a, b, false)
 }
 
-// inbound — b из другого пространства может к a, а a к b — нет: a получает
-// о b только запись «только входящие» (адрес, id, на связи).
+// inbound — b может к a, а a его в списке не видит: a получает о b только
+// запись «только входящие» (адрес, id, на связи).
 func (p policy) inbound(a, b string) bool {
-	return p.crossSpace(a, b) && !p.reach(a, b) && p.reach(b, a)
+	return !p.sees(a, b) && p.reach(b, a)
 }
 
 func validGroup(g string) error {
@@ -4249,6 +4362,16 @@ func (p policy) validate() error {
 		}
 		if sp == allGroup || sp == serversGroup || sp == homeGroup {
 			return errors.New("особая группа не может быть сетью")
+		}
+	}
+	if len(p.Deny) > maxPairs || len(p.Allow) > maxPairs || len(p.Hide) > maxGroups {
+		return errors.New("слишком много пар доступа")
+	}
+	for _, list := range [][]policyPair{p.Deny, p.Allow} {
+		for _, x := range list {
+			if x.From == "" || len(x.From) > 64 || x.To == "" || len(x.To) > 64 || x.From == serversGroup {
+				return errors.New("неверная пара доступа")
+			}
 		}
 	}
 	if len(p.Main) > 64 {
@@ -4321,6 +4444,7 @@ func (s *server) loadPolicy() {
 		log.Printf("права доступа: %s не читается (%v) — все соединения между устройствами закрыты", path, err)
 		p = policy{Enabled: true}
 	}
+	p.index()
 	s.policy = p
 }
 
@@ -4355,6 +4479,7 @@ func (s *server) setPolicy(p policy) error {
 			log.Printf("права доступа: %s в %d сетях — действует первая по списку", u, in)
 		}
 	}
+	p.index()
 	s.mu.Lock()
 	s.policy = p
 	// Устройства, которым сеть больше не разрешена, — вон сразу.
@@ -4718,6 +4843,7 @@ func (s *server) remotePeersLocked(n *network, nid string, me *device, taken map
 		if marks {
 			p.Space, p.Other = s.policy.spaceName(user), s.policy.crossSpace(me.User, user)
 		}
+		p.Closed, p.Gate = !s.policy.reach(me.User, user), !r.Server && s.policy.gated(me.User, user)
 		if r.SrvName != "" {
 			p.On = []serverSeen{{ID: r.Srv, Name: r.SrvName}}
 		}

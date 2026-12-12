@@ -15,6 +15,7 @@ package panel
 
 import (
 	"context"
+	"slices"
 
 	"sshtunnel/internal/meshsvc"
 )
@@ -104,12 +105,18 @@ func policyCheck(p meshsvc.Policy, f, t checkEnd, port int) meshsvc.CheckResult 
 		res.Reason, res.Visible = held, false
 	case f.server:
 		res.Reason = "server cannot initiate"
+	case policyPairAllowed(p, f.user, t.user):
+		res.Allowed, res.Reason = true, "pair"
+	case !p.Enabled && policyDenied(p, f.user, t.user):
+		res.Reason = "pair off"
 	case !p.Enabled:
 		res.Allowed, res.Reason = true, "policy off"
 	default:
 		res.Rule = policyMatch(p, f.user, t.user, port)
 		if res.Rule >= 0 {
 			res.Allowed, res.Reason = true, "rule"
+		} else if policyDenied(p, f.user, t.user) {
+			res.Reason = "pair off"
 		} else {
 			res.Reason = "no rule"
 		}
@@ -183,9 +190,9 @@ func policyMatch(p meshsvc.Policy, from, to string, port int) int {
 	if from == GroupServers {
 		return -1
 	}
-	cross := policyCross(p, from, to)
+	cross, off := policyCross(p, from, to), policyDenied(p, from, to)
 	for i, r := range p.Rules {
-		if !policyMember(p, from, r.From) || !policyMember(p, to, r.To) || (cross && !policyNamesSpace(p, r)) {
+		if !policyMember(p, from, r.From) || !policyMember(p, to, r.To) || (cross && !policyNamesSpace(p, r)) || (off && r.Ports == "") {
 			continue
 		}
 		if r.Ports == "" || (port > 0 && meshsvc.PortAllowed(r.Ports, port)) {
@@ -195,14 +202,49 @@ func policyMatch(p meshsvc.Policy, from, to string, port int) int {
 	return -1
 }
 
+// policyDenied, policyPairAllowed, policyAllowed, policyShows — клетки сетки
+// (ТЗ 73), как meshd denied, pairAllowed, allowed, shows.
+func policyDenied(p meshsvc.Policy, from, to string) bool {
+	return from != to && slices.Contains(p.Deny, meshsvc.PolicyPair{From: from, To: to})
+}
+
+func policyPairAllowed(p meshsvc.Policy, from, to string) bool {
+	return p.Enabled && slices.Contains(p.Allow, meshsvc.PolicyPair{From: from, To: to}) && !policyDenied(p, from, to)
+}
+
+func policyAllowed(p meshsvc.Policy, from, to string, port int) bool {
+	if !p.Enabled {
+		return !policyDenied(p, from, to)
+	}
+	return policyPairAllowed(p, from, to) || policyMatch(p, from, to, port) >= 0
+}
+
+func policyShows(p meshsvc.Policy, user string) bool {
+	if !p.Enabled || len(p.Spaces) == 0 || user == GroupServers {
+		return true
+	}
+	if sp := policySpaceOf(p, user); sp != "" {
+		return !slices.Contains(p.Hide, sp)
+	}
+	return !p.Grid
+}
+
 // policyReach — есть ли правило from → to хоть на какой-нибудь порт.
 func policyReach(p meshsvc.Policy, from, to string) bool {
+	return policyLinked(p, from, to, policyDenied(p, from, to))
+}
+
+// policyLinked — то же; off — клетка снята, считаются только правила с портами.
+func policyLinked(p meshsvc.Policy, from, to string, off bool) bool {
 	if !p.Enabled {
+		return !off
+	}
+	if policyPairAllowed(p, from, to) {
 		return true
 	}
 	cross := policyCross(p, from, to)
 	for _, r := range p.Rules {
-		if policyMember(p, from, r.From) && policyMember(p, to, r.To) && (!cross || policyNamesSpace(p, r)) {
+		if policyMember(p, from, r.From) && policyMember(p, to, r.To) && (!cross || policyNamesSpace(p, r)) && (!off || r.Ports != "") {
 			return true
 		}
 	}
@@ -210,14 +252,17 @@ func policyReach(p meshsvc.Policy, from, to string) bool {
 }
 
 func policyVisible(p meshsvc.Policy, a, b string) bool {
-	return policyReach(p, a, b) || policyReach(p, b, a)
+	return policyLinked(p, a, b, false) || policyLinked(p, b, a, false)
 }
 
 // policySees — есть ли b в списке у a: в своём пространстве — как
 // policyVisible, в другом — только если a может к b (meshd sees).
 func policySees(p meshsvc.Policy, a, b string) bool {
+	if a != b && !policyShows(p, a) {
+		return policyReach(p, a, b)
+	}
 	if !policyCross(p, a, b) {
 		return policyVisible(p, a, b)
 	}
-	return policyReach(p, a, b)
+	return policyLinked(p, a, b, false)
 }

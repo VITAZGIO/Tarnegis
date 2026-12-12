@@ -15,7 +15,7 @@
           <li><span class="cell part">◐</span><span data-i18n="sm_legend_part">только на часть портов — правило из «Расширенного»</span></li>
           <li><span class="cell">·</span><span data-i18n="sm_legend_no">нельзя</span></li>
         </ul>
-        <p class="note" data-i18n="sm_table_note">Строка — кто подключается, столбец — к кому.</p>
+        <p class="note" data-i18n="sm_table_note">Сверху — кто подключается, слева — к кому.</p>
         <p class="note" id="smShared" hidden></p>
         <div class="row-inline">
           <button class="btn small" id="accNetsBtn" data-i18n="acc_to_nets">Настроить сети</button>
@@ -25,6 +25,8 @@
       <div class="card acc-board" id="smCard">
         <h1><span data-i18n="sm_title">Кто к кому может подключаться</span><button class="hint" data-hint="hint_sm">?</button></h1>
         <div class="msg err" id="smOldHint" hidden></div>
+        <div class="sm-nets" id="smNets" hidden></div>
+        <div id="smNote"></div>
         <div class="sm-wrap" id="smTable"></div>
         <div id="smList"></div>
         <div class="empty" id="smEmpty" data-i18n="sm_empty" hidden>В этой сети пока нет устройств</div>
@@ -55,6 +57,7 @@
             <button class="btn ghost small" id="accAddGroupBtn" data-i18n="acc_add">Добавить</button>
           </div>
           <h2 style="margin-top:14px"><span data-i18n="acc_rules">Правила</span><button class="hint" data-hint="hint_acc_rules">?</button></h2>
+          <p class="note" id="accLinks" hidden></p>
           <div id="accRules"></div>
           <div class="row-inline" style="margin-top:10px">
             <button class="btn ghost small" id="accAddRuleBtn" data-i18n="acc_add_rule">+ Правило</button>

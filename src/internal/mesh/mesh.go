@@ -201,6 +201,8 @@ type Peer struct {
 	// Other — устройство из другого пространства, чем это (ТЗ 65). Нет поля —
 	// старый meshd: всё своё.
 	Other bool `json:"other,omitempty"`
+	// Closed — видно, но доступа к нему нет: закрыт в панели (ТЗ 73).
+	Closed bool `json:"closed,omitempty"`
 	// Lan — домашние сети, к которым устройство даёт доступ через себя
 	// (ТЗ 68, meshd 12): только своего пространства и пока оно на связи.
 	Lan []string `json:"lan,omitempty"`
@@ -312,6 +314,8 @@ type Client struct {
 	// inbound — «входящие» записи (ТЗ 65): устройства другого
 	// пространства, которым можно сюда. Их нет в status.Peers (spaces.go).
 	inbound map[string]inboundPeer
+	// gated — адреса, с которыми соединяться только через сервер (ТЗ 73).
+	gated map[string]bool
 	// spaceNoted — о каких устройствах уже сказали, что серверы расходятся.
 	spaceNoted map[string]bool
 	// staticDial — соединения клиента Static (тесты плагинов).
@@ -495,6 +499,10 @@ type wirePeer struct {
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
 	In    bool   `json:"in,omitempty"`
+	// Closed — как в Peer; Gate — соединяться только через сервер: доступ
+	// между устройствами неполный, а прямой путь правил не проверяет (ТЗ 73).
+	Closed bool `json:"closed,omitempty"`
+	Gate   bool `json:"gate,omitempty"`
 	// Lan — объявленные домашние сети устройства (ТЗ 68).
 	Lan []string `json:"lan,omitempty"`
 }
@@ -687,13 +695,17 @@ func (c *Client) loadState() {
 	}
 	c.alias, c.aliasT = f.Self.Alias, f.Self.AliasT
 	c.status.Peers = nil
+	c.gated = map[string]bool{}
 	for _, p := range f.Peers {
 		ip, err := netip.ParseAddr(p.IP)
 		if err != nil {
 			continue
 		}
 		c.status.Peers = append(c.status.Peers, Peer{ID: p.ID, Name: p.Name, Host: p.Host, IP: ip, Platform: p.Platform,
-			OS: p.OS, Via: p.Via, LastSeen: p.LastSeen, Self: ip == self, Space: p.Space, Other: p.Other})
+			OS: p.OS, Via: p.Via, LastSeen: p.LastSeen, Self: ip == self, Space: p.Space, Other: p.Other, Closed: p.Closed})
+		if p.Gate {
+			c.gated[p.IP] = true
+		}
 	}
 	// «Входящие» записи (ТЗ 65) — отдельно и без имён: в список они не
 	// попадают и после перезапуска.
@@ -701,6 +713,9 @@ func (c *Client) loadState() {
 	for _, p := range f.In {
 		if _, err := netip.ParseAddr(p.IP); err == nil {
 			c.inbound[p.IP] = inboundPeer{ID: p.ID, IP: p.IP}
+			if p.Gate {
+				c.gated[p.IP] = true
+			}
 		}
 	}
 }
@@ -1321,7 +1336,7 @@ func (c *Client) setPeers(l *srvLink, list []wirePeer) {
 	c.mu.Lock()
 	l.peers, l.peersSet = list, true
 	c.rebuildLocked()
-	st, p := c.status, c.p2p
+	st, p, gated := c.status, c.p2p, c.gated // gated заменяется целиком, не правится
 	c.mu.Unlock()
 	// Объединённый список — он же решает, к кому можно без сервера.
 	self := cachedPeer{IP: st.Self.IP.String(), Host: st.Self.Host, Name: st.Self.Name}
@@ -1332,7 +1347,8 @@ func (c *Client) setPeers(l *srvLink, list []wirePeer) {
 	now := time.Now().Unix()
 	for _, pr := range st.Peers {
 		cp := cachedPeer{ID: pr.ID, IP: pr.IP.String(), Host: pr.Host, Name: pr.Name, Platform: pr.Platform,
-			OS: pr.OS, Via: pr.Via, LastSeen: pr.LastSeen, Space: pr.Space, Other: pr.Other}
+			OS: pr.OS, Via: pr.Via, LastSeen: pr.LastSeen, Space: pr.Space, Other: pr.Other, Closed: pr.Closed}
+		cp.Gate = gated[cp.IP]
 		if pr.Online {
 			cp.LastSeen = now
 		}
@@ -1341,7 +1357,7 @@ func (c *Client) setPeers(l *srvLink, list []wirePeer) {
 	c.mu.Lock()
 	in := make([]cachedPeer, 0, len(c.inbound))
 	for _, r := range c.inbound {
-		cp := cachedPeer{ID: r.ID, IP: r.IP}
+		cp := cachedPeer{ID: r.ID, IP: r.IP, Gate: gated[r.IP]}
 		if r.Online {
 			cp.LastSeen = now
 		}
@@ -1370,12 +1386,14 @@ func (c *Client) rebuildLocked() {
 		// один (own — хоть один сказал «своё»).
 		space      string
 		other, own bool
+		closed     bool // хоть один сервер говорит «доступа нет»
 	}
 	defer c.updateStateLocked()
 	got := false
 	by := map[string]*entry{}
 	var order []string
 	inb := map[string]*inboundPeer{}
+	gated := map[string]bool{}
 	mine := map[string]bool{}
 	for _, l := range c.links {
 		if l.ctrl != nil && l.info.ID != "" {
@@ -1397,6 +1415,9 @@ func (c *Client) rebuildLocked() {
 				continue
 			}
 			live := l.ctrl != nil && wp.Online
+			if wp.Gate {
+				gated[wp.IP] = true
+			}
 			if wp.In {
 				// «Входящая» запись: только чтобы принять, не показывать.
 				r := inb[wp.IP]
@@ -1445,6 +1466,7 @@ func (c *Client) rebuildLocked() {
 					e.p.Lan = wp.Lan
 				}
 			}
+			e.closed = e.closed || wp.Closed
 			if wp.Other {
 				e.other, e.space = true, wp.Space
 			} else {
@@ -1465,6 +1487,7 @@ func (c *Client) rebuildLocked() {
 	if !got {
 		return
 	}
+	c.gated = gated
 	c.inbound = map[string]inboundPeer{}
 	for ip, r := range inb {
 		if by[ip] != nil {
@@ -1483,7 +1506,7 @@ func (c *Client) rebuildLocked() {
 		}
 		p := e.p
 		p.Online = e.live
-		p.Space, p.Other = e.space, e.other
+		p.Space, p.Other, p.Closed = e.space, e.other, e.closed
 		if e.other && e.own {
 			c.spaceNoteLocked(ip, "серверы расходятся в его сети; пока правила не сойдутся, оно считается чужим")
 		}

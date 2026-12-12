@@ -270,6 +270,7 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 	// не теряем (ТЗ 67).
 	want.keepSpaceIDs(cur)
 	want.keepNets(cur)
+	want.keepGrid(cur)
 	if want.clean() != nil {
 		return
 	}
@@ -287,7 +288,8 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 
 func accessEqual(a, b AccessSettings) bool {
 	return a.Enabled == b.Enabled && slices.Equal(a.Groups, b.Groups) && slices.Equal(a.Rules, b.Rules) &&
-		slices.Equal(a.Spaces, b.Spaces) && a.Home == b.Home && maps.Equal(a.SpaceIDs, b.SpaceIDs) && netsEqual(a.Nets, b.Nets)
+		slices.Equal(a.Spaces, b.Spaces) && a.Home == b.Home && maps.Equal(a.SpaceIDs, b.SpaceIDs) &&
+		netsEqual(a.Nets, b.Nets) && gridEqual(a.Grid, b.Grid)
 }
 
 // applyMesh — одобрения, заморозки и имена в meshd этого сервера.

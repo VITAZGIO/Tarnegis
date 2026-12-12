@@ -520,11 +520,11 @@ async function nwLoad(){
 }
 function nwDevs(){ return NW.base.devices.concat(...NW.nets.map(n => n.devices)); }
 function nwNet(name, extra){
-  return Object.assign({key: 'n' + (++NW_KEY), name, from: '', all: false, servers: false, sees: [], devices: []}, extra);
+  return Object.assign({key: 'n' + (++NW_KEY), name, from: '', all: false, servers: false, hide: false, sees: [], devices: []}, extra);
 }
 // nwFromServer — правка из того, что на сервере.
 function nwFromServer(){
-  const nets = NW.nets.map(n => nwNet(n.name, {from: n.name, all: !!n.all, servers: !!n.servers, devices: n.devices.map(d => d.id)}));
+  const nets = NW.nets.map(n => nwNet(n.name, {from: n.name, all: !!n.all, servers: !!n.servers, hide: !!n.hide, devices: n.devices.map(d => d.id)}));
   const keyOf = name => name === BASE ? BASE : (nets.find(n => n.from === name) || {}).key;
   NW.nets.forEach((n, i) => { nets[i].sees = (n.sees || []).map(keyOf).filter(Boolean); });
   return {base: {servers: !!NW.base.servers, sees: (NW.base.sees || []).map(keyOf).filter(Boolean)}, nets};
@@ -614,6 +614,18 @@ function nwRender(){
         n.sees = n.sees.filter(x => x !== k).concat(on ? [k] : []);
       }));
     card.appendChild(box);
+    // ТЗ 73: в базовой всегда выключено — там видно только доступное.
+    const show = el('div', 'nw-links nw-show');
+    check(show, t('nw_show'), key !== BASE && !n.hide, key === BASE, on => { n.hide = !on; });
+    show.insertAdjacentHTML('beforeend', '<button type="button" class="hint" data-hint="hint_nw_show">?</button>');
+    card.appendChild(show);
+    // Сетка сети — в «Доступе»; у новой её ещё нет.
+    if (!NW_DRAFT){
+      const b = el('button', 'btn ghost small', t('nw_grid'));
+      b.type = 'button';
+      b.addEventListener('click', () => { emitPanel('grid', key === BASE ? '' : n.name); showSub('Access', 'simple'); showTab('Access'); });
+      card.appendChild(b);
+    }
   };
   const devices = (card, key, ids) => {
     card.appendChild(el('div', 'nw-k', fill('nw_devs', {n: ids.length})));
@@ -625,6 +637,7 @@ function nwRender(){
       row.appendChild(el('span', 'dot' + (d.online ? ' on' : '')));
       const nm = el('span', 'n', d.name);
       nm.title = d.name;
+      if (d.acct){ nm.title += ' (' + d.acct + ')'; nm.appendChild(el('small', '', d.acct)); }
       row.appendChild(nm);
       if (id === NW.me) row.appendChild(el('span', 'badge ok', t('nw_me')));
       if (d.new) row.appendChild(el('span', 'badge warn', t('nw_new')));
@@ -696,7 +709,7 @@ async function nwApply(force){
   const nm = key => key === BASE ? BASE : d.nets.find(n => n.key === key).name;
   const out = {rev: NW.rev, force: !!force,
     base: {servers: d.base.servers, sees: d.base.sees.map(nm)},
-    nets: d.nets.map(n => ({name: n.name, from: n.from, all: n.all, servers: n.servers, sees: n.sees.map(nm), devices: n.devices}))};
+    nets: d.nets.map(n => ({name: n.name, from: n.from, all: n.all, servers: n.servers, hide: !!n.hide, sees: n.sees.map(nm), devices: n.devices}))};
   $('nwApply').disabled = true;
   const {ok, data} = await api('/api/nets/apply', out);
   $('nwApply').disabled = false;

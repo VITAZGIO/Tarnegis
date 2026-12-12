@@ -25,7 +25,14 @@ function renderAccess(){
   // «@home» — пространство хозяина (ТЗ 65): есть, только когда есть пространства.
   const home = (ACCESS.spaces || []).length ? ['@home'] : [];
   const opts = withServers => ['*'].concat(home, ACCESS.groups, withServers ? ['@servers'] : []);
+  const isNet = g => g === '@home' || (ACCESS.spaces || []).includes(g);
+  const links = [];
   ACCESS.rules.forEach((r, i) => {
+    // Связь сетей меняется в «Сетях» (ТЗ 73): здесь только показать.
+    if (!String(r.ports || '').trim() && isNet(r.from) && (isNet(r.to) || r.to === '*' || r.to === '@servers') && (ACCESS.nets || {}).set){
+      if (r.from !== r.to) links.push(groupLabel(r.from) + ' → ' + groupLabel(r.to));
+      return;
+    }
     const row = document.createElement('div');
     row.className = 'acc-rule';
     const sel = (val, withServers, key) => {
@@ -53,7 +60,9 @@ function renderAccess(){
     [sel(r.from, false, 'from'), arrow, sel(r.to, true, 'to'), ports, del].forEach(el => row.appendChild(el));
     rules.appendChild(row);
   });
-  if (!ACCESS.rules.length) accNote(rules, 'acc_no_rules');
+  if (!rules.children.length) accNote(rules, 'acc_no_rules');
+  $('accLinks').hidden = !links.length;
+  $('accLinks').textContent = links.length ? fill('acc_links', {list: links.join('; ')}) : '';
 }
 $('accAddGroupBtn').addEventListener('click', () => {
   const g = $('accNewGroup').value.trim();
@@ -255,10 +264,11 @@ $('jrFilter').addEventListener('click', e => {
 });
 
 /* ---------- «Кто кого видит» ---------- */
-/* Доска только показывает: считает тем же решением, что meshd
-   (policy.match), с учётом сетей — между сетями действует лишь правило,
-   где сеть названа. Меняется доступ в «Сети» (сети и связи) и в
-   «Расширенном» (группы и правила) — ТЗ 72. */
+/* Сетка доступа (ТЗ 73): сверху — кто подключается, слева — к кому. Считает
+   тем же решением, что meshd (policy.allowed, reach), с учётом сетей —
+   между сетями действует лишь правило, где сеть названа. Нажатие на клетку
+   сразу сохраняет пару (POST /api/access/cell). В простой настройке сетка
+   одна, в продвинутой — у каждой сети своя. */
 const SRV = '@servers';
 let ACCESS_RAW = {enabled: false, groups: [], rules: []}; // как на сервере, без заготовки редактора
 function smClients(){
@@ -278,28 +288,46 @@ function smMember(user, g){
   const c = CLIENTS.find(x => x.username === user);
   return !!c && (c.groups || []).includes(g);
 }
+// smPair — пара есть в списке клеток: 'off' снятые, 'on' поставленные.
+function smPair(list, from, to){
+  return (((ACCESS_RAW.grid || {})[list]) || []).some(x => x.from === from && x.to === to);
+}
 // smState — 'y' можно, 'part' только на часть портов, '' нельзя.
 function smState(from, to){
-  if (!ACCESS_RAW.enabled) return 'y';
+  const off = from !== to && smPair('off', from, to);
+  if (!ACCESS_RAW.enabled) return off ? '' : 'y';
   const spaces = ACCESS_RAW.spaces || [];
+  if (!off && ACCESS_RAW.nets && ACCESS_RAW.nets.set && to !== SRV && !smSpaceOf(from) && !smSpaceOf(to) && smPair('on', from, to)) return 'y';
   const cross = spaces.length && to !== SRV && smSpaceOf(from) !== smSpaceOf(to);
   const names = g => g === '@home' || spaces.includes(g);
   const fit = (ACCESS_RAW.rules || []).filter(r => smMember(from, r.from) && smMember(to, r.to) &&
-    (!cross || names(r.from) || names(r.to)));
+    (!cross || names(r.from) || names(r.to)) && (!off || String(r.ports || '').trim()));
   return fit.some(r => !String(r.ports || '').trim()) ? 'y' : fit.length ? 'part' : '';
+}
+// smLinked — сеть from (''— базовая) пускает в сеть to или к серверам.
+function smLinked(from, to){
+  const f = from || '@home';
+  return (ACCESS_RAW.rules || []).some(r => r.from === f && !String(r.ports || '').trim() &&
+    (r.to === '*' || r.to === (to === SRV ? SRV : to || '@home')));
 }
 async function smReload(){ await loadClients(); await loadAccess(); }
 
 // Строки: SSH-пользователи, у которых есть устройства в выбранной сети
 // meshd. Несколько устройств под одним пользователем — одна строка.
 // Порядок — по сетям, базовая первой.
-function smLines(){
+// all — и учётные записи, чьих устройств в сети ещё не видели: права им можно
+// задать заранее.
+function smLines(all){
   const by = smClients(), lines = [], seen = {};
   meshDevices().forEach(d => {
     const u = d.user || '';
     const key = by[u] ? u : '?' + (u || d.id);
     if (!seen[key]){ seen[key] = {key, user: u, client: by[u] || null, devices: []}; lines.push(seen[key]); }
     seen[key].devices.push(d);
+  });
+  if (all) CLIENTS.forEach(c => {
+    if (c.username && !seen[c.username] && !c.noMesh && c.state === 'active')
+      lines.push(seen[c.username] = {key: c.username, user: c.username, client: c, devices: []});
   });
   const order = [''].concat(ACCESS_RAW.spaces || []);
   lines.forEach(l => {
@@ -309,63 +337,170 @@ function smLines(){
   return lines.sort((a, b) => a.net - b.net || a.name.localeCompare(b.name));
 }
 
+// SM_NET — чья сетка открыта: имя сети, '' — базовой, null — ещё не выбирали.
+let SM_NET = null, SM_BUSY = false;
+
+// smSections — строки сетки по группам: своя сеть, сети, к которым она
+// может, серверы. cols — кто подключается.
+function smSections(lines, cols){
+  const nets = ACCESS_RAW.enabled && (ACCESS_RAW.spaces || []).length > 0;
+  const srv = {key: SRV, user: SRV, name: t('sm_servers'), hint: t('sm_servers_d'), devices: []};
+  if (!nets) return [{rows: lines}, {title: t('sm_servers'), rows: [srv]}];
+  const can = row => cols.some(c => c.key !== row.key && smState(c.user || '?', row.user || '?'));
+  const out = [{title: SM_NET || ACCESS_RAW.home || t('dev_space_home'), rows: cols}];
+  [''].concat(ACCESS_RAW.spaces).filter(n => n !== SM_NET).forEach(n => {
+    const rows = lines.filter(l => smSpaceOf(l.user) === n);
+    if (rows.length && (smLinked(SM_NET, n) || rows.some(can)))
+      out.push({title: n || ACCESS_RAW.home || t('dev_space_home'), rows});
+  });
+  if (smLinked(SM_NET, SRV) || can(srv)) out.push({title: t('sm_servers'), rows: [srv]});
+  return out;
+}
+
+async function smToggle(a, row, st, force){
+  if (SM_BUSY) return;
+  SM_BUSY = true;
+  const on = st !== 'y';
+  const {ok, data} = await api('/api/access/cell', {from: a.user, to: row.user, on, force: !!force});
+  SM_BUSY = false;
+  if (!ok && data.code === 'servers'){
+    if (await appConfirm(fill('sm_self_srv', {d: a.name}), t('sm_self_srv_yes'))) return smToggle(a, row, st, true);
+    renderSimple();
+    return;
+  }
+  if (!ok) toast(errOf(data), 'err');
+  else if (data.warning) toast(data.warning, 'err');
+  await loadAccess();
+}
+
+// smNetTabs — выбор сети над сеткой (продвинутая настройка).
+function smNetTabs(lines){
+  const box = $('smNets'), names = ACCESS_RAW.spaces || [];
+  const nets = ACCESS_RAW.enabled && names.length > 0;
+  box.hidden = !nets;
+  box.innerHTML = '';
+  if (!nets){ SM_NET = null; return; }
+  if (SM_NET === null || (SM_NET && !names.includes(SM_NET))) SM_NET = names.find(n => lines.some(l => smSpaceOf(l.user) === n)) || names[0];
+  names.concat(['']).forEach(n => {
+    const b = el('button', n === SM_NET ? 'on' : '', n || ACCESS_RAW.home || t('dev_space_home'));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', n === SM_NET);
+    b.appendChild(el('span', 'n', String(lines.filter(l => smSpaceOf(l.user) === n).length)));
+    b.addEventListener('click', () => { SM_NET = n; renderSimple(); });
+    box.appendChild(b);
+  });
+}
+
+// smNote — что значит снятая клетка в этой сети и кто может сюда сам.
+function smNote(){
+  const box = $('smNote');
+  box.innerHTML = '';
+  if (SM_NET === null){ box.appendChild(el('p', 'note', t('sm_note_simple'))); return; }
+  const id = (ACCESS_RAW.spaceIds || {})[SM_NET];
+  const hide = (((ACCESS_RAW.grid || {}).hide) || []).includes(id);
+  box.appendChild(el('p', 'note', t(SM_NET === '' ? 'sm_note_base' : hide ? 'sm_note_hide' : 'sm_note_show')));
+  const from = [''].concat(ACCESS_RAW.spaces).filter(n => n !== SM_NET && smLinked(n, SM_NET)).map(n => '«' + (n || ACCESS_RAW.home || t('dev_space_home')) + '»');
+  if (from.length) box.appendChild(el('p', 'note', fill('sm_note_from', {n: from.join(', ')})));
+}
+
 function renderSimple(){
   if (!$('smCard')) return;
   renderOldHints();
   if (!(MESH && MESH.effectiveRole === 'main') || !CLIENTS_READY) return;
-  const lines = smLines(), nets = ACCESS_RAW.enabled && (ACCESS_RAW.spaces || []).length > 0;
+  const lines = smLines(true);
+  smNetTabs(lines);
+  smNote();
+  const cols = SM_NET === null ? lines : lines.filter(l => smSpaceOf(l.user) === SM_NET);
+  const sections = smSections(lines, cols);
   const shared = lines.filter(l => l.client && l.devices.length > 1);
   $('smShared').hidden = !shared.length;
   $('smShared').textContent = shared.length ? fill('sm_shared', {list: shared.map(l => l.devices.map(d => d.display).join(' + ')).join('; ')}) : '';
   const mark = st => st === 'y' ? '✓' : st === 'part' ? '◐' : '·';
-  const mkCell = (a, b) => {
-    if (b && a.key === b.key && a.devices.length < 2) return el('span', 'cell self', '—');
-    const st = smState(a.user || '?', b ? (b.user || '?') : SRV);
-    const c = el('span', 'cell ro' + (st ? ' ' + st : ''), mark(st));
-    c.title = a.name + ' → ' + (b ? b.name : t('sm_servers'));
+  const tip = (a, row, st) => a.name + ' → ' + row.name + ': ' + t(st === 'y' ? 'sm_legend_yes' : st === 'part' ? 'sm_legend_part' : 'sm_legend_no');
+  // Чужая учётная запись правами не управляется.
+  const locked = (a, row) => !a.client || (row.user !== SRV && !row.client);
+  const mkCell = (a, row) => {
+    if (a.key === row.key) return el('span', 'cell self', '—');
+    const st = smState(a.user || '?', row.user || '?');
+    const c = el('button', 'cell' + (st ? ' ' + st : '') + (locked(a, row) ? ' lock' : ''), mark(st));
+    c.type = 'button';
+    c.title = locked(a, row) ? t('sm_locked_foreign') : tip(a, row, st);
+    c.setAttribute('aria-label', tip(a, row, st));
+    c.setAttribute('aria-pressed', st === 'y' ? 'true' : st ? 'mixed' : 'false');
+    c.dataset.c = a.key + '>' + row.key;
+    if (locked(a, row)) c.disabled = true;
+    else c.addEventListener('click', () => smToggle(a, row, st));
     return c;
   };
-  const netTag = l => nets ? el('span', 'badge dim', smNetName(l.user)) : null;
+  const empty = !cols.length;
+  const focus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.c;
 
-  // Доска (компьютер): сетка, клетки делят ширину между собой.
-  const brd = el('div', 'smb' + (lines.length + 1 > 8 ? ' many' : ''));
-  brd.style.gridTemplateColumns = 'minmax(120px,max-content) repeat(' + (lines.length + 1) + ',minmax(34px,1fr))';
+  // Доска (компьютер): клетки делят ширину между собой.
+  const brd = el('div', 'smb' + (cols.length > 8 ? ' many' : ''));
+  brd.style.gridTemplateColumns = 'minmax(120px,max-content) repeat(' + Math.max(1, cols.length) + ',minmax(34px,1fr))';
   brd.appendChild(el('div', 'hd corner', t('sm_who_whom')));
-  lines.forEach(l => { const th = el('div', 'hd', l.name); th.title = l.name; brd.appendChild(th); });
-  const ths = el('div', 'hd', t('sm_servers')); ths.title = t('sm_servers_d'); brd.appendChild(ths);
-  lines.forEach(a => {
-    const td = el('div', 'nm');
-    const b = el('b', '', a.name);
-    b.title = a.name;
-    td.appendChild(b);
-    if (a.devices.length > 1) td.appendChild(el('span', 'badge dim', fill('sm_n_dev', {n: a.devices.length})));
-    if (netTag(a)) td.appendChild(netTag(a));
-    brd.appendChild(td);
-    lines.forEach(x => brd.appendChild(mkCell(a, x)));
-    brd.appendChild(mkCell(a, null));
+  cols.forEach(l => { const th = el('div', 'hd', l.name); th.title = l.name; brd.appendChild(th); });
+  sections.forEach((sec, i) => {
+    if (i || sections.length > 2 || SM_NET !== null){
+      const h = el('div', 'sep' + (i ? ' line' : ''));
+      h.appendChild(el('span', '', sec.title || ''));
+      brd.appendChild(h);
+    }
+    sec.rows.forEach(row => {
+      const td = el('div', 'nm');
+      const b = el('b', '', row.name);
+      b.title = row.hint || row.name;
+      td.appendChild(b);
+      if (row.devices.length > 1) td.appendChild(el('span', 'badge dim', fill('sm_n_dev', {n: row.devices.length})));
+      brd.appendChild(td);
+      cols.forEach(a => brd.appendChild(mkCell(a, row)));
+    });
   });
   const wrap = $('smTable');
   const keep = [wrap.scrollLeft, wrap.scrollTop];
   wrap.innerHTML = '';
-  wrap.appendChild(brd);
+  if (!empty) wrap.appendChild(brd);
   [wrap.scrollLeft, wrap.scrollTop] = keep;
 
-  // Список (телефон): по устройству — кого оно видит.
+  // Список (телефон): по устройству — к кому оно может, те же клетки галочками.
   const list = $('smList');
+  const open = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.k));
   list.innerHTML = '';
-  lines.forEach(a => {
-    const box = el('div', 'sm-item');
-    const h = el('div', 'sm-ih');
+  cols.forEach(a => {
+    const box = el('details', 'sm-item');
+    box.dataset.k = a.key;
+    box.open = open.has(a.key);
+    const all = [].concat(...sections.map(s => s.rows)).filter(r => r.key !== a.key);
+    const h = el('summary', 'sm-ih');
     h.appendChild(el('b', '', a.name));
-    if (netTag(a)) h.appendChild(netTag(a));
+    h.appendChild(el('span', 'badge dim', fill('sm_count', {n: all.filter(r => smState(a.user || '?', r.user || '?')).length, all: all.length})));
     box.appendChild(h);
-    const to = lines.filter(x => x.key !== a.key).map(x => [x.name, smState(a.user || '?', x.user || '?')])
-      .concat([[t('sm_servers'), smState(a.user || '?', SRV)]]).filter(x => x[1]);
-    box.appendChild(el('p', 'note', to.length ? to.map(x => x[0] + (x[1] === 'part' ? ' ◐' : '')).join(', ') : t('sm_nobody')));
+    sections.forEach(sec => {
+      const rows = sec.rows.filter(r => r.key !== a.key);
+      if (!rows.length) return;
+      if (sec.title) box.appendChild(el('div', 'sm-k', sec.title));
+      const ch = el('div', 'sm-checks');
+      rows.forEach(row => {
+        const st = smState(a.user || '?', row.user || '?');
+        const lab = el('label', locked(a, row) ? 'lock' : '');
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = st === 'y';
+        cb.indeterminate = st === 'part';
+        cb.disabled = locked(a, row);
+        cb.dataset.c = a.key + '>' + row.key;
+        cb.addEventListener('change', () => smToggle(a, row, st));
+        lab.appendChild(cb);
+        lab.appendChild(el('span', '', row.name));
+        ch.appendChild(lab);
+      });
+      box.appendChild(ch);
+    });
     list.appendChild(box);
   });
-  $('smEmpty').hidden = lines.length > 0;
-  $('smTable').hidden = !lines.length;
+  if (focus) [...document.querySelectorAll('#smCard [data-c]')].filter(x => x.dataset.c === focus && x.offsetParent).forEach(x => x.focus({preventScroll: true}));
+  $('smEmpty').hidden = !empty;
+  $('smTable').hidden = empty;
   accFit();
 }
 
@@ -411,6 +546,8 @@ async function runCheck(){
     }
     case 'policy off': text = fill('ck_yes_off', vals); break;
     case 'no rule': text = fill('ck_no', vals); break;
+    case 'pair': text = fill('ck_yes', vals) + ' ' + t('ck_pair'); break;
+    case 'pair off': text = fill('ck_no', vals) + ' ' + t('ck_pair_off'); break;
     case 'server cannot initiate': text = t('ck_server'); break;
     case 'unknown device': text = t('ck_unknown'); break;
     default: text = data.reason || '';
@@ -520,6 +657,7 @@ onPanel('sub:Access', sub => {
   remesh();
   requestAnimationFrame(() => { accFit(); if (sub === 'journal') renderJournal(); });
 });
+onPanel('grid', net => { SM_NET = net; renderSimple(); });
 onPanel('clients', first => { if (first) renderSimple(); });
 onPanel('access', raw => {
   ACCESS_RAW = raw;

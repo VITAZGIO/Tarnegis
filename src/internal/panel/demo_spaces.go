@@ -23,15 +23,7 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 	h("/api/nets", func(w http.ResponseWriter, r *http.Request) {
-		online := map[string]bool{}
-		for _, n := range d.nets {
-			for _, x := range n.Devices {
-				if x.Online && x.User != "" {
-					online[x.User] = true
-				}
-			}
-		}
-		v := netsView(d.access, d.clients, online)
+		v := netsView(d.access, d.clients, netUsers(d.state().Networks))
 		if len(d.clients) > 0 {
 			v["me"] = d.clients[0].ID
 		}
@@ -57,6 +49,14 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 		if decodePost(w, r, &req) {
 			apply(w, spaceChange{access: netsSimple(d.access, d.clients)}, nil)
 		}
+	})
+	h("/api/access/cell", func(w http.ResponseWriter, r *http.Request) {
+		var req gridReq
+		if !decodePost(w, r, &req) || (len(d.clients) > 0 && gridSelf(w, req, d.clients[0], true)) {
+			return
+		}
+		a, err := gridCell(d.access, d.clients, req.From, req.To, req.On)
+		apply(w, spaceChange{access: a}, err)
 	})
 	h("/api/access/space/move", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

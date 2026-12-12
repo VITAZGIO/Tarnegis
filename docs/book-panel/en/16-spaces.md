@@ -24,9 +24,17 @@ the first until you tick it there too. A new network sees only itself at first,
 not even the servers. Internet through the server does not depend on these
 ticks.
 
+### Show devices without access
+
+Access from one device to another can be closed on the board — **Access** →
+**Who sees whom** (the **Who to whom** button on a network). The tick decides
+what the list shows then: on — the device is seen but cannot be connected to;
+off — it is not seen. It is on by default. In the base network it is always off.
+
 ### The base network
 
-It holds devices that are not sorted yet. **They do not see each other.** The
+It holds devices that are not sorted yet. **They do not see each other** until
+you tick cells on its board. The
 base network cannot be removed. For another network to see new devices before
 they are sorted, tick **Base network** or **All networks, new ones too** on it.
 
