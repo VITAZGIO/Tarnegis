@@ -133,7 +133,7 @@ func serveWol(c net.Conn, from mesh.Caller) {
 		if from.Own {
 			err = shutdownSelf()
 		} else {
-			err = errors.New("выключать это устройство может только устройство его пространства")
+			err = errors.New("выключать это устройство может только устройство его сети")
 		}
 	} else {
 		var hw net.HardwareAddr

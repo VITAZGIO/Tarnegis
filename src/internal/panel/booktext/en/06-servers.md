@@ -30,7 +30,7 @@ accounts and changes rules on all of them. Add only your own servers.
 
 Change it on one server and all get it. Shared:
 
-- access rules: simple mode, groups and rules;
+- the device network layout, access groups and rules;
 - "New devices — after approval", approvals and freezes;
 - names of devices and networks;
 - "Remove" of a device and deleting a network;

@@ -37,7 +37,8 @@ func validNewDevice(m string) bool { return m == "" || m == NewDeviceAll || m ==
 // newDeviceGrant дописывает в права группу ~all и её два правила (если их
 // нет) и возвращает группы новой учётной записи. Права выключены — ничего.
 func newDeviceGrant(a *AccessSettings, mode string, groups []string) []string {
-	if mode != NewDeviceAll || !a.Enabled {
+	// Сети разложены (ТЗ 72) — новое устройство ждёт в базовой.
+	if mode != NewDeviceAll || !a.Enabled || a.netsSet() {
 		return groups
 	}
 	if len(a.Groups) >= maxAccessGroups && !slices.Contains(a.Groups, groupNewAll) {

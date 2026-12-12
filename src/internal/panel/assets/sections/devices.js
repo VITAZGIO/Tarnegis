@@ -259,11 +259,12 @@ function renderDetail(){
     const part = el('div', 'dpart');
     part.appendChild(el('h2', '', t('dev_part_mesh')));
     part.appendChild(el('p', 'note', t('dev_no_mesh')));
+    part.appendChild(el('p', 'note', t('dev_upd_manual')));
     box.appendChild(part);
   }
 
-  // --- доступ: роль и «куда может ходить» ---
-  emitPanel('deviceCard', box, d); // «Куда может ходить» — раздел «Доступ»
+  // --- доступ: сеть и кого видит ---
+  emitPanel('deviceCard', box, d); // сеть устройства — раздел «Доступ»
 
   // --- вход на сервер (клиент SSH) ---
   const part = el('div', 'dpart');
@@ -761,7 +762,9 @@ async function renameDevice(d, alias){
 onPanel('show:Devices', () => { loadAccess(); loadDevServers(); loadInvites(); });
 onPanel('clients', () => { renderDevList(); renderDetail(); });
 onPanel('access', raw => { renderDetail(); fillNewDevSpace(raw); });
-// Выбор пространства в «Добавить устройство» (ТЗ 65): по умолчанию — хозяина.
+// Выбор сети в «Добавить устройство»: по умолчанию — базовая; есть только в
+// продвинутой настройке и пока стоит «Сеть устройств» (ТЗ 72).
+let DEV_NETS = false;
 function fillNewDevSpace(raw){
   const sp = (raw && raw.spaces) || [];
   const sel = $('newDevSpace'), cur = sel.value;
@@ -772,8 +775,11 @@ function fillNewDevSpace(raw){
     sel.appendChild(o);
   });
   sel.value = sp.includes(cur) ? cur : '';
-  $('newDevSpaceBox').hidden = !sp.length;
+  DEV_NETS = !!(raw && raw.enabled) && sp.length > 0;
+  devNetsShow();
 }
+function devNetsShow(){ $('newDevSpaceBox').hidden = !DEV_NETS || !$('newDevMesh').checked; }
+$('newDevMesh').addEventListener('change', devNetsShow);
 onPanel('detail', () => renderDetail());
 onPanel('focusDevice', id => focusDeviceNow(id));
 onPanel('mesh', () => {

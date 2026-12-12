@@ -282,16 +282,6 @@ func TestПространстваПравилаВыключены(t *testing.T) 
 	}
 }
 
-func TestПространстваРольМоёТолькоУХозяина(t *testing.T) {
-	s, _ := testServer(t)
-	p := spacePolicy()
-	p.Users["tun_b1"] = []string{"Б", mineGroup}
-	s.policy = p
-	if !s.mineLocked(&device{User: "tun_a2"}) || s.mineLocked(&device{User: "tun_b1"}) {
-		t.Fatal("роль «Моё устройство» — только в пространстве хозяина")
-	}
-}
-
 func TestПространстваИмяДержателяНеУходит(t *testing.T) {
 	s, _ := testServer(t)
 	s.policy = spacePolicy()
@@ -307,5 +297,19 @@ func TestПространстваИмяДержателяНеУходит(t *tes
 	}
 	if got := s.busyForLocked(n, b, a); got == "" {
 		t.Fatal("хозяин должен видеть, кто держит имя")
+	}
+}
+
+// Обновить серверы может любое устройство с учётной записью, из какой бы
+// сети оно ни было; без сети устройств или без записи — нет (ТЗ 72).
+func TestОбновитьСетьИзЛюбойСети(t *testing.T) {
+	s, _ := testServer(t)
+	p := spacePolicy()
+	p.NoMesh = []string{"tun_off"}
+	s.policy = p
+	for user, want := range map[string]bool{"tun_a2": true, "tun_b1": true, "tun_off": false, "": false, serversGroup: false} {
+		if got := s.mineLocked(&device{User: user}); got != want {
+			t.Errorf("%q: %v", user, got)
+		}
 	}
 }

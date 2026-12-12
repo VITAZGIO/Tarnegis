@@ -577,12 +577,24 @@ func (h *Host) hubOf(nd *netData) (*mirror.Hub, http.Handler, error) {
 			}
 		}
 		nd.hub = hub
-		nd.mirrorH = hub.Handler(func(r *http.Request) string {
+		inner := hub.Handler(func(r *http.Request) string {
 			c := callerOf(r)
 			if c.Host != "" {
 				return c.Host
 			}
 			return c.IP
+		})
+		// Новому устройству — папки сразу, если это включено (ТЗ 72).
+		nd.mirrorH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if acl.Auto() {
+				var ids []string
+				for _, f := range h.folders(nd.id) {
+					ids = append(ids, f.ID)
+				}
+				c := callerOf(r)
+				_, _ = acl.WelcomeOne(mirror.Known{ID: nodeapi.PeerID(c.Device), Name: c.Name}, ids)
+			}
+			inner.ServeHTTP(w, r)
 		})
 	}
 	return nd.hub, nd.mirrorH, nil
@@ -618,6 +630,13 @@ func (h *Host) SetFolderAccess(req nodeapi.AccessReq) error {
 	nd, err := h.netFor(req.Net)
 	if err != nil {
 		return err
+	}
+	if req.New {
+		acl, err := h.aclOf(nd)
+		if err != nil {
+			return err
+		}
+		return acl.SetAutoKnown(req.On, req.Known, false)
 	}
 	var ids []string
 	if req.Folder == "*" {
@@ -885,7 +904,7 @@ func (h *Host) pluginHandler(plugin string) http.Handler {
 			return
 		}
 		if !nodeapi.ValidSpace(c.Space) {
-			http.Error(w, "неверный id пространства", http.StatusForbidden)
+			http.Error(w, "неверный id сети", http.StatusForbidden)
 			return
 		}
 		sp := nd.space(c.Space)
@@ -1110,7 +1129,10 @@ func (h *Host) State() nodeapi.State {
 		nd.mu.Unlock()
 		var acl *mirror.Access
 		if len(h.folders(id)) > 0 {
-			acl, _ = h.aclOf(nd)
+			if acl, _ = h.aclOf(nd); acl != nil {
+				on := acl.Auto()
+				n.FoldersNew = &on
+			}
 		}
 		for _, f := range h.folders(id) {
 			out := nodeapi.Folder{ID: f.ID, Name: f.Name, QuotaMB: f.QuotaMB, UsedBytes: by[f.ID], Devices: []string{}}
@@ -1433,7 +1455,7 @@ func (h *Host) DeleteNet(netID string) error {
 // Решает и спрашивает человека панель (пространство убрали).
 func (h *Host) DeleteSpace(req nodeapi.SpaceReq) error {
 	if req.Space == "" || !nodeapi.ValidSpace(req.Space) {
-		return errors.New("неверный id пространства")
+		return errors.New("неверный id сети")
 	}
 	var ids []string
 	if req.Net != "" {
@@ -1470,7 +1492,7 @@ func (h *Host) DeleteSpace(req nodeapi.SpaceReq) error {
 		if e := os.RemoveAll(dir); e != nil && err == nil {
 			err = e
 		}
-		h.event(nodeapi.Event{Net: id, Text: "данные пространства стёрты из панели"})
+		h.event(nodeapi.Event{Net: id, Text: "данные сети стёрты из панели"})
 	}
 	h.recount()
 	return err

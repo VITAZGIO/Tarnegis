@@ -233,9 +233,16 @@ API панели для этого (вход по сессии, ошибка —
 `approval`, у устройства — `pending`, `frozen`, `profiles`
 (`[{k,n,a,v,t,b}]`: ключ, имя, активный, цепочка, время, кто задал) и
 `exitSet` (что задала эта панель). `POST /api/mesh/check` может ответить
-`reason` `"pending"` или `"frozen"`. Простой режим доступа сохраняется одним
-запросом `POST /api/access/simple` `{"enabled","groups","rules","clients":{"<id
-клиента>":[группы]}}`: всё проверяется до первой записи.
+`reason` `"pending"` или `"frozen"`.
+
+Сети устройств (ТЗ 72): `GET /api/nets` →
+`{mode:"simple"|"advanced",set,rev,base,nets:[{name,all,servers,sees,devices}],me?}`;
+`POST /api/nets/apply` `{rev,force,base:{servers,sees},nets:[{name,from,all,
+servers,sees,devices:[id клиента]}]}` — вся раскладка одной записью (базовая в
+`sees` — `"@home"`); 409 `{"code":"stale"}` — раскладку поменяли в другом месте,
+409 `{"code":"servers","nets","me?"}` — сеть устройства, с которого открыта
+панель, не видит серверов (повторить с `force`); `POST /api/nets/simple` `{}`;
+`POST /api/access/space/move` `{id,space,force}` — перенести одно устройство.
 
 Подробно, с порядком обновления нескольких серверов, — в [MESH.md](MESH.md).
 

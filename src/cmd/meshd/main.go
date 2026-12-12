@@ -161,8 +161,10 @@ const (
 	// пространства: policy.spaces/home, группа "@home", список в одну
 	// сторону (ТЗ 65); "11" — постоянный id пространства (policy.spaceIds)
 	// и whois.spaceId для хоста плагинов (ТЗ 67); "12" — объявление
-	// домашней сети устройства: op lan и peers[].lan (ТЗ 68).
-	version = "12"
+	// домашней сети устройства: op lan и peers[].lan (ТЗ 68); "13" — сети
+	// устройств: policy.main (чьи прежние общие данные хоста плагинов), а
+	// просить «обновить сеть» может любое устройство с учётной записью (ТЗ 72).
+	version = "13"
 	// spacesProto — с этой версии протокола (hello.v) клиент понимает
 	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
 	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
@@ -3977,6 +3979,11 @@ type policy struct {
 	// под id. Нет id (панель старше) — id из имени (legacySpaceID, так же
 	// считает панель).
 	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
+	// Main — пространство, которому принадлежат прежние общие данные хоста
+	// плагинов (ТЗ 72): его id — "", а у базовой сети («@home») тогда свой.
+	// Так раскладка устройств по сетям не переносит файлов: буфер, общая
+	// папка и история машин остаются у сети, куда переехали устройства.
+	Main string `json:"main,omitempty"`
 }
 
 // spaceID — постоянный id пространства учётной записи ("" — хозяина и
@@ -3986,6 +3993,14 @@ func (p policy) spaceID(user string) string {
 		return ""
 	}
 	sp := p.spaceOf(user)
+	if p.hasMain() {
+		if sp == p.Main {
+			return ""
+		}
+		if sp == "" {
+			return legacySpaceID(homeGroup)
+		}
+	}
 	if sp == "" {
 		return ""
 	}
@@ -3993,6 +4008,16 @@ func (p policy) spaceID(user string) string {
 		return id
 	}
 	return legacySpaceID(sp)
+}
+
+// hasMain — Main названо и такое пространство есть.
+func (p policy) hasMain() bool {
+	for _, sp := range p.Spaces {
+		if sp == p.Main {
+			return true
+		}
+	}
+	return false
 }
 
 // legacySpaceID — id пространства, у которого его ещё нет (заведено до
@@ -4216,18 +4241,21 @@ func (p policy) validate() error {
 		}
 	}
 	if len(p.Spaces) > maxGroups || len(p.Home) > 64 {
-		return errors.New("слишком много пространств")
+		return errors.New("слишком много сетей")
 	}
 	for _, sp := range p.Spaces {
 		if err := validGroup(sp); err != nil {
 			return err
 		}
 		if sp == allGroup || sp == serversGroup || sp == homeGroup {
-			return errors.New("особая группа не может быть пространством")
+			return errors.New("особая группа не может быть сетью")
 		}
 	}
+	if len(p.Main) > 64 {
+		return errors.New("слишком длинное имя сети")
+	}
 	if len(p.SpaceIDs) > maxGroups {
-		return errors.New("слишком много id пространств")
+		return errors.New("слишком много id сетей")
 	}
 	ids := map[string]bool{}
 	for name, id := range p.SpaceIDs {
@@ -4235,10 +4263,10 @@ func (p policy) validate() error {
 			return err
 		}
 		if !validSpaceID(id) {
-			return errors.New("неверный id пространства")
+			return errors.New("неверный id сети")
 		}
 		if ids[id] {
-			return errors.New("у двух пространств один id")
+			return errors.New("у двух сетей один id")
 		}
 		ids[id] = true
 	}
@@ -4324,7 +4352,7 @@ func (s *server) setPolicy(p policy) error {
 			}
 		}
 		if in > 1 {
-			log.Printf("права доступа: %s в %d пространствах — действует первое по списку", u, in)
+			log.Printf("права доступа: %s в %d сетях — действует первая по списку", u, in)
 		}
 	}
 	s.mu.Lock()
@@ -5150,14 +5178,13 @@ func (s *server) relaysLocked() []relayLine {
 // устройство узнаёт сразу (op autoupd), иначе в следующем welcome.
 //
 // «Обновить сеть» с устройства: op netupdate {call, netVer}. Можно только
-// устройству с ролью «Моё устройство» (группа ~mine у SSH-пользователя его
-// соединения — его не подделать без ключа). Просьба ждёт панель:
+// устройству с учётной записью этого сервера (SSH-пользователя его соединения
+// не подделать без ключа). Просьба ждёт панель:
 // /v1/netupdate забирает просьбы и приносит ответы на прошлые; панель сама
 // сверяет номер с релизами проекта. Ответ уходит устройству op netupdate
 // {call, ok | error}.
 
 const (
-	mineGroup  = "~mine"
 	maxNetReqs = 32
 	netReqTTL  = 2 * time.Minute
 )
@@ -5241,11 +5268,11 @@ func (s *server) netVerLocked() string {
 	return v
 }
 
-// mineLocked — у устройства роль «Моё устройство».
+// mineLocked — устройство может просить «обновить сеть»: любое под учётной
+// записью этого сервера (ТЗ 72; раньше — только роль «Моё устройство»).
+// Номер всё равно проверяет панель: только последний официальный релиз.
 func (s *server) mineLocked(d *device) bool {
-	// Роль — только в пространстве хозяина (ТЗ 65).
-	return d.User != "" && d.User != serversGroup && s.policy.member(d.User, mineGroup) &&
-		s.policy.spaceOf(d.User) == ""
+	return d.User != "" && d.User != serversGroup && !s.policy.meshOff(d.User)
 }
 
 // netVerFillLocked — версия сети и что с ней делать — в сообщение m.
@@ -5375,7 +5402,7 @@ func (s *server) updMessage(nid string, d *device, c *ctrlConn, in msg) {
 	ver, cur := cleanVer(in.NetVer), s.netVerLocked()
 	switch {
 	case !s.mineLocked(d):
-		fail("обновить сеть может только устройство с ролью «Моё устройство»")
+		fail("обновить сеть может только устройство с учётной записью этого сервера")
 		return
 	case ver == "":
 		fail("неверный номер версии")

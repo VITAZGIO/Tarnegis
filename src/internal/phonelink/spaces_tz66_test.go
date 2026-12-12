@@ -67,7 +67,7 @@ func TestПространствоТелефонНеШлётЧужому(t *testi
 	// Файлы и фото — тоже.
 	rec := httptest.NewRecorder()
 	handleFiles(rec, httptest.NewRequest("POST", "/api/phonelink/files?op=start&peer=198.19.0.3", strings.NewReader("{}")))
-	if !strings.Contains(rec.Body.String(), "другого пространства") {
+	if !strings.Contains(rec.Body.String(), "другой сети") {
 		t.Fatalf("файлы в другое пространство: %s", rec.Body.String())
 	}
 	if peerByDev("id-other", "198.19.0.3") {

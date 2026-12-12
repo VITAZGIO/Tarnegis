@@ -251,10 +251,6 @@
                opacity:1;transition:opacity .35s ease}
   .copiedBadge.out{opacity:0}
   .devRow .nm{font:15px "Segoe UI",-apple-system,Roboto,sans-serif;overflow-wrap:anywhere}
-  /* ТЗ 66: значок пространства у устройства из другого пространства. */
-  .spc{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    vertical-align:middle;margin-left:6px;padding:0 7px;border-radius:9px;border:1px solid var(--line);
-    background:var(--card2);color:var(--dim);font:400 11.5px/1.5 "Segoe UI",-apple-system,Roboto,sans-serif}
   .devRow .rt{display:flex;flex-direction:column;align-items:flex-end;min-width:0;text-align:right}
   .devRow .dm,.devRow .ip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .devRow .dm{color:var(--accent);font-size:13px}
@@ -2534,7 +2530,7 @@ const I18N = {
       'это порт 8080 здесь (Docker, веб-панели, SSH). Выключи на устройствах, к которым ходить не нужно, — '+
       'например на телефоне.',
     copied:'скопировано', mesh_on:'Включена', mesh_off:'Выключена', mesh_this:'(это устройство)', mesh_click_copy:'Нажми, чтобы скопировать имя',
-    mesh_space_other:'Другое пространство', mesh_space_unnamed:'другое',
+    mesh_net_other:'Другая сеть',
     hl_title:'Домашняя сеть', hl_share:'Дать доступ к домашней сети через это устройство',
     hl_share_hint:'Отмеченные устройства смогут открывать адреса этой сети (все порты TCP), где бы они ни были. '+
       'Новые устройства доступа не получают.',
@@ -2970,7 +2966,7 @@ const I18N = {
     mesh_incoming_hint:'Then another device can open what listens here: e.g. "server.mesh:8080" is port 8080 on '+
       'this device (Docker, web panels, SSH). Turn it off on devices nobody needs to reach, e.g. a phone.',
     copied:'copied', mesh_on:'On', mesh_off:'Off', mesh_this:'(this device)', mesh_click_copy:'Click to copy the name',
-    mesh_space_other:'Another space', mesh_space_unnamed:'other',
+    mesh_net_other:'Another network',
     hl_title:'Home network', hl_share:'Give access to the home network through this device',
     hl_share_hint:'Ticked devices can open addresses of this network (all TCP ports) from anywhere. '+
       'New devices get no access by themselves.',
@@ -5581,7 +5577,7 @@ function renderMesh(st){
   if(gi > 0 || g.servers){
     const sep = document.createElement('div');
     sep.className = 'peerSep';
-    sep.textContent = tr(g.servers ? 'mesh_grp_servers' : 'mesh_devices');
+    sep.textContent = g.title;
     box.appendChild(sep);
   }
   g.list.forEach(p => {
@@ -5590,7 +5586,6 @@ function renderMesh(st){
     row.title = tr('mesh_click_copy');
     row.innerHTML = '<span class="dot"></span><span class="nm"><div class="h"></div><div class="n"></div></span><span class="ip"></span>';
     row.querySelector('.h').textContent = p.host + '.mesh' + (p.self ? ' ' + tr('mesh_this') : '');
-    addSpaceBadge(row.querySelector('.h'), p);
     // Прямое соединение (минуя сервер) — с его задержкой.
     row.querySelector('.n').textContent = p.name + (p.direct ? ' · ' + tr('mesh_path_direct') +
       (p.directRttMs ? ' · ' + (p.directRttMs < 10 ? p.directRttMs.toFixed(1) : Math.round(p.directRttMs)) + ' ms' : '') : '') +
@@ -5613,15 +5608,25 @@ function renderMesh(st){
   });
   });
 }
-// peerGroups — список, уже упорядоченный ядром (mesh.SortForList: серверы,
-// потом устройства; на связи первыми; по имени), делится на две группы по
-// platform. Порядок внутри группы не трогаем. Без серверов — одна группа.
+// peerGroups — список, уже упорядоченный ядром (mesh.SortForList), делится на
+// группы: серверы, своя сеть, потом каждая видимая чужая сеть под своим
+// именем (ТЗ 72). Порядок внутри группы не трогаем. Без серверов и чужих
+// сетей — одна группа.
 function peerGroups(peers){
   const servers = peers.filter(p => p.platform === 'server');
-  const devs = peers.filter(p => p.platform !== 'server');
-  const out = [];
-  if(servers.length) out.push({servers: true, list: servers});
-  if(devs.length || !servers.length) out.push({servers: false, list: devs});
+  const devs = peers.filter(p => p.platform !== 'server' && !p.other);
+  const out = [], nets = {};
+  if(servers.length) out.push({servers: true, title: tr('mesh_grp_servers'), list: servers});
+  // Имя своей сети — только когда сетей несколько; у устройства без сети
+  // (простая настройка) его нет.
+  const own = (devs.find(p => p.space) || {}).space;
+  if(devs.length || !servers.length) out.push({title: own || tr('mesh_devices'), list: devs});
+  peers.filter(p => p.platform !== 'server' && p.other).forEach(p => {
+    const k = p.space || '';
+    (nets[k] = nets[k] || []).push(p);
+  });
+  Object.keys(nets).sort((a, b) => a.localeCompare(b)).forEach(k =>
+    out.push({title: k || tr('mesh_net_other'), list: nets[k]}));
   return out;
 }
 // Таблица устройств под главным экраном: имя, домен, адрес. Нажатие копирует
@@ -5634,14 +5639,14 @@ function renderDevRows(peers){
     box.firstChild.textContent = tr('mesh_no_peers');
     return;
   }
-  // ТЗ 26: «Серверы», тонкая черта с подписью, «Устройства». Порядок даёт
-  // ядро (mesh.SortForList), экран только делит по platform.
+  // ТЗ 26: «Серверы», тонкая черта с подписью, дальше сети. Порядок даёт
+  // ядро (mesh.SortForList), экран только делит на группы.
   const groups = peerGroups(peers);
   groups.forEach(g => {
     if(groups.length > 1 || g.servers){
       const h = document.createElement('div');
       h.className = g.servers ? 'devGrp' : 'devSep';
-      h.textContent = tr(g.servers ? 'mesh_grp_servers' : 'mesh_devices');
+      h.textContent = g.title;
       box.appendChild(h);
     }
     g.list.forEach((p, i) => box.appendChild(devRow(p, i % 2 === 0)));
@@ -5665,7 +5670,6 @@ function devRow(p, alt){
   row.title = tr('mesh_click_copy') + nameNote(p).replace(' · ', '\n');
   row.innerHTML = '<span class="nm"></span><span class="rt"><span class="dm"></span><span class="ip"></span></span>';
   row.querySelector('.nm').textContent = p.name + (p.self ? ' ' + tr('mesh_this') : '');
-  addSpaceBadge(row.querySelector('.nm'), p);
   if(p.was) dmNote(row, p);
   const dmEl = row.querySelector('.dm'), ipEl = row.querySelector('.ip');
   dmEl.textContent = dom;
@@ -5678,16 +5682,6 @@ function devRow(p, alt){
   row.onkeydown = ev => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); row.onclick(); } };
   ipEl.onclick = ev => { ev.stopPropagation(); copy(p.ip, ipEl); };
   return row;
-}
-// addSpaceBadge — значок пространства у устройства из другого пространства
-// (ТЗ 66). Своё и сеть без пространств — без значка.
-function addSpaceBadge(el, p){
-  if(!el || !p.other) return;
-  const b = document.createElement('span');
-  b.className = 'spc';
-  b.textContent = p.space || tr('mesh_space_unnamed');
-  b.title = tr('mesh_space_other') + (p.space ? ': ' + p.space : '');
-  el.appendChild(b);
 }
 // dmNote — под доменом строки таблицы тусклое «раньше: …» (ТЗ 62).
 function dmNote(row, p){

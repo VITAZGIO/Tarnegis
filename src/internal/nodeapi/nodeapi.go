@@ -260,6 +260,9 @@ type Clipboard struct {
 type Network struct {
 	ID         string    `json:"id"`
 	Folders    []Folder  `json:"folders"`
+	// FoldersNew — «Давать доступ новым устройствам» (ТЗ 72); нет поля —
+	// хост старый или папок нет.
+	FoldersNew *bool     `json:"foldersNew,omitempty"`
 	FilesBytes int64     `json:"filesBytes"`
 	Clipboard  Clipboard `json:"clipboard"`
 	UsedBytes  int64     `json:"usedBytes"`
@@ -441,6 +444,11 @@ type AccessReq struct {
 	Device string `json:"device"`
 	Name   string `json:"name,omitempty"` // как показать, когда устройства не станет
 	On     bool   `json:"on"`
+	// New — не про устройство, а «Давать доступ новым устройствам» всей
+	// сети (ТЗ 72): On — включить; Known — кто уже есть и новым не
+	// считается. Старый хост отвечает ошибкой (Device пуст).
+	New   bool     `json:"new,omitempty"`
+	Known []string `json:"known,omitempty"`
 }
 
 // MigrateReq — правило обновления: папки, которые раздавались до ТЗ 18,

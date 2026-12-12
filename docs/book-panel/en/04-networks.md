@@ -3,6 +3,10 @@
 The **Networks** section shows the device networks that the server knows about,
 and the servers of those networks.
 
+The section has two tabs: **Device networks** — who sees whom (chapter "Device
+networks: simple and advanced setup") and **Network servers** — this chapter is
+about it.
+
 ## What a network and a network key are
 
 A **device network** is a set of devices that see each other by permanent

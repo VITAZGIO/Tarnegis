@@ -317,15 +317,12 @@ async function loadAccess(){
   const {ok, data} = await api('/api/access');
   if (!ok) return;
   ACCESS = data.access || {};
-  // Как на сервере — для простого режима; ACCESS ниже получает заготовку
-  // «все → все» для редактора.
+  // Как на сервере; ACCESS дальше правит редактор «Расширенного».
   const raw = JSON.parse(JSON.stringify(ACCESS));
   raw.groups = raw.groups || [];
   raw.rules = raw.rules || [];
   ACCESS.groups = ACCESS.groups || [];
   ACCESS.rules = ACCESS.rules || [];
-  // Первое включение: начинаем с «все → все», чтобы ничего не отвалилось.
-  if (!ACCESS.rules.length && !ACCESS.enabled) ACCESS.rules = [{from:'*', to:'*', ports:''}];
   emitPanel('access', raw);
 }
 // Группы простого режима доступа (sections/access.js) — нужны и подписям групп.
@@ -334,7 +331,7 @@ const SM_PERSONAL = /^~tun_[0-9a-f]{16}$/;
 function groupLabel(g){
   if (g === '*') return t('acc_all');
   if (g === '@servers') return t('acc_servers');
-  // Пространство хозяина (ТЗ 65) — по его имени.
+  // Базовая сеть (ТЗ 72) — по её имени.
   if (g === '@home') return t('acc_home') + ' «' + (ACCESS.home || t('dev_space_home')) + '»';
   // Группы простого режима — по-человечески: роль или имя устройства.
   if (SM_ROLE_OF[g]) return t('sm_role_' + SM_ROLE_OF[g]) + ' (' + g + ')';

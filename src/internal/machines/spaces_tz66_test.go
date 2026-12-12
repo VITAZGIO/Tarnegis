@@ -41,7 +41,7 @@ func TestПространствоМашины(t *testing.T) {
 	a.Write([]byte(`{"op":"shutdown"}`))
 	buf := make([]byte, 256)
 	k, _ := a.Read(buf)
-	if !strings.Contains(string(buf[:k]), "пространства") {
-		t.Fatalf("выключение из другого пространства: %q", buf[:k])
+	if !strings.Contains(string(buf[:k]), "его сети") {
+		t.Fatalf("выключение из другой сети: %q", buf[:k])
 	}
 }

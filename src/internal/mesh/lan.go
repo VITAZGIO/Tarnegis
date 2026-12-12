@@ -208,7 +208,7 @@ func serveHome(conn net.Conn, from Caller, sh HomeShare, dial func(ctx context.C
 		return
 	case from.ID == "" || !from.Own:
 		// Не узнать, кто это, или чужое пространство: никогда.
-		fail(dst, "устройство не опознано или из другого пространства")
+		fail(dst, "устройство не опознано или из другой сети")
 		return
 	case !sh.Allowed[from.ID]:
 		fail(dst, "этому устройству доступ не дан")

@@ -47,6 +47,9 @@ type AccessSettings struct {
 	// один раз, при переименовании переезжает к новому имени, у убранного
 	// пространства пропадает и больше не выдаётся.
 	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
+	// Nets — раскладка сетей устройств (ТЗ 72, nets.go). nil — ещё не
+	// настраивали (или запись прислал сервер старой версии, см. keepNets).
+	Nets *NetsState `json:"nets,omitempty"`
 }
 
 // AccessRule — устройства группы From могут открывать соединения к
@@ -135,7 +138,7 @@ func (a *AccessSettings) clean() error {
 // buildPolicy — политика для meshd из настроек и списка клиентов.
 func buildPolicy(a AccessSettings, clients []Client) meshsvc.Policy {
 	p := meshsvc.Policy{Enabled: a.Enabled, Users: map[string][]string{},
-		Spaces: append([]string(nil), a.Spaces...), Home: a.homeName(), SpaceIDs: a.spaceIDs()}
+		Spaces: append([]string(nil), a.Spaces...), Home: a.homeName(), SpaceIDs: a.spaceIDs(), Main: a.mainNet()}
 	for _, c := range clients {
 		if len(c.Groups) > 0 && c.Username != "" {
 			p.Users[c.Username] = append([]string(nil), c.Groups...)
@@ -202,7 +205,9 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	}
 	accessMu.Lock()
 	defer accessMu.Unlock()
-	req.keepSpaceIDs(s.settings.Get().Access)
+	cur := s.settings.Get().Access
+	req.keepSpaceIDs(cur)
+	req.Nets = cur.Nets // раскладку сетей меняет только /api/nets
 	if err := req.clean(); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

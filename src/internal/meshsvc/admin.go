@@ -454,6 +454,9 @@ type Policy struct {
 	// SpaceIDs — постоянный id пространства, имя → id (meshd 11, ТЗ 67):
 	// whois.spaceId для хоста плагинов. Старый meshd поле не знает.
 	SpaceIDs map[string]string `json:"spaceIds,omitempty"`
+	// Main — пространство, которому принадлежат прежние общие данные хоста
+	// плагинов (meshd 13, ТЗ 72): его id — "", а у базовой сети — свой.
+	Main string `json:"main,omitempty"`
 }
 
 // SetPolicy передаёт meshd права доступа устройств (он их сохраняет сам).

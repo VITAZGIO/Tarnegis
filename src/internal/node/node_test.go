@@ -493,3 +493,42 @@ func TestНельзяВыйтиЗаПапку(t *testing.T) {
 		t.Fatal("принят id сети с «..»")
 	}
 }
+
+// «Давать доступ новым устройствам» у папок сервера (ТЗ 72).
+func TestПапкиСервераНовымУстройствам(t *testing.T) {
+	h := newTestHost(t)
+	netA := strings.Repeat("a", 64)
+	f, err := h.AddFolder(nodeapi.FolderReq{Net: netA, Name: "Общая"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sees := func(dev string) bool {
+		t.Helper()
+		srv := serverFor(h, nodeapi.PluginMirror, nodeapi.Caller{Net: netA, Device: dev, Name: dev})
+		defer srv.Close()
+		fs, err := remoteOf(srv).Folders(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(fs) == 1 && fs[0].ID == f.ID
+	}
+	if sees("old") || sees("other") {
+		t.Fatal("выключено по умолчанию")
+	}
+	auto := func(on bool) {
+		if err := h.SetFolderAccess(nodeapi.AccessReq{Net: netA, Folder: "*", New: true, On: on, Known: []string{nodeapi.PeerID("old")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	auto(true)
+	if sees("old") || !sees("new") {
+		t.Fatal("новому — да, прежнему — нет")
+	}
+	if st := h.State(); st.Networks[0].FoldersNew == nil || !*st.Networks[0].FoldersNew {
+		t.Fatalf("состояние: %+v", st.Networks)
+	}
+	auto(false)
+	if sees("late") || !sees("new") {
+		t.Fatal("после выключения")
+	}
+}

@@ -6,8 +6,8 @@ package panel
 //     серверах» (upd:<версия>), что новее; панель отдаёт её своему meshd
 //     (/v1/netver), тот говорит устройствам. Устройство старше и с
 //     автообновлением обновляется само, файл берёт с GitHub.
-//   - Устройство с ролью «Моё устройство» просит «обновить сеть до vX»
-//     (meshd проверяет роль по SSH-пользователю и копит просьбы). Панель
+//   - Устройство с учётной записью панели просит «обновить сеть до vX»
+//     (meshd проверяет SSH-пользователя и копит просьбы). Панель
 //     забирает их раз в несколько секунд и принимает только номер, который
 //     новее версии сети и равен последнему официальному релизу проекта на
 //     GitHub; тогда — «Обновить на всех серверах» до него (ТЗ 31), а сервер
@@ -18,7 +18,6 @@ package panel
 import (
 	"context"
 	"errors"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -154,20 +153,17 @@ func (n *ServerNet) netUpdTick(ctx context.Context) error {
 	return nil
 }
 
-// userMine — у SSH-пользователя роль «Моё устройство» (по учётным записям
-// панели). Учётных записей не видно (тесты без Server) — верим meshd.
-func (n *ServerNet) userMine(user string) bool {
+// userKnown — у SSH-пользователя есть учётная запись панели с сетью
+// устройств: обновить серверы может любое такое устройство, из какой бы
+// сети оно ни было (ТЗ 72; раньше — только роль «Моё устройство»). Учётных
+// записей не видно (тесты без Server) — верим meshd.
+func (n *ServerNet) userKnown(user string) bool {
 	if n.srv == nil || n.srv.clients == nil {
 		return true
 	}
 	for _, c := range n.srv.clients.List() {
 		if c.Username == user {
-			// Роль — только в пространстве хозяина (ТЗ 65).
-			a := AccessSettings{}
-			if n.srv.settings != nil {
-				a = n.srv.settings.Get().Access
-			}
-			return slices.Contains(c.Groups, groupMine) && spaceOfGroups(a, c.Groups) == ""
+			return !c.NoMesh
 		}
 	}
 	return false
@@ -192,8 +188,8 @@ func (n *ServerNet) netUpdateRequest(ctx context.Context, q meshsvc.NetUpdateReq
 	if ver == "" {
 		return errors.New("неверный номер версии")
 	}
-	if !n.userMine(q.User) {
-		return errors.New("обновить сеть может только устройство с ролью «Моё устройство»")
+	if !n.userKnown(q.User) {
+		return errors.New("обновить сеть может только устройство с учётной записью этой панели")
 	}
 	if cur := n.NetTarget(); cur != "" && !versionLess(cur, ver) {
 		return errors.New("сеть уже на версии " + cur + " — вниз и вбок не обновляем")

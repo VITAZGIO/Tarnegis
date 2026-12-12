@@ -837,9 +837,28 @@ function renderNodeAccess(n, card){
   const devs = (NODE.access || {})[n.id];
   if (!devs){ card.appendChild(el('p', 'note', t('node_access_nomeshd'))); return; }
   card.appendChild(el('p', 'note', t('node_access_hint')));
+  if (n.foldersNew !== undefined){
+    // «Давать доступ новым устройствам» (ТЗ 72) — сохраняется сразу.
+    const lab = el('label', 'acchk');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!n.foldersNew;
+    lab.appendChild(cb);
+    lab.appendChild(el('span', '', t('node_access_new')));
+    cb.addEventListener('change', async () => {
+      const want = cb.checked;
+      cb.disabled = true;
+      const {ok, data} = await api('/api/node/folder/access', {net: n.id, folder: '*', device: '', new: true, on: want});
+      cb.disabled = false;
+      if (!ok){ cb.checked = !want; toast(t('node_access_failed') + ': ' + (data.error || ''), 'err'); return; }
+      cb.blur();
+      loadNode();
+    });
+    card.appendChild(lab);
+    card.appendChild(el('p', 'note', t('node_access_new_note')));
+  }
   if (folders.some(f => f.old)) card.appendChild(el('div', 'msg warn', t('node_access_old')));
   if (!devs.length){ card.appendChild(el('p', 'note', t('node_access_nodev'))); return; }
-  let group = null; // пространства (ТЗ 67): хозяйское первым, дальше по порядку
+  let group = null; // сети (ТЗ 67): базовая первой, дальше по порядку
   devs.forEach(d => {
     const g = d.gone ? '~gone' : (d.space || '');
     if (g !== group && devs.some(x => x.space)){

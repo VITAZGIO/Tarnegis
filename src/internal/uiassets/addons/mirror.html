@@ -53,7 +53,7 @@
      узком экране — список, потом карточка во весь экран с «Назад». */
   .acc{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:10px;align-items:start}
   .acc .list{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .acc>*{min-width:0} /* длинное имя устройства или пространства не раздвигает экран (360 px) */
+  .acc>*{min-width:0} /* длинное имя устройства или сети не раздвигает экран (360 px) */
   .dev{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);
        border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--text);font:inherit}
   .dev.on{border-color:var(--accent);background:var(--card2)}
@@ -162,6 +162,8 @@
     <div class="bar accHead"><b id="accTitle"></b><span class="sp"></span><button class="btn" id="accReload"></button></div>
     <div class="hint" id="accHint"></div>
     <div class="card warn" id="accWarn" hidden></div>
+    <label class="chk" id="accAuto" style="margin:0 0 10px"><input type="checkbox"><span class="tx"><b></b><div class="hint"></div></span></label>
+    <div class="msg err" id="accAutoErr"></div>
     <div class="acc" id="acc"><div class="list" id="accList"></div><div class="devCard" id="accCard"></div></div>
   </div>
 
@@ -675,12 +677,14 @@ function drawAccess(){
   const a = S.access || {devices: []};
   const w = $('accWarn');
   w.hidden = !!a.ids;
+  const auto = $('accAuto').querySelector('input');
+  if(!auto.disabled) auto.checked = !!a.auto;
   if(!a.ids) w.textContent = L('Сеть не сообщает id устройств — обнови meshd на сервере сети. До этого прежние папки видны всем, как раньше, а новые — никому.',
     'The network does not report device ids — update meshd on the network server. Until then old folders stay visible to all, as before, and new ones to nobody.');
   const box = $('accList'); box.innerHTML = '';
   if(!a.devices.length) box.innerHTML = `<div class="empty" style="padding:12px">${esc(L('Других устройств в сети нет. Появилось новое — нажми «Обновить список устройств».', 'No other devices in the network. A new one appeared — press «Refresh device list».'))}</div>`;
-  // Группы: своё пространство (серверы, устройства), потом другие
-  // пространства — по одной группе с его именем (ТЗ 66).
+  // Группы: своя сеть (серверы, устройства), потом другие
+  // сети — по одной группе с именем (ТЗ 66).
   let group = null;
   for(const d of a.devices){
     const g = d.other ? 'sp:' + (d.space || '') : d.server ? 'srv' : 'dev';
@@ -688,7 +692,7 @@ function drawAccess(){
       group = g;
       const h = document.createElement('div');
       h.className = 'grp';
-      h.textContent = d.other ? L('Пространство', 'Space') + ' «' + (d.space || L('другое', 'other')) + '»'
+      h.textContent = d.other ? L('Сеть', 'Network') + ' «' + (d.space || L('другая', 'other')) + '»'
         : g === 'srv' ? L('Серверы', 'Servers') : L('Устройства', 'Devices');
       box.appendChild(h);
     }
@@ -756,6 +760,18 @@ function drawDevCard(force){
   };
 }
 $('accReload').onclick = () => refresh(true);
+// «Давать доступ новым устройствам» (ТЗ 72) — сразу сохраняется.
+$('accAuto').querySelector('b').textContent = L('Давать доступ новым устройствам', 'Give access to new devices');
+$('accAuto').querySelector('.hint').textContent = L('Устройство, которое впервые появится в этой сети, получит все папки отсюда. Серверы и устройства других сетей — нет.',
+  'A device that appears in this network for the first time gets all folders from here. Servers and devices of other networks do not.');
+$('accAuto').querySelector('input').onchange = async e => {
+  const cb = e.target, want = cb.checked;
+  cb.disabled = true; $('accAutoErr').textContent = '';
+  const r = await api('/api/mirror', {op: 'auto', on: want}).catch(x => ({error: x.message}));
+  cb.disabled = false;
+  if(r.error){ cb.checked = !want; $('accAutoErr').textContent = L('Не сохранилось: ', 'Not saved: ') + r.error; return; }
+  draw(r);
+};
 
 // text — начало файла для сравнения версий. Не текст (Word, картинка) —
 // так и сказать; сервер не ответил за 20 с — тоже, вместо вечного «…».

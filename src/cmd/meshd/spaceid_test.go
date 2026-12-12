@@ -90,3 +90,22 @@ func TestWhoisIDПространства(t *testing.T) {
 		}
 	}
 }
+
+// Main (ТЗ 72): прежние общие данные — у этой сети, у базовой — свой id.
+func TestДанныеУОсновнойСети(t *testing.T) {
+	p := spacePolicy()
+	p.SpaceIDs = map[string]string{"Б": "0123456789abcdef"}
+	p.Main = "Б"
+	if p.spaceID("tun_b1") != "" || p.spaceID("tun_a1") != legacySpaceID(homeGroup) || !validSpaceID(p.spaceID("tun_a1")) {
+		t.Fatalf("id: %q %q", p.spaceID("tun_b1"), p.spaceID("tun_a1"))
+	}
+	// Такой сети нет или правила выключены — как раньше, всё в общей.
+	p.Main = "Нет"
+	if p.spaceID("tun_a1") != "" || p.spaceID("tun_b1") != "0123456789abcdef" {
+		t.Fatal("main без сети")
+	}
+	p.Main, p.Enabled = "Б", false
+	if p.spaceID("tun_a1") != "" {
+		t.Fatal("при выключенных правилах")
+	}
+}
