@@ -15,9 +15,7 @@ func TestПространствоОдноНаУчётнуюЗапись(t *testi
 	if checkSpaceGroups(a, "x", []string{"А", "Б"}) == nil {
 		t.Fatal("два пространства разом")
 	}
-	if checkSpaceGroups(a, "x", []string{"А", "~mine"}) == nil {
-		t.Fatal("«Моё устройство» в чужом пространстве")
-	}
+
 	if checkSpaceGroups(a, "x", []string{"А"}) != nil || checkSpaceGroups(a, "x", []string{"~mine"}) != nil {
 		t.Fatal("одно пространство или хозяйское — можно")
 	}
@@ -33,7 +31,7 @@ func TestПространствоОдноНаУчётнуюЗапись(t *testi
 	rec := httptest.NewRecorder()
 	nd.srv.handleClientGroups(rec, httptest.NewRequest(http.MethodPost, "/api/clients/groups",
 		strings.NewReader(`{"id":"`+c.ID+`","groups":["А","Б"]}`)))
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "одном пространстве") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "одной сети") {
 		t.Fatalf("два пространства через /api/clients/groups: %d %s", rec.Code, rec.Body)
 	}
 }

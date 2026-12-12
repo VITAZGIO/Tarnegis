@@ -62,8 +62,8 @@ journal on each server.
 A refusal means that an access rule forbade the connection. This is not a fault.
 
 1. Check which groups and rules the devices have in the **Access** section.
-2. If the connection should be allowed, add a rule or a group tick. For simple mode,
-   tick the right cell of the table.
+2. If the connection should be allowed, tick the link in the **Networks**
+   section or add a rule in "Advanced".
 3. A new rule applies to new connections. Reconnect a connection that is already
    running.
 

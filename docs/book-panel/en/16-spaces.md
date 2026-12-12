@@ -1,104 +1,94 @@
-# Spaces
+# Device networks: simple and advanced setup
 
-A space is a separate part of the device network. Its devices see only each
-other and the servers: devices of other spaces do not exist for them — not in
-the list, not on the map, not in plugins. Each space has its own shared
-clipboard and plugins. It is still one network with the same network key.
+Where: **Networks** → **Device networks**. The switch on top: **Simple setup**
+or **Advanced setup**.
 
-The owner's devices see every space they may connect to, with the space name
-next to each device. This is how the owner helps set up someone else's device:
-remote desktop, files, SSH. The other way, from a space to the owner, is closed.
+## Simple setup
 
-Where: **Access** → **Spaces**.
+The default. One network, all devices see each other and the servers. There is
+nothing to set up.
 
-## How it works
+## Advanced setup
 
-- A space is an access group marked as a space. A device is in a space when its
-  account is in that group.
-- A device without a space is in the **owner space**. That is where every device
-  lives while there are no spaces. In rules it is called «Space «…»» (group
-  `@home`).
-- A device can be in one space only.
-- The «My device» role (network update) exists only in the owner space.
-- Servers are in no space: everyone who may reach them sees them.
-- Spaces work only while access rules are on.
+Devices are sorted into networks. Inside a network everyone sees everyone.
+Outside — only what is ticked in the **Sees** list of the network:
 
-## Which rules work between spaces
+- **All networks, new ones too** — everything there is and will be, the servers
+  included;
+- **Servers** — the servers themselves: their folders, shared clipboard and
+  other plugins, the panel at the network address;
+- or separate networks by name.
 
-Inside a space every rule works as before. Between spaces only rules that name
-the space (on either side) or the owner space work. General rules like
-«All → All» and the role rules of the simple mode do not work between spaces.
-So a new space gets no access to the owner through old rules.
+A link is one-way: the first network sees the second, the second does not see
+the first until you tick it there too. A new network sees only itself at first,
+not even the servers. Internet through the server does not depend on these
+ticks.
 
-A device sees a device of another space only if it may connect to it. If only
-the other way is allowed, it knows nothing about it except its address — and
-only to accept the connection.
+### The base network
 
-## Invite a person
+It holds devices that are not sorted yet. **They do not see each other.** The
+base network cannot be removed. For another network to see new devices before
+they are sorted, tick **Base network** or **All networks, new ones too** on it.
 
-One button does it all:
+### A new device
 
-1. Creates a space with the given name.
-2. Writes the rules: inside the new space — everything; from the owner space
-   into it — everything; from it to the owner — nothing; to the servers — all
-   server plugins (see «Server plugins and spaces»). If the server's meshd
-   cannot split them by space yet, only mirror folders, backups, the ad block
-   list and site check are opened.
-3. Turns rules on if they were off. Before that it adds the rule «Owner space →
-   All», so the owner's devices keep the access they had.
-4. Shows the invite code for the first device in that space.
+**Add device** has a **Network** choice; the default is the base network. The
+choice is shown in the advanced setup while "Device network" is on for the
+device. It can be moved later here or on the device card.
 
-Before turning rules on the panel says in one sentence what will change.
+## From simple to advanced
 
-More devices: **Devices** → **Add device** → the **Space** field.
+The panel shows the layout at once: create one or more networks and choose a
+network for each device. Nothing changes until **Apply**, then everything is
+written in one go.
 
-## The list of spaces
+If the device the panel is open from would stop seeing the servers, the panel
+asks: turn on **Servers** for its network, apply anyway or cancel.
 
-Each space shows its devices and how many are online. **Rename** changes the
-name everywhere: the group, the rules and the accounts; the space keeps its
-data on the servers. **Remove** removes an empty space at once; if it has
-devices, the panel asks whether to move them to the owner space. The rules of a
-removed space go with it. Then the panel asks whether to erase its data on this
-server too (shared clipboard, shared folder, machine history). Data that is not
-erased stays in **Plugins** as «data of a removed space» with its size and an
-**Erase** button. It never attaches to a new space, even one with the same
-name.
+The old roles ("My device", "Server", "Guest") and general access rules are
+removed at the first layout. Rules between your own groups stay.
 
-**Open server plugins to this space** — a button on a space created by the
-previous panel version: then «Invite a person» did not let it reach the shared
-clipboard, shared folder and machines on the server. The button adds one rule
-«space → servers» on the plugin ports; no access to the owner appears. Needs
-meshd version 11.
+## Back to simple
 
-Move one device: the device card → **Access** → the **Space** field. The
-device's new clipboard items, files and machine readings go to the new space;
-what it left in the old space stays there.
+The panel names the networks that will get access to all devices and servers.
+The layout is kept. The next time the advanced setup is turned on, the panel
+asks whether to bring the previous networks back and shows them before applying
+— you can change them. Devices that appeared meanwhile are in the base network,
+marked **new**.
 
-## Server plugins and spaces
+## What each network has of its own
 
-| Server plugin | With spaces |
-|---|---|
-| Shared clipboard | each space has its own: history, missed items, device names |
-| Device files (shared folder) | each space has its own folder; the other one cannot be reached |
-| Machines (history) | each space has its own reading history |
-| Backups | as before — each owner has their own; **Plugins** shows usage by space |
-| Mirror folders | access per device; the access list groups devices by space |
-| Ad blocking | one server list for all spaces |
-| Site check | keeps no data |
+| What | With networks |
+| --- | --- |
+| Shared clipboard on the server | each network has its own |
+| Shared folder ("Device files") | each network has its own |
+| Machine history | each network has its own |
+| Backups | per device, networks do not matter |
+| Mirror folders | access is given to a device and does not change when it is moved; works while the devices see each other |
+| Ad blocking | one server list for all networks |
 
-The owner space data stays where it was before spaces: nothing moves after the
-update. In **Plugins** the clipboard, shared folder, machines and backups have
-a **By space** block with the usage of each space.
+At the first layout the previous shared data goes to the network that got most
+of the devices. When a device is moved, its old clipboard items and files stay
+in the previous network.
+
+If a network is removed, its devices go to the base one. Its data is shown in
+**Plugins** as "Data of a removed network" with its size and an **Erase**
+button. It will not attach to a new network with the same name.
+
+## Updates
+
+Any device with an account on the server may ask to update the servers, whatever
+network it is in. Auto-update does not depend on the network either. If "Device
+network" is off for a device, the version does not reach it: update it by hand.
 
 ## Several servers
 
-Spaces, rules and accounts are shared across the server network and reach every
-server by themselves. The permanent space id (its data on the servers lives
-under it) is shared too. Each server needs a meshd that knows spaces: an old
-one does not, and a meshd before version 11 does not split server plugins by
-space. While rules differ between servers, the panel warns as usual.
+The layout is shared: changed on one server, it reaches the others. The advanced
+setup needs `meshd` version 13 or newer on every server. The panel checks it on
+the server it is open on; update the others yourself with **Update on all
+servers**.
 
-## Old programs on devices
+## An old app on a device
 
-A program from before spaces gets no devices of other spaces. An owner's device
-with an old program does not see other spaces until it is updated.
+An app from before several networks were supported shows only the devices of its
+own network. Update it to see the others.

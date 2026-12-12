@@ -47,7 +47,8 @@ A convenient order to walk through:
    up events.
 2. **Devices** — the list and a device card: the buttons "Freeze", "Disconnect",
    "Delete", "Approve", "Freeze in network".
-3. **Access** — the simple mode ticks and the advanced mode with groups.
+3. **Networks** — simple and advanced setup; **Access** — who sees whom,
+   groups and rules.
 4. **Networks** — the names of the networks and the network servers.
 5. **Plugins** — the host card and the plugins. The buttons in the demo do not change
    the real server.

@@ -12,53 +12,32 @@ cannot be faked by logging in from another device under someone else's user.
 A simple rule follows from this: if two devices came in under the same user, they
 have the same rights.
 
-## Two modes
+## Three tabs
 
-The section has four tabs: **Simple**, **Advanced**, **Spaces** and **Journal**
-(spaces and the journal have their own chapters).
+The section has three tabs: **Who sees whom**, **Advanced** and **Journal**
+(the journal has its own chapter). Networks and links between them are set up
+not here but in the **Networks** section — chapter "Device networks: simple and
+advanced setup".
 
-### Simple mode
+### Who sees whom
 
-On the left — explanations: roles and what the cells mean. On the right — the
-board with ticks: a row is who connects, a column is to whom. **✓** — allowed,
-**·** — not, **◐** — only some ports (a rule from advanced mode). A click on a
-cell saves by itself.
+The board only shows: a row is who connects, a column is to whom. **✓** —
+allowed, **·** — not, **◐** — only some ports (a rule from "Advanced"). While
+the networks are in the simple setup, everyone sees everyone and everything is
+ticked.
 
-There is no separate rules switch here. While nothing is edited and the rules
-are off, every cell on the board is ticked — that is how it is: everyone sees
-everyone. The first tick set or removed turns the rules on and writes the board
-as rules. The **Rules on** switch stays only in advanced mode.
-
-Above the board — **New device**:
-
-- **visible to all and sees all** — a device that appears later gets all ticks
-  in its row and column at once;
-- **no access until I tick it** — an empty row and column until you tick them
-  yourself.
-
-This choice does not change ticks that are already set. It is shared by all
-servers of the network. On a server where the rules were on before this
-choice, it is not set: new devices get only what the existing rules give, until
-you pick an option.
-
-Each device is given a role:
-
-- **My device** — goes to everyone except guests;
-- **Server** — others go to it, it goes nowhere;
-- **Guest** — internet only: the network does not see it, nobody goes to it.
-
-Each role has a column **May connect to**: **To all** or **Nowhere**, and ticks
-per device. Simple mode writes everything as rules by itself. It does not touch
-the rules you set by hand in advanced mode: such ticks are shown as set by the
-advanced mode rules.
+The same for one device is on its card (**Devices** → **Access**): which
+network it is in, whom it sees and who sees it. It can be moved to another
+network there.
 
 ### Advanced: groups and rules
 
 Top left — **Check** (will A be let to B), below it groups and rules. On the
-right — the same explanation as in the “?” hints; it stays in place while you
-scroll a long list of rules.
+right — the same explanation as in the "?" hints.
 
-In advanced mode there are two lists:
+Rules are for when a link between networks is not enough: for example, to open
+one port of the home server to guests. They work only in the advanced network
+setup.
 
 - **groups** — you put devices into groups (the **Rights** button on a device);
 - **rules** — "from → to", with ports. Empty means all ports. You can write a
@@ -66,11 +45,15 @@ In advanced mode there are two lists:
 
 There are two special groups: **"All"** — all devices and servers, and
 **"Servers"** — the network servers themselves. A rule "A → B" allows opening
-connections from A to B. The other way round needs a rule in that direction too.
+connections from A to B. The other way round needs its own rule. Between
+different networks only a rule that names a network works; "All → All" does not
+join networks.
 
-The limits are: no more than 64 groups and 256 rules. If saving would go over
-them, the panel writes nothing and says how many are needed and how many are
-allowed.
+Links from the "Networks" section are rules too: they are seen in this list. It
+is easier to change them there.
+
+The limits are 64 groups and 256 rules. If saving would go over them, the panel
+writes nothing and says how many are needed and how many are allowed.
 
 ## How changes apply
 

@@ -32,15 +32,15 @@ type NetVersion struct {
 	// (автообновление не смотрится).
 	Update bool `json:"update,omitempty"`
 	Force  bool `json:"force,omitempty"`
-	// Mine — у устройства роль «Моё устройство» хоть на одном сервере.
+	// Mine — хоть один сервер даёт устройству обновлять сеть.
 	Mine bool `json:"mine,omitempty"`
 	// Server — какой сервер сказал.
 	Server string `json:"server,omitempty"`
 }
 
 // ErrNetUpdateUnsupported — ни один сервер на связи не умеет «обновить сеть»
-// (старый meshd) или нигде нет роли «Моё устройство».
-var ErrNetUpdateUnsupported = errors.New("обновить сеть отсюда нельзя: нет сервера, где у этого устройства роль «Моё устройство» (или там старый meshd)")
+// (старый meshd) или нигде нет учётной записи устройства.
+var ErrNetUpdateUnsupported = errors.New("обновить сеть отсюда нельзя: нет сервера, где у этого устройства есть учётная запись (или там старый meshd)")
 
 // updWire — автообновление и сборка в hello / op upd.
 func (c *Client) updWire(m *wire) {

@@ -179,4 +179,6 @@ Object.assign(I18N.en, {
   snap_reason_auto:"scheduled",
   snap_reason_manual:"manual",
   snap_reason_pre:"before restore",
+  node_access_new:'Give access to new devices',
+  node_access_new_note:'A device that comes to the server folders for the first time gets all of them. Only devices whose network sees the servers can come.',
 });

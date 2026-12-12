@@ -59,7 +59,7 @@ func TestДомашняяСетьЧерезУстройство(t *testing.T) {
 		want   string
 	}{
 		{stranger, ln.Addr().String(), "не дан"},
-		{other, ln.Addr().String(), "другого пространства"},
+		{other, ln.Addr().String(), "другой сети"},
 		{allowed, "10.1.2.3:80", "не в домашней сети"},
 	} {
 		if _, err := dialFrom(c.from, c.target); err == nil || !strings.Contains(err.Error(), c.want) {

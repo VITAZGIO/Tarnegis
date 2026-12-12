@@ -368,7 +368,7 @@ var ownPeer = func(ip string) bool {
 }
 
 // errNotOwn — устройство из другого пространства.
-var errNotOwn = errors.New("это устройство из другого пространства")
+var errNotOwn = errors.New("это устройство из другой сети")
 
 func sendTo(ip string, e Ev) error {
 	if !ownPeer(ip) {

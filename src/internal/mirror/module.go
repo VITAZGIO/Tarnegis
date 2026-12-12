@@ -40,7 +40,7 @@ func init() {
 	addons.Register("mirror", func() addons.Module { return &module{} })
 	addons.RegisterRoutes("mirror",
 		addons.Route{Path: "/api/mirror", Methods: "GET, POST",
-			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>». GET ?only=progress — только ход подключённых: {subs:[{id,state,progress}]} (для частого опроса во время синхронизации).",
+			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"auto\",\"on\":true|false} (давать все раздаваемые папки новым устройствам своей сети; состояние — access.auto) | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>». GET ?only=progress — только ход подключённых: {subs:[{id,state,progress}]} (для частого опроса во время синхронизации).",
 			H:    handleAPI},
 		addons.Route{Path: "/api/mirror/dirs", Methods: "GET",
 			Desc: "Дерево раздаваемой папки по индексу сервера ?id=hub:<id>[&p=<папка>][&q=<поиск>]: {items:[{name,path,dir,count,size}],more,dirs:[…]} — дети папки p (поиск q — по всей папке), папки первыми.",
@@ -302,8 +302,8 @@ type netDevice struct {
 	// папки у него остались: их можно забрать.
 	Gone    bool `json:"gone,omitempty"`
 	Folders int  `json:"folders"`
-	// Пространство (ТЗ 66): доступ к папке — на устройство, поэтому в
-	// списке есть и чужие; Other — из другого пространства.
+	// Сеть (ТЗ 66): доступ к папке — на устройство, поэтому в
+	// списке есть и чужие; Other — из другой сети.
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
 }
@@ -376,11 +376,21 @@ func known(peers []mesh.Peer) []Known {
 
 // migrate — правило обновления (access.go): как только известны id
 // устройств сети, старые папки получают все известные в этот момент.
+// Здесь же — папки новым устройствам, если это включено (autogrant.go).
 func (m *module) migrate() {
-	if !m.acl.Pending() {
+	if m.acl.Pending() {
+		if did, _ := m.acl.Migrate(known(devnet.Status().Peers)); did {
+			m.hub.Changed()
+		}
+	}
+	if !m.acl.Auto() {
 		return
 	}
-	if did, _ := m.acl.Migrate(known(devnet.Status().Peers)); did {
+	var ids []string
+	for _, f := range m.hub.Folders() {
+		ids = append(ids, f.ID)
+	}
+	if did, _ := m.acl.Welcome(devnet.Status(), ids); did {
 		m.hub.Changed()
 	}
 }
@@ -903,7 +913,7 @@ func (m *module) state() map[string]any {
 		"programDir": m.prog, "snapRoot": m.hub.SnapRootCustom(), "snapRootDefault": def,
 		"snapRootNow": m.hub.SnapRoot(), "snapRootSuggest": def,
 		"suggest": m.suggestBase(), "platform": runtime.GOOS, "devnet": devnet.Status().State,
-		"access": map[string]any{"devices": devs, "ids": ids, "pending": m.acl.Pending()}}
+		"access": map[string]any{"devices": devs, "ids": ids, "pending": m.acl.Pending(), "auto": m.acl.Auto()}}
 }
 
 func handleAPI(w http.ResponseWriter, r *http.Request) {
@@ -971,6 +981,8 @@ func handleAPI(w http.ResponseWriter, r *http.Request) {
 			default:
 				err = errors.New("id: hub:<id папки> или *")
 			}
+		case "auto":
+			err = m.acl.SetAuto(req.On, devnet.Status())
 		case "level":
 			if !isHub {
 				err = errors.New("id: hub:<id папки>")

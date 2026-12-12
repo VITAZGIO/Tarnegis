@@ -7,6 +7,7 @@ package panel
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -25,8 +26,8 @@ type NodeDevice struct {
 	// Gone — устройства уже нет в meshd, а папки у него остались.
 	Gone    bool `json:"gone,omitempty"`
 	Folders int  `json:"folders"`
-	// Space — имя пространства устройства (ТЗ 67), HomeSpace — хозяйское;
-	// пусто — пространств нет.
+	// Space — имя сети устройства (ТЗ 67), HomeSpace — базовая; пусто —
+	// сетей нет.
 	Space     string `json:"space,omitempty"`
 	HomeSpace bool   `json:"homeSpace,omitempty"`
 }
@@ -190,7 +191,22 @@ func (s *Server) handleNodeFolderAccess(w http.ResponseWriter, r *http.Request) 
 	if !decodePost(w, r, &req) {
 		return
 	}
-	if req.Name == "" {
+	if req.New {
+		// Кто уже есть, знает meshd; без него все показались бы новыми.
+		nets, ok := s.meshNets(r.Context())
+		if req.On && !ok {
+			replyErr(w, errors.New("meshd не ответил — список устройств сети не узнать"), nil)
+			return
+		}
+		req.Known = nil
+		for _, n := range nets {
+			for _, d := range n.Devices {
+				if n.ID == req.Net {
+					req.Known = append(req.Known, nodeapi.PeerID(d.ID))
+				}
+			}
+		}
+	} else if req.Name == "" {
 		if nets, ok := s.meshNets(r.Context()); ok {
 			for _, n := range nets {
 				for _, d := range n.Devices {

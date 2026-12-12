@@ -227,10 +227,15 @@ Panel API for this (session auth, errors — 400 `{"error"}`):
 `{"ok":true,"exit":{entry,via,t,by,byId}}`. `GET /api/mesh/state` gains
 `approval` per network and `pending`, `frozen`, `profiles` (`[{k,n,a,v,t,b}]`:
 key, name, active, chain, time, set by) and `exitSet` per device.
-`POST /api/mesh/check` may answer `reason` `"pending"` or `"frozen"`. The
-simple access mode is saved in one request, `POST /api/access/simple`
-`{"enabled","groups","rules","clients":{"<client id>":[groups]}}`: everything
-is checked before anything is written.
+`POST /api/mesh/check` may answer `reason` `"pending"` or `"frozen"`. Device
+networks: `GET /api/nets` →
+`{mode:"simple"|"advanced",set,rev,base,nets:[{name,all,servers,sees,devices}],me?}`;
+`POST /api/nets/apply` `{rev,force,base:{servers,sees},nets:[{name,from,all,
+servers,sees,devices:[client id]}]}` writes the whole layout at once (the base
+network in `sees` is `"@home"`); 409 `{"code":"stale"}` — changed elsewhere, 409
+`{"code":"servers","nets","me?"}` — the network of the device the panel is open
+from does not see the servers (repeat with `force`); `POST /api/nets/simple`
+`{}`; `POST /api/access/space/move` `{id,space,force}` moves one device.
 
 Details and the upgrade order for several servers — in [MESH.md](MESH.md)
 (Russian).

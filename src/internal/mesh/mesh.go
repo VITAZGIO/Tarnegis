@@ -1485,7 +1485,7 @@ func (c *Client) rebuildLocked() {
 		p.Online = e.live
 		p.Space, p.Other = e.space, e.other
 		if e.other && e.own {
-			c.spaceNoteLocked(ip, "серверы расходятся в его пространстве; пока правила не сойдутся, оно считается чужим")
+			c.spaceNoteLocked(ip, "серверы расходятся в его сети; пока правила не сойдутся, оно считается чужим")
 		}
 		p.Servers = e.names
 		p.Self = p.IP == c.status.Self.IP

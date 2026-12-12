@@ -120,4 +120,5 @@
 
 /* пространства (ТЗ 65) */
 
-.smb .cell.ro,.cell.ro{cursor:default}
+.cell.ro{display:flex;align-items:center;justify-content:center;cursor:default}
+.cell.ro:hover{border-color:var(--line)}

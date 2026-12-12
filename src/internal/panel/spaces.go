@@ -119,7 +119,7 @@ func (a *AccessSettings) cleanSpaces() error {
 	a.Home = strings.TrimSpace(a.Home)
 	if a.Home != "" {
 		if _, err := cleanGroup(a.Home); err != nil {
-			return errors.New("имя пространства — от 1 до 40 символов")
+			return errors.New("имя сети — от 1 до 40 символов")
 		}
 	}
 	var out []string
@@ -163,8 +163,7 @@ func spaceOfGroups(a AccessSettings, groups []string) string {
 	return ""
 }
 
-// checkSpaceGroups — учётная запись не может быть в двух пространствах, а
-// роль «Моё устройство» — только в пространстве хозяина.
+// checkSpaceGroups — учётная запись не может быть в двух пространствах.
 func checkSpaceGroups(a AccessSettings, name string, groups []string) error {
 	in := 0
 	for _, g := range groups {
@@ -177,10 +176,7 @@ func checkSpaceGroups(a AccessSettings, name string, groups []string) error {
 		who = " (" + name + ")"
 	}
 	if in > 1 {
-		return errors.New("устройство" + who + " может быть только в одном пространстве")
-	}
-	if in == 1 && slices.Contains(groups, groupMine) {
-		return errors.New("роль «Моё устройство»" + who + " — только в пространстве «" + a.homeName() + "»")
+		return errors.New("устройство" + who + " может быть только в одной сети")
 	}
 	return nil
 }
@@ -204,10 +200,10 @@ func cloneAccess(a AccessSettings) AccessSettings {
 func cleanSpaceName(name string) (string, error) {
 	name, err := cleanGroup(name)
 	if err != nil {
-		return "", errors.New("имя пространства — от 1 до 40 символов")
+		return "", errors.New("имя сети — от 1 до 40 символов")
 	}
 	if strings.HasPrefix(name, "~") || strings.HasPrefix(name, "@") || name == GroupAll {
-		return "", errors.New("имя пространства не может начинаться с «~» или «@»")
+		return "", errors.New("имя сети не может начинаться с «~» или «@»")
 	}
 	return name, nil
 }
@@ -219,7 +215,7 @@ func spaceMove(a AccessSettings, c Client, space string) ([]string, error) {
 		space = ""
 	}
 	if space != "" && !a.isSpace(space) {
-		return nil, errors.New("нет такого пространства: " + space)
+		return nil, errors.New("нет такой сети: " + space)
 	}
 	gs := slices.DeleteFunc(slices.Clone(c.Groups), func(g string) bool {
 		return a.isSpace(g) || (space != "" && g == groupMine)
@@ -355,7 +351,7 @@ func validSpaceRef(a AccessSettings, space string) error {
 	if space == "" || space == GroupHome || a.isSpace(space) {
 		return nil
 	}
-	return errors.New("нет такого пространства: " + space)
+	return errors.New("нет такой сети: " + space)
 }
 
 // inviteSpaceGroups — группы новой учётной записи по приглашению в

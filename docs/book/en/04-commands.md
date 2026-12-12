@@ -76,8 +76,8 @@ App settings → «Check for updates» → «Update»: the program downloads the
 they are already newer and «App settings» → «Launch» → «Auto-update» is on (it is
 by default), the app updates itself: it downloads its own file from the GitHub
 release, checks the checksum and restarts. Unchecked — a line «A new network
-version vX — update?» appears at the bottom of the window. On a device with the
-«My device» role, «Check for updates» asks «Update the network to vX?» when
+version vX — update?» appears at the bottom of the window. «Check for updates»
+asks «Update the network to vX?» when
 GitHub has a version newer than the servers: then the servers, the devices with
 auto-update and this device update. A phone downloads the update and shows the
 notification «Update vX is ready — install».

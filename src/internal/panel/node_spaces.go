@@ -184,7 +184,7 @@ func (s *Server) settingsAccess() AccessSettings {
 // checkGoneSpace — стирать можно только данные пространства, которого нет.
 func checkGoneSpace(a AccessSettings, id string) error {
 	if id == "" || !validSpaceID(id) {
-		return errors.New("неверный id пространства")
+		return errors.New("неверный id сети")
 	}
 	ids, baseID := a.dataIDs()
 	if id == baseID {
@@ -192,7 +192,7 @@ func checkGoneSpace(a AccessSettings, id string) error {
 	}
 	for name, x := range ids {
 		if strings.EqualFold(x, id) {
-			return errors.New("пространство «" + name + "» ещё есть — его данные так не стираются")
+			return errors.New("сеть «" + name + "» ещё есть — её данные так не стираются")
 		}
 	}
 	return nil

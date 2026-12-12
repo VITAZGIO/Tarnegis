@@ -77,12 +77,12 @@ another server both devices share; direct connections notice nothing.
 - **Panel suggestions.** Servers suggested by panels are shown below the
   device list with an "Add profile" button: the address and network key are
   filled in, you enter the user and key yourself.
-- **Spaces.** The panel can split the network into spaces. A device sees
-  only its own space and the devices it is allowed to connect to; a device
-  from another space carries a badge with that space's name. Clipboard,
-  phone link, passwords, machine readings and other shared data stay inside
-  their own space. Remote desktop, files, SSH and wake-up also work with
-  devices of another space when the server rules allow it.
+- **Several networks.** The panel can split the network into several (advanced
+  setup). A device sees its own network and those it may connect to; each is
+  listed under its own heading. Clipboard, phone link, passwords, machine
+  readings and other shared data stay inside their own network. Remote desktop,
+  files, SSH and wake-up also work with devices of another network if it is
+  visible.
 
 ## Home network through a device
 
@@ -92,7 +92,7 @@ router, a NAS, home services — wherever they are.
 **On the home computer:** "Device network" → "Home network" → "Give access to
 the home network through this device". Enter the network (e.g.
 `192.168.50.0/24`) and tick the devices that may use it. New devices get no
-access by themselves; devices of another space are not listed. Access covers
+access by themselves; devices of another network are not listed. Access covers
 all TCP ports of that network (no UDP yet).
 
 **On a phone or laptop:** the same block shows "Home network … via …" — tick it.

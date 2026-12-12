@@ -46,6 +46,8 @@ type accessFile struct {
 	Names map[string]string `json:"names,omitempty"`
 	// Levels — «только чтение» по папкам и устройствам (rights.go).
 	Levels map[string]map[string]Rights `json:"levels,omitempty"`
+	// Auto — «Давать доступ новым устройствам» (autogrant.go).
+	Auto *autoGrant `json:"auto,omitempty"`
 }
 
 // maxGrants — сколько устройств в списке одной папки.

@@ -4241,21 +4241,21 @@ func (p policy) validate() error {
 		}
 	}
 	if len(p.Spaces) > maxGroups || len(p.Home) > 64 {
-		return errors.New("слишком много пространств")
+		return errors.New("слишком много сетей")
 	}
 	for _, sp := range p.Spaces {
 		if err := validGroup(sp); err != nil {
 			return err
 		}
 		if sp == allGroup || sp == serversGroup || sp == homeGroup {
-			return errors.New("особая группа не может быть пространством")
+			return errors.New("особая группа не может быть сетью")
 		}
 	}
 	if len(p.Main) > 64 {
 		return errors.New("слишком длинное имя сети")
 	}
 	if len(p.SpaceIDs) > maxGroups {
-		return errors.New("слишком много id пространств")
+		return errors.New("слишком много id сетей")
 	}
 	ids := map[string]bool{}
 	for name, id := range p.SpaceIDs {
@@ -4263,10 +4263,10 @@ func (p policy) validate() error {
 			return err
 		}
 		if !validSpaceID(id) {
-			return errors.New("неверный id пространства")
+			return errors.New("неверный id сети")
 		}
 		if ids[id] {
-			return errors.New("у двух пространств один id")
+			return errors.New("у двух сетей один id")
 		}
 		ids[id] = true
 	}
@@ -4352,7 +4352,7 @@ func (s *server) setPolicy(p policy) error {
 			}
 		}
 		if in > 1 {
-			log.Printf("права доступа: %s в %d пространствах — действует первое по списку", u, in)
+			log.Printf("права доступа: %s в %d сетях — действует первая по списку", u, in)
 		}
 	}
 	s.mu.Lock()

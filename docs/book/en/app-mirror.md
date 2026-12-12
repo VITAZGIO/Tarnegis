@@ -108,6 +108,12 @@ it: the server refuses its changes, it shows «files waiting» with an error
 and retries every 15 seconds, and deletes nothing locally. Update the
 program on that device — then its changes are put back from the server.
 
+The tick **Give access to new devices** (the "Access" tab, off by default): a
+device that appears in your network for the first time gets all folders from
+here at once. Devices that were already there get nothing from it, nor do
+servers and devices of other networks. It does not bring back a folder tick you
+removed later.
+
 ## Connect a folder on another device
 
 1. Add the app. The **«Folders»** tab shows «Server found» — once the owner

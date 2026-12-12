@@ -61,11 +61,11 @@ The device card (**Devices**) has a **Receive auto-updates** checkbox. The perso
 sees the same in the app: **Settings** → **Advanced** → **Auto-update**. The
 latest change wins, the panel's or the device's.
 
-The whole network can also be updated from a device with the **My device** role:
-in the app, **Check for updates** asks "Update the network to vX?" when GitHub has
+The whole network can also be updated from any device with an account on the
+server, whatever network it is in: in the app, **Check for updates** asks "Update the network to vX?" when GitHub has
 a version newer than the servers. The server accepts only the number of the
 latest official release that is newer than the network version, and presses
-**Update on all servers** itself. Guests and servers are not asked.
+**Update on all servers** itself.
 
 A phone cannot install itself silently: it downloads the update and shows the
 notification "Update vX is ready — install".

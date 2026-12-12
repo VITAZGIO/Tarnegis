@@ -93,6 +93,7 @@ type demoBackend struct {
 	nodeInstalled bool
 	nodeConfig    nodeapi.Config
 	nodeFolders   map[string][]nodeapi.Folder
+	nodeNew       map[string]bool // «новым устройствам» у папок сервера
 	nodeClipboard map[string]int
 	// nodeBackups — резервные копии устройств по сетям (ТЗ 13); nodeOrphan —
 	// данные сети, которую уже удалили в meshd («сеть удалена, данные
@@ -520,6 +521,8 @@ func (d *demoBackend) nodeStatus() NodeStatus {
 		net.LastActive = map[string]int64{}
 		if len(d.nodeFolders[n.ID]) > 0 {
 			net.LastActive[nodeapi.PluginMirror] = now - int64(40+i*300)
+			on := d.nodeNew[n.ID]
+			net.FoldersNew = &on
 		}
 		if d.nodeConfig.Clipboard {
 			net.LastActive[nodeapi.PluginClipboard] = now - int64(90+i*600)
@@ -1406,6 +1409,14 @@ func (d *demoBackend) routes() http.Handler {
 	h("/api/node/folder/access", func(w http.ResponseWriter, r *http.Request) {
 		var req nodeapi.AccessReq
 		if !decodePost(w, r, &req) {
+			return
+		}
+		if req.New {
+			if d.nodeNew == nil {
+				d.nodeNew = map[string]bool{}
+			}
+			d.nodeNew[req.Net] = req.On
+			writeJSON(w, http.StatusOK, ok)
 			return
 		}
 		if req.Device == "" {
