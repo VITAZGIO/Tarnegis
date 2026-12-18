@@ -28,6 +28,11 @@ forwarding on the router is needed.
   direct link or via the server.
 - Devices connect **directly** when possible (faster), otherwise via the
   server.
+- On the phone the device network works in every app, even if only some apps
+  are selected for the VPN: the rest go to the internet directly, while
+  `.mesh` names and device network addresses go through the tunnel. Needs
+  Android 10 or newer; on older versions only the selected apps see the
+  device network.
 
 ### Name with a tail
 

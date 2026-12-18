@@ -414,7 +414,13 @@ func (t *Tunnel) RouteUDP(src netip.AddrPort, target string, byIP bool, first []
 	var pid int
 	forced := t.forced(src.Addr())
 	if t.cfg.TunProcessRules && !forced {
-		proc, pid = procinfo.LookupUDP(src.Port())
+		if t.cfg.OwnerRules {
+			if t.cfg.OwnerOf != nil {
+				proc = t.cfg.OwnerOf(17, src, netip.AddrPort{})
+			}
+		} else {
+			proc, pid = procinfo.LookupUDP(src.Port())
+		}
 	}
 	var name string
 	if byIP && t.sniffWanted(target) {
