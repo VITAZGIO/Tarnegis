@@ -1376,17 +1376,23 @@ func (c *Client) setPeers(l *srvLink, list []wirePeer) {
 // где оно на связи. Пока ни один сервер списка не прислал, остаётся список
 // с диска. Под c.mu.
 func (c *Client) rebuildLocked() {
+	// labels — пространство устройства по спискам серверов. Серверы могут
+	// расходиться, пока правила не разошлись по сети: берём строже —
+	// «чужое», если так сказал хоть один (own — хоть один сказал «своё»).
+	type labels struct {
+		set        bool // хоть один сервер прислал о нём запись
+		space      string
+		other, own bool
+		closed     bool // хоть один сервер говорит «доступа нет»
+	}
 	type entry struct {
 		p      Peer
 		live   bool // сведения от живого сервера, где оно на связи
 		names  []string
 		others map[string]string // серверы из его отчёта: id → имя
-		// Пространство (ТЗ 65). Серверы могут расходиться, пока правила не
-		// разошлись по сети: берём строже — «чужое», если так сказал хоть
-		// один (own — хоть один сказал «своё»).
-		space      string
-		other, own bool
-		closed     bool // хоть один сервер говорит «доступа нет»
+		// Пространство (ТЗ 65) — метки от серверов, с которыми связь есть
+		// сейчас (cur), и от тех, чей список остался с прошлой связи (old).
+		cur, old labels
 	}
 	defer c.updateStateLocked()
 	got := false
@@ -1466,13 +1472,22 @@ func (c *Client) rebuildLocked() {
 					e.p.Lan = wp.Lan
 				}
 			}
-			e.closed = e.closed || wp.Closed
+			// ТЗ 75: список сервера, с которым связи нет, — с прошлой связи и
+			// мог устареть (устройство с тех пор перенесли в другую сеть).
+			// Строгость «чужое, если сказал хоть один» — только среди
+			// серверов на связи; старые метки — пока живых о нём нет.
+			lb := &e.old
+			if l.ctrl != nil {
+				lb = &e.cur
+			}
+			lb.set = true
+			lb.closed = lb.closed || wp.Closed
 			if wp.Other {
-				e.other, e.space = true, wp.Space
+				lb.other, lb.space = true, wp.Space
 			} else {
-				e.own = true
-				if e.space == "" && !e.other {
-					e.space = wp.Space
+				lb.own = true
+				if lb.space == "" && !lb.other {
+					lb.space = wp.Space
 				}
 			}
 			for _, o := range wp.On {
@@ -1506,8 +1521,12 @@ func (c *Client) rebuildLocked() {
 		}
 		p := e.p
 		p.Online = e.live
-		p.Space, p.Other, p.Closed = e.space, e.other, e.closed
-		if e.other && e.own {
+		lb := e.cur
+		if !lb.set {
+			lb = e.old
+		}
+		p.Space, p.Other, p.Closed = lb.space, lb.other, lb.closed
+		if lb.other && lb.own {
 			c.spaceNoteLocked(ip, "серверы расходятся в его сети; пока правила не сойдутся, оно считается чужим")
 		}
 		p.Servers = e.names

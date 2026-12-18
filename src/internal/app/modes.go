@@ -193,7 +193,9 @@ func (d *driver) Disconnect() {
 func (d *driver) MeshLink() (string, int) {
 	c := d.app().meshHost.Client()
 	if c == nil {
-		return "", 0
+		// Ядро спрашивает, только пока режим с сетью применён: клиента нет —
+		// сеть не работает. Пусто экран понял бы как «не сообщает» (ТЗ 75).
+		return "connecting", 0
 	}
 	st := c.Status()
 	n := 0
