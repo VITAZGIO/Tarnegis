@@ -45,8 +45,8 @@ func main() {
 	noWindow := flag.Bool("nowindow", false, "не открывать окно, только напечатать адрес")
 	tray := flag.Bool("tray", false, "запуститься свёрнутым в трей (так окно стартует при входе в систему)")
 	service := flag.Bool("service", false, "работать службой Windows (так программу запускает сама Windows)")
-	profile := flag.String("profile", "", "для -service: домашняя папка пользователя, чьи настройки брать")
-	appdata := flag.String("appdata", "", "для -service: папка AppData\\Roaming этого пользователя")
+	profile := flag.String("profile", "", "домашняя папка пользователя, чьи настройки брать (служба и копия, запущенная через UAC)")
+	appdata := flag.String("appdata", "", "папка AppData\\Roaming этого пользователя (служба и копия, запущенная через UAC)")
 	install := flag.Bool("install-service", false, "установить или обновить службу (нужны права администратора)")
 	uninstall := flag.Bool("uninstall-service", false, "удалить службу (нужны права администратора)")
 	restart := flag.Bool("restart-service", false, "перезапустить службу (нужны права администратора; так делает кнопка в окне)")
@@ -54,6 +54,16 @@ func main() {
 	waitInstance := flag.Bool("wait-instance", false, "дождаться, пока закроется прежняя копия программы")
 	killStuck := flag.Bool("kill-stuck", false, "закрыть зависшую прежнюю копию (нужны права администратора)")
 	flag.Parse()
+
+	// Копия, запущенная через UAC, может работать от имени другого
+	// администратора (обычная учётка, пароль ввёл он): папки — того, кто
+	// запускал программу, иначе настройки и ключи были бы чужие (ТЗ 74).
+	if *profile != "" {
+		os.Setenv("USERPROFILE", *profile)
+	}
+	if *appdata != "" {
+		os.Setenv("APPDATA", *appdata)
+	}
 
 	updater.VPN = true
 	updater.CleanOld() // «.old» прошлой версии после самообновления
@@ -74,6 +84,10 @@ func main() {
 		os.Exit(cmdUninstall(*relaunch))
 	}
 
+	if !*service {
+		launchLogf("запуск, версия %s, ключи %q; %s", updater.Version, os.Args[1:], winsvc.ElevationInfo())
+	}
+
 	// Одна копия на компьютер — общая с обычным ssh_tunnel.exe: два туннеля
 	// сразу друг другу бы только мешали. Если уже запущен любой, показываем его.
 	if !*noWindow {
@@ -82,17 +96,27 @@ func main() {
 		}
 		if *waitInstance {
 			if !nativeui.WaitSingleInstance(20 * time.Second) {
+				launchLogf("прежняя копия не вышла за 20 с — выхожу")
 				return
 			}
 		} else {
 			switch nativeui.CheckInstance(windowTitle) {
 			case nativeui.InstanceShown:
+				launchLogf("уже запущена другая копия — показал её окно")
 				return
 			case nativeui.InstanceStuck:
+				launchLogf("прежняя копия зависла")
+				if !winsvc.AdminAccount() {
+					// Закрыть её могла бы только копия с правами, а окно UAC
+					// на обычной учётке попросит пароль администратора.
+					fatal("Предыдущая копия программы зависла и не закрывается сама.\n\n" +
+						"Закрой её в Диспетчере задач (Ctrl+Shift+Esc → ssh_tunnel_vpn → «Снять задачу»)\n" +
+						"и запусти программу снова.")
+				}
 				// Зависшая копия запущена от администратора — закрыть её
 				// может только копия с теми же правами. Она же и займёт место.
 				self, _ := os.Executable()
-				args := []string{"-kill-stuck", "-wait-instance"}
+				args := append([]string{"-kill-stuck", "-wait-instance"}, userDirArgs()...)
 				if *tray {
 					args = append(args, "-tray")
 				}
@@ -107,7 +131,16 @@ func main() {
 	}
 
 	if winsvc.Installed() {
+		launchLogf("служба установлена — окно службы")
 		runClient(*tray, *noWindow)
+		return
+	}
+
+	if !winsvc.Elevated() && !winsvc.AdminAccount() {
+		// Обычная учётка (рабочий ПК): окно UAC попросило бы пароль
+		// администратора, и программа висела бы на нём. Работаем без
+		// адаптера — как прокси-версия, с кнопкой перезапуска с правами.
+		runLimited(*tray, *noWindow)
 		return
 	}
 
@@ -122,8 +155,11 @@ func main() {
 		if *noWindow {
 			args = append(args, "-nowindow")
 		}
+		args = append(args, userDirArgs()...)
 		self, _ := os.Executable()
+		launchLogf("службы нет — перезапускаюсь через окно UAC")
 		if _, err := winsvc.RunElevated(self, args, false); err != nil {
+			launchLogf("окно UAC: %v", err)
 			fatal("Режиму VPN нужны права администратора: без них Windows не даёт\n" +
 				"создать сетевой адаптер.\n\n" +
 				"Подтверди запрос Windows при запуске. Чтобы он больше не появлялся,\n" +
@@ -137,10 +173,12 @@ func main() {
 	// Планировщика), Windows для программы с правами администратора не
 	// выполняла. Раз его включали — переносим на службу.
 	if migrateOldAutostart() {
+		launchLogf("автозапуск прежней версии перенесён на службу — окно службы")
 		runClient(*tray, *noWindow)
 		return
 	}
 
+	launchLogf("права есть, службы нет — ядро в окне")
 	runInProcess(*tray, *noWindow)
 }
 
