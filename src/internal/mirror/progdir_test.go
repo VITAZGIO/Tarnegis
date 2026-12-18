@@ -14,20 +14,27 @@ import (
 func TestProgramDirFor(t *testing.T) {
 	casa := func(p string) bool { return p == "/DATA/AppData" }
 	none := func(string) bool { return false }
+	// Старая папка ssh_tunnel уже есть — остаётся она (ТЗ 74, этап 3).
+	oldWin := func(p string) bool { return p == `C:\Users\user\ssh_tunnel` }
+	oldLinux := func(p string) bool { return p == "/DATA/AppData" || p == "/DATA/AppData/ssh_tunnel" }
+	oldAndroid := func(p string) bool { return p == "/storage/emulated/0/ssh_tunnel" }
 	cases := []struct {
 		goos, home string
 		isDir      func(string) bool
 		want       string
 	}{
-		{"linux", "/home/user", casa, "/DATA/AppData/ssh_tunnel"},
-		{"linux", "/root", none, "/root/ssh_tunnel"},
+		{"linux", "/home/user", casa, "/DATA/AppData/Tarnegis"},
+		{"linux", "/root", none, "/root/Tarnegis"},
 		{"linux", "", none, ""},
-		{"linux", "", casa, "/DATA/AppData/ssh_tunnel"},
-		{"windows", `C:\Users\user`, casa, `C:\Users\user\ssh_tunnel`},
-		{"windows", `C:\Users\user\`, none, `C:\Users\user\ssh_tunnel`},
+		{"linux", "", casa, "/DATA/AppData/Tarnegis"},
+		{"linux", "/home/user", oldLinux, "/DATA/AppData/ssh_tunnel"},
+		{"windows", `C:\Users\user`, casa, `C:\Users\user\Tarnegis`},
+		{"windows", `C:\Users\user\`, none, `C:\Users\user\Tarnegis`},
+		{"windows", `C:\Users\user`, oldWin, `C:\Users\user\ssh_tunnel`},
 		{"windows", "", none, ""},
-		{"android", "", none, "/storage/emulated/0/ssh_tunnel"},
-		{"android", "/data/user/0/x", casa, "/storage/emulated/0/ssh_tunnel"},
+		{"android", "", none, "/storage/emulated/0/Tarnegis"},
+		{"android", "/data/user/0/x", casa, "/storage/emulated/0/Tarnegis"},
+		{"android", "", oldAndroid, "/storage/emulated/0/ssh_tunnel"},
 	}
 	for _, c := range cases {
 		if got := programDirFor(c.goos, c.home, c.isDir); got != c.want {

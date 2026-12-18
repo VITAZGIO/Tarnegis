@@ -4,11 +4,11 @@
 # администратора, и настройки с ключами лежат в домашней папке.
 #
 #   mkdir -p ~/.config/systemd/user
-#   cp ssh_tunnel.service ~/.config/systemd/user/
+#   cp tarnegis.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload
-#   systemctl --user enable --now ssh_tunnel
+#   systemctl --user enable --now tarnegis
 #
-# Журнал:  journalctl --user -u ssh_tunnel -f
+# Журнал:  journalctl --user -u tarnegis -f
 #
 # Путь поправь под себя, если положил программу не в /usr/local/bin.
 
@@ -20,7 +20,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/ssh_tunnel_linux -web
+ExecStart=/usr/local/bin/tarnegis_linux -web
 Restart=always
 RestartSec=5
 

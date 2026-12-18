@@ -23,6 +23,7 @@ import (
 	"sshtunnel/internal/events"
 	"sshtunnel/internal/nativeui"
 	"sshtunnel/internal/phonelink"
+	"sshtunnel/internal/runkey"
 	"sshtunnel/internal/shutdown"
 	"sshtunnel/internal/updater"
 	"sshtunnel/internal/vpnsvc"
@@ -59,6 +60,8 @@ func main() {
 
 	// Файл прошлой версии после обновления одной кнопкой (updater.Install).
 	updater.CleanOld()
+	// Запись автозагрузки ssh_tunnel → Tarnegis (ТЗ 74, этап 3).
+	runkey.Migrate()
 	cfg := config.Load()
 	// В окне этих переключателей нет: без них туннелем никто не пользуется сам
 	// собой, и человек видел бы «подключено» при неработающем интернете.

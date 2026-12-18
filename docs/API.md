@@ -8,7 +8,7 @@
 ## Где и с каким ключом
 
 Работающая программа кладёт адрес и ключ в `api.json` в папке настроек
-(Windows: `%APPDATA%\ssh_tunnel\api.json`, Linux: `~/.config/ssh_tunnel/api.json`):
+(Windows: `%APPDATA%\Tarnegis\api.json`, Linux: `~/.config/tarnegis/api.json`):
 
 ```json
 { "url": "http://127.0.0.1:53412", "token": "…", "api": 2, "version": "v1.9.0", "pid": 1234 }
@@ -427,7 +427,7 @@ Invoke-RestMethod "$($a.url)/api" -Headers $h | Select-Object -Expand routes   #
 ## curl (Linux)
 
 ```bash
-A=~/.config/ssh_tunnel/api.json
+A=~/.config/tarnegis/api.json
 URL=$(jq -r .url $A); TOK=$(jq -r .token $A)
 curl -s -H "Authorization: Bearer $TOK" $URL/api/state
 curl -s -H "Authorization: Bearer $TOK" -d '{"mesh":true}' $URL/api/state

@@ -95,7 +95,7 @@ echo "Панель: http://$(hostname -I | awk '{print $1}'):47821"
 sudo systemctl disable --now Tarnegis
 sudo rm -f /etc/systemd/system/ssh_tunnel.service /usr/local/bin/ssh_tunnel_linux /usr/local/bin/ssh_tunnel_vpn_linux
 sudo systemctl daemon-reload
-sudo rm -rf /root/.config/ssh_tunnel
+sudo rm -rf /root/.config/tarnegis
 sudo ufw status 2>/dev/null | grep -q 47821 && sudo ufw delete allow from 192.168.0.0/16 to any port 47821 proto tcp
 ```
 </details>
@@ -180,7 +180,7 @@ systemctl daemon-reload
 systemctl enable --now ssh_tunnel
 ```
 
-Настройки при этом лежат в `/root/.config/ssh_tunnel/`. Если включён firewall
+Настройки при этом лежат в `/root/.config/tarnegis/`. Если включён firewall
 Proxmox (Datacenter → Firewall), порт `47821` надо разрешить там же, в веб-морде
 Proxmox, — `ufw` в нём не участвует.
 </details>
@@ -400,7 +400,7 @@ http://192.168.1.203:47821
 Подключить прокси в текущую оболочку (curl, git, apt, docker, pip, npm):
 
 ```bash
-source ~/.config/ssh_tunnel/proxy.env
+source ~/.config/tarnegis/proxy.env
 ```
 
 Как служба systemd — [packaging/linux](../packaging/linux):

@@ -388,8 +388,10 @@ QR-код), который действует 24 часа. Старая длин
 
 ## Настройки
 
-Лежат в `%APPDATA%\ssh_tunnel\config.json` на Windows и в
-`~/.config/ssh_tunnel/config.json` на Linux. Окно и флаги пишут один и тот же файл.
+Лежат в `%APPDATA%\Tarnegis\config.json` на Windows и в
+`~/.config/tarnegis/config.json` на Linux. Окно и флаги пишут один и тот же файл.
+До версии с ТЗ 74 папка звалась `ssh_tunnel` — при первом запуске она
+переезжает сама, на старом месте остаётся ссылка.
 
 | Ключ | Назначение |
 |---|---|

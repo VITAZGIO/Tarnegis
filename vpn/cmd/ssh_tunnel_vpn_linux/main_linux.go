@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"sshtunnel/internal/app"
+	"sshtunnel/internal/config"
 	"sshtunnel/internal/events"
 	"sshtunnel/internal/linuxcli"
 	"sshtunnel/internal/updater"
@@ -31,7 +32,7 @@ func main() {
 	// можно и без root.
 	if os.Geteuid() != 0 && needsRoot(os.Args[1:]) {
 		fmt.Fprintln(os.Stderr, "Режиму VPN нужны права root: создавать сетевое устройство ядро разрешает только ему.")
-		fmt.Fprintln(os.Stderr, "Запусти так:  sudo ssh_tunnel_vpn_linux "+strings.Join(os.Args[1:], " "))
+		fmt.Fprintln(os.Stderr, "Запусти так:  sudo "+filepath.Base(os.Args[0])+" "+strings.Join(os.Args[1:], " "))
 		os.Exit(1)
 	}
 
@@ -44,11 +45,15 @@ func main() {
 		giveBack(uid, gid) // вдруг прошлый запуск упал и оставил файлы root'у
 	}
 	updater.VPN = true
+	// Служба ssh_tunnel_vpn.service → tarnegis_vpn.service (ТЗ 74).
+	if os.Geteuid() == 0 {
+		migrateSystemUnit()
+	}
 	// Галочка «Запускать при старте системы» — системная служба: обычной
 	// версии хватает пользовательской, а VPN нужен root (см. boot_linux.go).
 	webui.SetBootControl(newSystemBoot(os.Args[1:]))
 	linuxcli.Run(linuxcli.Options{
-		Name: "sudo ssh_tunnel_vpn_linux",
+		Name: "sudo " + filepath.Base(os.Args[0]),
 		NetLayer: func(bus *events.Bus) app.NetLayer {
 			return vpnlayer.New(bus)
 		},
@@ -129,11 +134,18 @@ func configDirOwner() (uid, gid int, ok bool) {
 // giveBack возвращает владельца файлам настроек: иначе после запуска под
 // sudo обычная версия не смогла бы их сохранить.
 func giveBack(uid, gid int) {
-	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "ssh_tunnel")
+	// config.Dir — уже новая папка (tarnegis), если старая ssh_tunnel
+	// переехала; ссылка на старом месте — тоже пользователя (ТЗ 74).
+	dir := config.Dir()
 	filepath.Walk(dir, func(path string, _ os.FileInfo, err error) error {
 		if err == nil {
 			os.Lchown(path, uid, gid)
 		}
 		return nil
 	})
+	if link := filepath.Join(filepath.Dir(dir), config.OldDirName); link != dir {
+		if st, err := os.Lstat(link); err == nil && st.Mode()&os.ModeSymlink != 0 {
+			os.Lchown(link, uid, gid)
+		}
+	}
 }

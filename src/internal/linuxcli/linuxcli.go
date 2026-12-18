@@ -64,6 +64,11 @@ func Run(o Options) {
 		os.Exit(apicli.Main(o.Name, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	vpn := o.NetLayer != nil
+	if !vpn {
+		// Служба ssh_tunnel.service → tarnegis.service (ТЗ 74). У VPN-версии
+		// служба своя, системная, — её переносит она сама.
+		webui.MigrateAutostart()
+	}
 	cfg := config.Load()
 	// Флаги правят активный сервер: у консольной версии одна вкладка, и это
 	// она. Несколько серверов заводятся и переключаются уже в веб-панели.

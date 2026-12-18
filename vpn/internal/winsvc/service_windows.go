@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"sshtunnel/internal/vpnsvc"
 )
 
 // InstallDir — куда служба ставит свою копию exe. Program Files, а не папка,
@@ -21,16 +23,60 @@ import (
 // лежать там, где его может подменить обычная программа пользователя (в
 // «Загрузках» это может кто угодно). К тому же скачанный файл новой версии
 // иначе было бы не положить поверх: exe работающей службы занят.
-func InstallDir() string {
-	pf := os.Getenv("ProgramFiles")
-	if pf == "" {
-		pf = `C:\Program Files`
+func InstallDir() string { return filepath.Join(programFiles(), "Tarnegis") }
+
+// InstalledExe — куда служба ставит свою копию exe (и откуда её запускает
+// служба, поставленная этой версией).
+func InstalledExe() string { return filepath.Join(InstallDir(), "tarnegis_vpn.exe") }
+
+// OldInstallDir и OldInstalledExe — папка и файл службы до ТЗ 74 (этап 3).
+func OldInstallDir() string   { return filepath.Join(programFiles(), "ssh_tunnel") }
+func OldInstalledExe() string { return filepath.Join(OldInstallDir(), "ssh_tunnel_vpn.exe") }
+
+func programFiles() string {
+	if pf := os.Getenv("ProgramFiles"); pf != "" {
+		return pf
 	}
-	return filepath.Join(pf, "ssh_tunnel")
+	return `C:\Program Files`
 }
 
-// InstalledExe — путь к копии exe, которую запускает служба.
-func InstalledExe() string { return filepath.Join(InstallDir(), "ssh_tunnel_vpn.exe") }
+// ServiceExe — файл, который запускает стоящая служба (из её строки
+// запуска); служба не стоит — InstalledExe.
+func ServiceExe() string {
+	if h := vpnsvc.Check(); h.Installed && h.Exe != "" {
+		return h.Exe
+	}
+	return InstalledExe()
+}
+
+// currentName — имя стоящей службы: новое, если есть, иначе прежнее; нет
+// никакой — новое.
+func currentName() string {
+	for _, n := range []string{Name, OldName} {
+		if exists(n) {
+			return n
+		}
+	}
+	return Name
+}
+
+func exists(name string) bool {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseServiceHandle(scm)
+	n, _ := windows.UTF16PtrFromString(name)
+	h, err := windows.OpenService(scm, n, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return false
+	}
+	windows.CloseServiceHandle(h)
+	return true
+}
+
+// CurrentName — имя, под которым стоит служба (для svc.Run и net start).
+func CurrentName() string { return currentName() }
 
 // SamePath — один и тот же файл (регистр в путях Windows не важен).
 func SamePath(a, b string) bool {
@@ -44,13 +90,14 @@ func openService(access uint32) (*mgr.Service, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	name, _ := windows.UTF16PtrFromString(Name)
+	cur := currentName()
+	name, _ := windows.UTF16PtrFromString(cur)
 	h, err := windows.OpenService(scm, name, access)
 	if err != nil {
 		windows.CloseServiceHandle(scm)
 		return nil, nil, err
 	}
-	s := &mgr.Service{Name: Name, Handle: h}
+	s := &mgr.Service{Name: cur, Handle: h}
 	return s, func() { s.Close(); windows.CloseServiceHandle(scm) }, nil
 }
 
@@ -106,14 +153,14 @@ func State() string {
 
 // Restart — «Перезапустить службу» на странице ожидания окна: остановить
 // (не остановилась за 15 с — снять процесс службы), запустить. Нужны права
-// администратора (ssh_tunnel_vpn.exe -restart-service через UAC).
+// администратора (tarnegis_vpn.exe -restart-service через UAC).
 func Restart() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("нет доступа к службам Windows (нужны права администратора): %w", err)
 	}
 	defer m.Disconnect()
-	s, err := m.OpenService(Name)
+	s, err := m.OpenService(currentName())
 	if err != nil {
 		return fmt.Errorf("служба не установлена: %w", err)
 	}
@@ -185,6 +232,15 @@ func Install(opt InstallOptions) error {
 		// класть новый.
 		stopAndWait(existing, 20*time.Second)
 	}
+	// Служба под прежним именем (до ТЗ 74): адаптер один на компьютер,
+	// поэтому сначала её останавливаем, а удаляем, когда новая поставлена.
+	old, err := m.OpenService(OldName)
+	if err == nil {
+		defer old.Close()
+		stopAndWait(old, 20*time.Second)
+	} else {
+		old = nil
+	}
 
 	target := InstalledExe()
 	if !SamePath(self, target) {
@@ -241,6 +297,13 @@ func Install(opt InstallOptions) error {
 		// службу, а при включении компьютера её и так запустит Windows.
 		fmt.Fprintln(os.Stderr, "права на службу:", err)
 	}
+	if old != nil {
+		if err := old.Delete(); err != nil {
+			fmt.Fprintln(os.Stderr, "прежняя служба:", err)
+		}
+		RepointFirewall(OldInstalledExe(), target)
+		RemoveOldInstallDir()
+	}
 	if opt.Start {
 		if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 			return fmt.Errorf("служба установлена, но не запустилась: %w", err)
@@ -249,24 +312,28 @@ func Install(opt InstallOptions) error {
 	return nil
 }
 
-// Uninstall останавливает и удаляет службу. Копия exe в Program Files
-// остаётся: её может занимать открытое окно, а лишний файл ничему не мешает.
+// Uninstall останавливает и удаляет службу (и под прежним именем, если
+// осталась). Копия exe в Program Files остаётся: её может занимать открытое
+// окно, а лишний файл ничему не мешает.
 func Uninstall() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("нет доступа к службам Windows (нужны права администратора): %w", err)
 	}
 	defer m.Disconnect()
-	s, err := m.OpenService(Name)
-	if err != nil {
-		return nil // и так нет
+	var errs []error
+	for _, name := range []string{Name, OldName} {
+		s, err := m.OpenService(name)
+		if err != nil {
+			continue // и так нет
+		}
+		stopAndWait(s, 20*time.Second)
+		if err := s.Delete(); err != nil {
+			errs = append(errs, fmt.Errorf("не удалось удалить службу %s: %w", name, err))
+		}
+		s.Close()
 	}
-	defer s.Close()
-	stopAndWait(s, 20*time.Second)
-	if err := s.Delete(); err != nil {
-		return fmt.Errorf("не удалось удалить службу: %w", err)
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func stopAndWait(s *mgr.Service, timeout time.Duration) {
