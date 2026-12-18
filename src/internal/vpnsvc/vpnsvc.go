@@ -10,10 +10,7 @@
 // нужны: смотреть состояние и настройки службы Windows разрешает всем.
 package vpnsvc
 
-import (
-	"path/filepath"
-	"strings"
-)
+import "strings"
 
 // Names — имена службы VPN-версии, первое — нынешнее. Этап 3 ТЗ 74
 // (переименование в Tarnegis) допишет новое имя первым: проверка узнаёт и
@@ -100,7 +97,11 @@ var vpnExeNames = []string{"tarnegis_vpn.exe", "ssh_tunnel_vpn.exe"}
 // isVPNExeName — имя похоже на файл VPN-версии, в том числе скачанный
 // браузером второй раз («tarnegis_vpn (1).exe»).
 func isVPNExeName(name string) bool {
-	n := strings.ToLower(filepath.Base(name))
+	// Путь Windows разбираем сами: filepath.Base вне Windows не знает «\».
+	if i := strings.LastIndexAny(name, `\/`); i >= 0 {
+		name = name[i+1:]
+	}
+	n := strings.ToLower(name)
 	if !strings.HasSuffix(n, ".exe") {
 		return false
 	}
