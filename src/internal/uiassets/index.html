@@ -5627,7 +5627,7 @@ function renderMesh(st){
   });
   $('meshState').textContent = state;
   $('meshState').style.whiteSpace = 'pre-line';
-  renderMeshReach(st, meshOn);
+  renderMeshReach(st, st.state === 'online' || st.state === 'local');
   renderMeshAds(st.advertised || []);
   const box = $('meshPeers');
   box.innerHTML = '';
