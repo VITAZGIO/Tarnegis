@@ -886,8 +886,8 @@
         <path d="M373 83 601 83 626 0 398 0Z"/>
       </svg>
     </div>
-    <span class="hexwrap on" id="devUpWrap" hidden>
-      <button class="hexbtn on up" id="devUp" title="Наверх" data-i18n-title="to_top">
+    <span class="hexwrap" id="devUpWrap" hidden>
+      <button class="hexbtn up" id="devUp" title="Наверх" data-i18n-title="to_top">
         <svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
         <span data-i18n="to_top">Наверх</span>
       </button>
@@ -4124,6 +4124,43 @@ function setState(s, detail){
    GET /api/state) и шлёт обратно только «хочу» (POST /api/state). Круглая
    кнопка — туннель, «Сеть устройств» — своя; каждая меняет только своё. */
 let core = null;
+// meshPhase — кнопка «Сеть устройств» по ядру (с поправкой на связь), см.
+// renderCore; null — состояния ядра ещё нет.
+let meshPhase = null;
+// meshLook — как выглядит сеть устройств: off, connecting, on, error (ТЗ 75).
+// Ядро говорит «включена» (mesh.phase = on), когда режим применён; как она
+// живёт — клиент сети: online (через сервер) или local (напрямую) — это
+// «работает». Остальное (connecting, error — сервера нет и соседей не видно)
+// — «подключаюсь»: раньше кнопка горела зелёной, хотя клиент сети так и не
+// вышел на связь. Свежее всего — опрос /api/mesh (раз в 3 с), иначе meshLink
+// из состояния ядра; ни того ни другого — платформа не сообщает, верим ядру.
+function meshLook(){
+  // meshLast объявлен ниже по файлу: до его строки обращение к нему — ошибка.
+  let last = null;
+  try { last = meshLast; } catch(e) {}
+  if(meshPhase === null){
+    const s = last && last.state;
+    return s === 'online' || s === 'local' ? 'on' : 'off';
+  }
+  if(meshPhase !== 'on') return meshPhase;
+  let s = last && last.state;
+  if(!s || s === 'off' || s === 'stopped') s = core && core.meshLink;
+  return !s || s === 'online' || s === 'local' ? 'on' : 'connecting';
+}
+// paintMesh — один цвет сети устройств везде: кнопка «Сеть устройств»,
+// шестиугольник «Устройства» внизу и он же «Наверх» в шапке (ТЗ 75: внизу
+// был серым, а «Наверх» — всегда зелёным).
+function paintMesh(){
+  const look = meshLook();
+  const b = $('meshBtn');
+  b.classList.toggle('on', look === 'on');
+  b.classList.toggle('busy', look === 'connecting');
+  b.classList.toggle('bad', look === 'error');
+  $('meshBtnCap').textContent = tr({on: 'mesh_btn_on', connecting: 'mesh_btn_wait', error: 'mesh_btn_err'}[look] || 'mesh_btn_off');
+  b.title = tr('mesh_btn_hint');
+  const on = look === 'on';
+  ['toMeshMain', 'devWrap', 'devUp', 'devUpWrap'].forEach(id => $(id).classList.toggle('on', on));
+}
 function renderCore(st){
   if(!st || !st.tunnel) return;
   if(core && st.seq && core.seq && st.seq < core.seq) return;
@@ -4145,13 +4182,9 @@ function renderCore(st){
   $('stateDetail').textContent = st.link === 'connected' ? (st.detail || '') : '';
   running = st.link !== 'stopped';
   $('speedtest').disabled = !running || speedRunning;
-  const b = $('meshBtn');
-  b.hidden = !st.meshAvailable;
-  b.classList.toggle('on', mp === 'on');
-  b.classList.toggle('busy', mp === 'connecting');
-  b.classList.toggle('bad', mp === 'error');
-  $('meshBtnCap').textContent = tr({on: 'mesh_btn_on', connecting: 'mesh_btn_wait', error: 'mesh_btn_err'}[mp] || 'mesh_btn_off');
-  b.title = tr('mesh_btn_hint');
+  $('meshBtn').hidden = !st.meshAvailable;
+  meshPhase = mp;
+  paintMesh();
   const failed = t === 'error' ? st.tunnel : st.mesh.phase === 'error' ? st.mesh : null;
   showError(failed ? connErrorText(failed.errorKind, failed.error) : '');
   hkOnMainError(failed);
@@ -5555,9 +5588,7 @@ function renderMesh(st){
   const direct = peers.filter(p => p.direct && !p.self).length;
   const stText = st.state === 'local' ? tr('mesh_state_local') + direct : (tr('mesh_state_' + st.state) || st.state);
   $('meshMainCount').textContent = st.state === 'online' ? online + ' / ' + peers.length : stText;
-  const meshOn = st.state === 'online' || st.state === 'local';
-  $('toMeshMain').classList.toggle('on', meshOn);
-  $('devWrap').classList.toggle('on', meshOn);
+  paintMesh();
   renderDevRows(peers);
   let state = stText;
   if(st.state === 'online' && st.self && st.self.host) state += ' — ' + st.self.host + '.mesh (' + st.self.ip + ')';

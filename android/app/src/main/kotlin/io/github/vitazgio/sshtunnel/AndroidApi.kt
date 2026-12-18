@@ -228,7 +228,11 @@ object AndroidApi : mobile.API {
         // Сеть устройств без сервера работает — кнопка «включена», как на ПК:
         // ядро считает связь поднятой, а как она живёт — в meshLink.
         val ms = try { JSONObject(TunnelService.meshSummary) } catch (_: Exception) { JSONObject() }
-        val meshLink = if (mesh && run) ms.optString("state").takeIf { it != "off" && it.isNotEmpty() } else null
+        // Клиент сети ещё не запущен («off») — сеть не работает, хотя связь
+        // с сервером есть: «connecting», а не пусто. Пусто экран понимает как
+        // «платформа не сообщает» и красит зелёным (ТЗ 75: планшет горел
+        // зелёным, а к другим устройствам не подключался).
+        val meshLink = if (mesh && run) ms.optString("state").takeIf { it != "off" && it.isNotEmpty() } ?: "connecting" else null
         val meshLive = meshLink == "online" || meshLink == "local" || (meshLink != null && down.isNotEmpty())
         val m = JSONObject().put("want", mesh).put("phase", if (mesh && meshLive && !starting) "on" else phase(mesh))
         val mode = when {
