@@ -101,7 +101,7 @@ systemctl daemon-reload
 systemctl enable --now ssh_tunnel
 ```
 
-Settings then live in `/root/.config/ssh_tunnel/`. If the Proxmox firewall is on
+Settings then live in `/root/.config/tarnegis/`. If the Proxmox firewall is on
 (Datacenter → Firewall), port `47821` has to be allowed there, in the Proxmox web
 UI — `ufw` plays no part in it.
 </details>
@@ -325,7 +325,7 @@ usually the point at home, not something to leave on in someone else's network.
 Wire the proxy into the current shell (curl, git, apt, docker, pip, npm):
 
 ```bash
-source ~/.config/ssh_tunnel/proxy.env
+source ~/.config/tarnegis/proxy.env
 ```
 
 As a systemd service — see [packaging/linux](../packaging/linux):

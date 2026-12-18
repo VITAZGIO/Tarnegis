@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"sshtunnel/internal/config"
 )
 
 // filesSupport — вложения принимает только Windows: на Linux не узнать, какой
@@ -20,7 +22,7 @@ var (
 
 func userRoot() (string, error) {
 	dir, err := os.UserCacheDir()
-	return filepath.Join(dir, "ssh_tunnel", "attach"), err
+	return filepath.Join(dir, config.DirName(), "attach"), err
 }
 
 func putFiles([]string, func() error) error {

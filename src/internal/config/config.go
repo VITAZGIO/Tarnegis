@@ -704,11 +704,10 @@ func itoa(n int) string {
 	return string(buf[i:])
 }
 
-// Dir — папка с настройками: %APPDATA%\ssh_tunnel на Windows,
-// ~/.config/ssh_tunnel на остальных системах.
-func Dir() string {
-	return filepath.Join(baseDir(), "ssh_tunnel")
-}
+// Dir — папка с настройками: %APPDATA%\Tarnegis на Windows,
+// ~/.config/tarnegis на остальных системах. Прежняя папка ssh_tunnel
+// переезжает сюда сама при первом обращении (см. dirname.go).
+func Dir() string { return dirIn(baseDir()) }
 
 func baseDir() string {
 	base, err := os.UserConfigDir()
@@ -736,7 +735,8 @@ func migrateOldDir() {
 	if _, err := os.Stat(newDir); err == nil {
 		return // уже переехали
 	}
-	// Программа успела дважды сменить имя: vpstunnel -> ssh_tunel -> ssh_tunnel (папка; видимое имя с ТЗ 53 — Tarnegis).
+	// Программа успела сменить имя: vpstunnel -> ssh_tunel -> ssh_tunnel ->
+	// Tarnegis (папка — с ТЗ 74; ssh_tunnel переносит сама Dir).
 	// Настройки надо подобрать от любого из прежних, начиная с самого свежего.
 	for _, old := range []string{"ssh_tunel", "vpstunnel"} {
 		oldDir := filepath.Join(baseDir(), old)

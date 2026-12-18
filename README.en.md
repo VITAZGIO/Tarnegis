@@ -377,8 +377,10 @@ added by hand work as before.
 
 ## Configuration
 
-Settings live in `%APPDATA%\ssh_tunnel\config.json` on Windows and in
-`~/.config/ssh_tunnel/config.json` on Linux. The GUI writes the same file the
+Settings live in `%APPDATA%\Tarnegis\config.json` on Windows and in
+`~/.config/tarnegis/config.json` on Linux (before the rename the folder was
+`ssh_tunnel`; it moves by itself on the first start and a link stays in the old
+place). The GUI writes the same file the
 flags do.
 
 | Key | Meaning |

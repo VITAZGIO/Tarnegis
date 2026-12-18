@@ -9,6 +9,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 
 	"sshtunnel/internal/clipshare"
+
+	"sshtunnel/internal/config"
 )
 
 // filesSupport — этот компьютер умеет принимать вложения.
@@ -77,7 +79,7 @@ func userRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "ssh_tunnel", "attach"), nil
+	return filepath.Join(dir, config.DirName(), "attach"), nil
 }
 
 func putFiles(paths []string, allow func() error) error { return clipshare.PutFiles(paths, allow) }

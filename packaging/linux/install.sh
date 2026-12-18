@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Ставит ssh_tunnel_linux в /usr/local/bin и готовит службу для текущего
+# Ставит tarnegis_linux в /usr/local/bin и готовит службу для текущего
 # пользователя. Права администратора нужны только чтобы скопировать файл.
 #
-#   install.sh ./ssh_tunnel_linux          панель только с этой машины
-#   install.sh ./ssh_tunnel_linux --lan    панель по адресу машины, без ключа
+#   install.sh ./tarnegis_linux          панель только с этой машины
+#   install.sh ./tarnegis_linux --lan    панель по адресу машины, без ключа
 set -euo pipefail
 
-BIN="./ssh_tunnel_linux"
+BIN="./tarnegis_linux"
 LAN=0
 for arg in "$@"; do
   case "$arg" in
@@ -21,14 +21,14 @@ if [ ! -f "$BIN" ]; then
 fi
 
 echo "Копирую в /usr/local/bin (нужен sudo)..."
-sudo install -m 755 "$BIN" /usr/local/bin/ssh_tunnel_linux
+sudo install -m 755 "$BIN" /usr/local/bin/tarnegis_linux
 
 echo "Готовлю службу для пользователя $USER..."
 mkdir -p ~/.config/systemd/user
-install -m 644 "$(dirname "$0")/ssh_tunnel.service" ~/.config/systemd/user/ssh_tunnel.service
+install -m 644 "$(dirname "$0")/tarnegis.service" ~/.config/systemd/user/tarnegis.service
 if [ "$LAN" = 1 ]; then
-  sed -i 's|^ExecStart=.*|ExecStart=/usr/local/bin/ssh_tunnel_linux -web -web-lan|' \
-    ~/.config/systemd/user/ssh_tunnel.service
+  sed -i 's|^ExecStart=.*|ExecStart=/usr/local/bin/tarnegis_linux -web -web-lan|' \
+    ~/.config/systemd/user/tarnegis.service
 fi
 systemctl --user daemon-reload
 
@@ -38,7 +38,7 @@ if [ "$LAN" = 1 ]; then
        http://${IP:-АДРЕС_МАШИНЫ}:47821"
 else
   WEB_STEP="Адрес веб-интерфейса (с ключом) появится в журнале:
-       journalctl --user -u ssh_tunnel -n 20"
+       journalctl --user -u tarnegis -n 20"
 fi
 
 cat <<MSG
@@ -46,10 +46,10 @@ cat <<MSG
 Готово. Дальше:
 
   1. Задай сервер (один раз):
-       ssh_tunnel_linux -host ТВОЙ_СЕРВЕР -user root -save
+       tarnegis_linux -host ТВОЙ_СЕРВЕР -user root -save
 
   2. Включи службу:
-       systemctl --user enable --now ssh_tunnel
+       systemctl --user enable --now tarnegis
 
   3. $WEB_STEP
 

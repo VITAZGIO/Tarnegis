@@ -44,6 +44,11 @@ type BootControl interface {
 
 var bootControl BootControl
 
+// MigrateAutostart переносит автозапуск со старого имени программы
+// (ssh_tunnel) на новое (Tarnegis, ТЗ 74): запись в реестре на Windows,
+// пользовательская служба systemd на Linux. Вызывать при запуске.
+func MigrateAutostart() { platformMigrateBoot() }
+
 // SetBootControl подменяет автозапуск. Вызывать до запуска интерфейса.
 func SetBootControl(c BootControl) { bootControl = c }
 

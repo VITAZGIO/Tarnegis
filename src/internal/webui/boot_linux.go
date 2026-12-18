@@ -16,9 +16,54 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+
+	"sshtunnel/internal/updater"
 )
 
-const unitName = "ssh_tunnel.service"
+const unitName = "tarnegis.service"
+
+// oldUnitName — имя службы до ТЗ 74 (этап 3); её переносит MigrateAutostart.
+const oldUnitName = "ssh_tunnel.service"
+
+// platformMigrateBoot — служба ssh_tunnel.service → tarnegis.service: тот же
+// файл под новым именем, включена новая вместо старой. Файл старой
+// убирается, только когда программа работает не в ней: в своей службе
+// обновление перезапускает именно её (updater.Install), и без файла
+// перезапуск бы не прошёл. Тогда старая просто выключена и уйдёт при
+// следующем запуске — уже из новой службы.
+func platformMigrateBoot() {
+	if !haveSystemd() {
+		return
+	}
+	oldP, err1 := unitPathFor(oldUnitName)
+	newP, err2 := unitPathFor(unitName)
+	if err1 != nil || err2 != nil {
+		return
+	}
+	data, err := os.ReadFile(oldP)
+	if err != nil {
+		return
+	}
+	enabled := func(u string) bool {
+		return strings.TrimSpace(output("systemctl", "--user", "is-enabled", u)) == "enabled"
+	}
+	if _, err := os.Stat(newP); err != nil {
+		if os.WriteFile(newP, data, 0o644) != nil {
+			return
+		}
+		_ = run("systemctl", "--user", "daemon-reload")
+		if enabled(oldUnitName) && run("systemctl", "--user", "enable", unitName) == nil {
+			_ = run("systemctl", "--user", "disable", oldUnitName)
+		}
+	} else if enabled(oldUnitName) && enabled(unitName) {
+		_ = run("systemctl", "--user", "disable", oldUnitName)
+	}
+	if updater.OwnUnit() != oldUnitName && !enabled(oldUnitName) {
+		if os.Remove(oldP) == nil {
+			_ = run("systemctl", "--user", "daemon-reload")
+		}
+	}
+}
 
 func platformBootSupported() bool { return haveSystemd() }
 
@@ -124,15 +169,17 @@ func quoteIfNeeded(s string) string {
 	return s
 }
 
-func unitPath() (string, error) {
+func unitPath() (string, error) { return unitPathFor(unitName) }
+
+func unitPathFor(name string) (string, error) {
 	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "systemd", "user", unitName), nil
+		return filepath.Join(x, "systemd", "user", name), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "systemd", "user", unitName), nil
+	return filepath.Join(home, ".config", "systemd", "user", name), nil
 }
 
 func username() string {

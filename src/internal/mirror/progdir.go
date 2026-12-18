@@ -36,29 +36,47 @@ var programDirFn = func() string {
 }
 
 // programDirFor — папка программы для системы goos: Linux — /DATA/AppData/
-// ssh_tunnel, если есть /DATA/AppData, иначе ~/ssh_tunnel; Windows —
-// %USERPROFILE%\ssh_tunnel; Android — ssh_tunnel в корне общей памяти
+// Tarnegis, если есть /DATA/AppData, иначе ~/Tarnegis; Windows —
+// %USERPROFILE%\Tarnegis; Android — Tarnegis в корне общей памяти
 // (особой папки для новых зеркальных папок там не было: они шли в корень).
 // "" — домашней папки нет.
+//
+// До ТЗ 74 (этап 3) папка звалась ssh_tunnel. Если она уже есть, остаётся
+// она: в ней файлы зеркальных папок, их пути записаны в настройках и на
+// других устройствах, ярлыки и привычки человека ведут туда же. Переносить
+// чужие файлы ради имени — риск без пользы; новое имя — новым установкам.
 func programDirFor(goos, home string, isDir func(string) bool) string {
-	const name = "ssh_tunnel"
+	var parent string
+	join := func(a, b string) string { return path.Join(a, b) }
 	switch goos {
 	case "android":
-		return androidRoot + "/" + name
+		parent = androidRoot
 	case "windows":
 		if home == "" {
 			return ""
 		}
-		return strings.TrimRight(home, `\/`) + `\` + name
+		parent = strings.TrimRight(home, `\/`)
+		join = func(a, b string) string { return a + `\` + b }
+	default:
+		if isDir(casaAppData) {
+			parent = casaAppData
+		} else if home == "" {
+			return ""
+		} else {
+			parent = home
+		}
 	}
-	if isDir(casaAppData) {
-		return casaAppData + "/" + name
+	if old := join(parent, oldProgramDirName); isDir(old) {
+		return old
 	}
-	if home == "" {
-		return ""
-	}
-	return path.Join(home, name)
+	return join(parent, programDirName)
 }
+
+// Имя папки программы: нынешнее и до ТЗ 74.
+const (
+	programDirName    = "Tarnegis"
+	oldProgramDirName = "ssh_tunnel"
+)
 
 // newFolderPath — куда по умолчанию положить новую зеркальную папку name:
 // <папка программы>/mirrored_folders/<name>. "" — папки программы нет.

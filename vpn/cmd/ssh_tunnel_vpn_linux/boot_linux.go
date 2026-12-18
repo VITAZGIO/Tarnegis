@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"os/user"
 	"strings"
+
+	"sshtunnel/internal/updater"
 )
 
 // Автозапуск VPN-версии на Linux — системная служба systemd. Обычной версии
@@ -18,9 +20,47 @@ import (
 // домашней папки пользователя, под root — из /root.
 
 const (
-	vpnUnitName = "ssh_tunnel_vpn.service"
+	vpnUnitName = "tarnegis_vpn.service"
 	vpnUnitPath = "/etc/systemd/system/" + vpnUnitName
+	// Служба до ТЗ 74 (этап 3) — переносит migrateSystemUnit.
+	oldVPNUnitName = "ssh_tunnel_vpn.service"
+	oldVPNUnitPath = "/etc/systemd/system/" + oldVPNUnitName
 )
+
+// migrateSystemUnit — ssh_tunnel_vpn.service → tarnegis_vpn.service: тот же
+// файл под новым именем, включена новая вместо старой. Файл старой
+// убирается, только когда программа работает не в ней: обновление
+// перезапускает свою службу (updater.Install), без файла перезапуск не
+// прошёл бы. Тогда старая лишь выключена и уйдёт при следующем запуске.
+func migrateSystemUnit() {
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return
+	}
+	data, err := os.ReadFile(oldVPNUnitPath)
+	if err != nil {
+		return
+	}
+	enabled := func(u string) bool {
+		out, _ := exec.Command("systemctl", "is-enabled", u).Output()
+		return strings.TrimSpace(string(out)) == "enabled"
+	}
+	if _, err := os.Stat(vpnUnitPath); err != nil {
+		if os.WriteFile(vpnUnitPath, data, 0o644) != nil {
+			return
+		}
+		_ = systemctl("daemon-reload")
+		if enabled(oldVPNUnitName) && systemctl("enable", vpnUnitName) == nil {
+			_ = systemctl("disable", oldVPNUnitName)
+		}
+	} else if enabled(oldVPNUnitName) && enabled(vpnUnitName) {
+		_ = systemctl("disable", oldVPNUnitName)
+	}
+	if updater.OwnUnit() != oldVPNUnitName && !enabled(oldVPNUnitName) {
+		if os.Remove(oldVPNUnitPath) == nil {
+			_ = systemctl("daemon-reload")
+		}
+	}
+}
 
 type systemBoot struct {
 	webFlags []string
@@ -56,7 +96,7 @@ func (b systemBoot) Set(enable bool) error {
 	// Только enable, без --now: адаптер и порт панели сейчас держит этот
 	// процесс, вторая копия рядом не поднялась бы. Служба запустится при
 	// следующей загрузке — или сразу, если закрыть программу и выполнить
-	// systemctl start ssh_tunnel_vpn.
+	// systemctl start tarnegis_vpn.
 	return systemctl("enable", vpnUnitName)
 }
 

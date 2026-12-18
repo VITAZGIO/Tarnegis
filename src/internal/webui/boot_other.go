@@ -10,3 +10,4 @@ func platformBootLinger() bool                                           { retur
 func platformUnitPath() string                                           { return "" }
 func platformBootProblem() string                                        { return "" }
 func platformSetBoot(enable bool, password string, flags []string) error { return nil }
+func platformMigrateBoot()                                               {}

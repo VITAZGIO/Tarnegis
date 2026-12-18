@@ -15,52 +15,30 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/windows/registry"
-
+	"sshtunnel/internal/runkey"
 	"sshtunnel/internal/vpnsvc"
 )
 
-const runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
-const runValueName = "ssh_tunnel"
-
-// Сюда Диспетчер задач (вкладка «Автозагрузка») пишет, включена ли запись:
-// первый байт нечётный — выключена, и Windows её молча пропускает.
-const startupApprovedPath = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
+// Запись автозагрузки — internal/runkey (Tarnegis; до ТЗ 74 — ssh_tunnel,
+// переносится сама).
 
 func platformBootSupported() bool { return true }
+
+// platformMigrateBoot — запись автозагрузки ssh_tunnel → Tarnegis.
+func platformMigrateBoot() { runkey.Migrate() }
 
 var errVPNInstalled = errors.New("на этом компьютере стоит VPN-версия Tarnegis: автозапуск — у неё (служба). " +
 	"Прокси-версию в автозагрузку не ставлю, чтобы при входе не запускалась не та программа. " +
 	"Открой VPN-версию или сначала сними в ней галочку «Запускать при старте системы»")
 
-// runEntryExe — путь к программе из записи автозагрузки (в кавычках или без,
-// с ключами или без).
-func runEntryExe(cmd string) string {
-	cmd = strings.TrimSpace(cmd)
-	if strings.HasPrefix(cmd, `"`) {
-		if end := strings.Index(cmd[1:], `"`); end >= 0 {
-			return cmd[1 : end+1]
-		}
-		return strings.Trim(cmd, `"`)
-	}
-	if i := strings.IndexByte(cmd, ' '); i > 0 {
-		return cmd[:i]
-	}
-	return cmd
-}
-
 // runEntry — путь из нашей записи автозагрузки; ok=false — записи нет.
 func runEntry() (exe string, ok bool) {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE)
-	if err != nil {
+	runkey.Migrate()
+	cmd, ok := runkey.Get()
+	if !ok {
 		return "", false
 	}
-	defer k.Close()
-	v, _, err := k.GetStringValue(runValueName)
-	if err != nil {
-		return "", false
-	}
-	return runEntryExe(v), true
+	return runkey.ExeOf(cmd), true
 }
 
 func isSelf(exe string) bool {
@@ -68,15 +46,7 @@ func isSelf(exe string) bool {
 	return err == nil && strings.EqualFold(filepath.Clean(exe), filepath.Clean(self))
 }
 
-func disabledInTaskManager() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, startupApprovedPath, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	b, _, err := k.GetBinaryValue(runValueName)
-	return err == nil && len(b) > 0 && b[0]&1 == 1
-}
+func disabledInTaskManager() bool { return runkey.DisabledInTaskManager() }
 
 // platformBootEnabled — запись есть и запускает именно эту программу. Запись,
 // оставшаяся от другой копии (VPN-версия, старый файл в «Загрузках»), не в
@@ -121,20 +91,14 @@ func platformUnitPath() string { return "" }
 // пользователя на собственный HKCU и так хватает.
 func platformSetBoot(enable bool, _ string, _ []string) error {
 	if !enable {
-		k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
-		if err != nil {
-			return fmt.Errorf("не удалось открыть раздел автозагрузки в реестре: %w", err)
-		}
-		defer k.Close()
-		if err := k.DeleteValue(runValueName); err != nil && err != registry.ErrNotExist {
+		if err := runkey.Delete(); err != nil {
 			return fmt.Errorf("не удалось выключить автозапуск: %w", err)
 		}
 		return nil
 	}
-
-	// Запись автозагрузки у прокси- и VPN-версии одна (ssh_tunnel): прокси-
-	// версия поверх VPN-версии затёрла бы её окно, и при входе запускалась
-	// бы не та программа (случай 15.12, ТЗ 74).
+	// Запись автозагрузки у прокси- и VPN-версии одна: прокси-версия поверх
+	// VPN-версии затёрла бы её окно, и при входе запускалась бы не та
+	// программа (случай 15.12, ТЗ 74).
 	if vpnsvc.Check().Installed {
 		return errVPNInstalled
 	}
@@ -142,19 +106,11 @@ func platformSetBoot(enable bool, _ string, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("не могу определить путь к самой программе: %w", err)
 	}
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
-	if err != nil {
-		return fmt.Errorf("не удалось открыть раздел автозагрузки в реестре: %w", err)
-	}
-	defer k.Close()
-	if err := k.SetStringValue(runValueName, `"`+exe+`"`); err != nil {
+	if err := runkey.Set(`"` + exe + `"`); err != nil {
 		return fmt.Errorf("не удалось включить автозапуск: %w", err)
 	}
 	// Если запись когда-то выключили в Диспетчере задач, Windows так и будет
 	// её пропускать. Галочку здесь ставят, чтобы запускалось, — снимаем запрет.
-	if a, err := registry.OpenKey(registry.CURRENT_USER, startupApprovedPath, registry.SET_VALUE); err == nil {
-		_ = a.DeleteValue(runValueName)
-		a.Close()
-	}
+	runkey.ClearTaskManagerBlock()
 	return nil
 }

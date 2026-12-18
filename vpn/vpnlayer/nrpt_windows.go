@@ -35,8 +35,8 @@ func setMeshDNSRule() error {
 		k.SetStringsValue("Name", []string{".mesh"}),
 		k.SetStringValue("GenericDNSServers", dnsAddr.String()),
 		k.SetDWordValue("ConfigOptions", nrptGenericDNS),
-		k.SetStringValue("Comment", "ssh_tunnel VPN: сеть устройств"),
-		k.SetStringValue("DisplayName", "ssh_tunnel .mesh"),
+		k.SetStringValue("Comment", "Tarnegis VPN: сеть устройств"),
+		k.SetStringValue("DisplayName", "Tarnegis .mesh"),
 		k.SetStringValue("IPSECCARestriction", ""),
 	)
 }

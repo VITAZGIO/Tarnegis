@@ -64,7 +64,7 @@ func runWindow(url string, tray bool, o nativeui.Options) {
 	if !nativeui.WebView2Installed() {
 		fatal("Не найден компонент WebView2, на котором рисуется окно.\n\n" +
 			"Поставь «Microsoft Edge WebView2 Runtime» с сайта Microsoft\n" +
-			"или запусти так: ssh_tunnel_vpn.exe -nowindow")
+			"или запусти так: tarnegis_vpn.exe -nowindow")
 	}
 	phonelink.Notify = nativeui.Notify // уведомления с телефона — у часов
 	o.Title, o.URL, o.Width, o.Height = windowTitle, url, 420, 700

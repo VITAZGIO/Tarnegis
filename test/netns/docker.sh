@@ -8,6 +8,8 @@ source "$(dirname "$0")/lab.sh"
 
 BIN="$LAB/ssh_tunnel_vpn_linux"
 CFG="$LAB/cfg-c"
+DIR="$CFG/tarnegis"    # папка настроек; прежняя $CFG/ssh_tunnel — ссылка сюда
+OLD="$CFG/ssh_tunnel"
 SOCK=/run/docker-lab.sock
 IMG=busybox:1.36
 TOK=""
@@ -61,11 +63,11 @@ HOST_RESOLV=$(host_resolv)
 host_resolv_same() { [ "$(host_resolv)" = "$HOST_RESOLV" ]; }
 
 start_client() {
-  rm -f "$CFG/ssh_tunnel/api.json"
+  rm -f "$DIR/api.json"
   in_c env XDG_CONFIG_HOME="$CFG" DOCKER_HOST="unix://$SOCK" "$BIN" -web -web-listen 127.0.0.1:47800 \
     >> "$LAB/client-c.log" 2>&1 &
-  eventually 20 test -s "$CFG/ssh_tunnel/api.json"
-  TOK=$(jq -r .token "$CFG/ssh_tunnel/api.json")
+  eventually 20 test -s "$DIR/api.json"
+  TOK=$(jq -r .token "$DIR/api.json")
 }
 stop_client() { # TERM или KILL
   local p
@@ -146,10 +148,22 @@ rm -rf "$CFG"
 prepare_etc_c
 in_c env XDG_CONFIG_HOME="$CFG" "$BIN" -host 203.0.113.20 -user tunlab -key "$LAB/key" -filter all \
   -direct 192.0.2.81,.d.test-lab.net -save
-jq '.profiles[].meshEnabled=true | .profiles[].meshKey="lab-mesh-key-0123456789abcdef"' \
-  "$CFG/ssh_tunnel/config.json" > "$CFG/c.json" && mv "$CFG/c.json" "$CFG/ssh_tunnel/config.json"
-echo "203.0.113.20 $(cut -d' ' -f1,2 "$LAB/b_host.pub")" > "$CFG/ssh_tunnel/known_hosts"
+# Стенд — установка прежней версии: настройки и ключ в ~/.config/ssh_tunnel,
+# путь к ключу в config.json целиком. Программа должна переехать сама.
+test -d "$DIR" && test ! -e "$OLD"
+mv "$DIR" "$OLD"
+cp "$LAB/key" "$OLD/lab_key"
+jq --arg k "$OLD/lab_key" '.profiles[].meshEnabled=true | .profiles[].meshKey="lab-mesh-key-0123456789abcdef"
+  | (.. | objects | select(has("keyPath")) | .keyPath) |= $k' \
+  "$OLD/config.json" > "$CFG/c.json" && mv "$CFG/c.json" "$OLD/config.json"
+echo "203.0.113.20 $(cut -d' ' -f1,2 "$LAB/b_host.pub")" > "$OLD/known_hosts"
 start_client
+moved() { test -d "$DIR" && test ! -L "$DIR" && test -L "$OLD" && [ "$(readlink -f "$OLD")" = "$(readlink -f "$DIR")" ]; }
+check "старая папка настроек переехала в tarnegis, на старом месте ссылка" moved
+check "known_hosts и ключ переехали" test -s "$DIR/known_hosts" -a -s "$DIR/lab_key"
+check "путь к ключу в config.json — новая папка" grep -q "$DIR/lab_key" "$DIR/config.json"
+check "в config.json не осталось старой папки" sh -c '! grep -q "$0/" "$1"' "$OLD" "$DIR/config.json"
+check "старый путь читает новые файлы" test -s "$OLD/config.json"
 api /api/addons '{"op":"add","id":"docker"}' >/dev/null
 api /api/state '{"tunnel":true,"mesh":true}' >/dev/null
 tunnel_on || { echo "::error::туннель не поднялся"; api /api/state; tail -n 60 "$LAB/client-c.log"; exit 1; }

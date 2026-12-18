@@ -47,29 +47,57 @@ func runService(profile, appdata string) {
 		// успела остановиться, первый net start не проходит — и раньше служба
 		// так и оставалась выключенной («служба ещё не записала свой адрес»
 		// в окне): пробуем запустить ещё дважды.
-		n := winsvc.Name
+		n := winsvc.CurrentName()
 		cmd := exec.Command("cmd", "/c", "ping -n 3 127.0.0.1 >nul & net stop "+n+
 			" & net start "+n+" || (ping -n 6 127.0.0.1 >nul & net start "+n+")"+
 			" || (ping -n 16 127.0.0.1 >nul & net start "+n+")")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 		return cmd.Start()
 	}
-	if err := svc.Run(winsvc.Name, &service{}); err != nil {
+	if err := svc.Run(winsvc.CurrentName(), &service{profile: profile, appdata: appdata}); err != nil {
 		fmt.Fprintln(os.Stderr, "служба:", err)
 		os.Exit(1)
 	}
 }
 
-type service struct{}
+// service — ядро службой Windows. profile и appdata — папки пользователя
+// из строки запуска: с ними переезжает служба под прежним именем (ТЗ 74).
+type service struct{ profile, appdata string }
 
-func (*service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+func (sv *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	t0 := time.Now()
 
 	dir := config.Dir()
 	// Журнал — с самого начала и с временем: окно пишет свою сторону в
 	// window.log, по двум файлам видно, кто кого ждал (ТЗ 32).
-	writeServiceLog(dir, fmt.Sprintf("старт службы, PID %d, версия %s", os.Getpid(), updater.Version))
+	writeServiceLog(dir, fmt.Sprintf("старт службы %s, PID %d, версия %s", winsvc.CurrentName(), os.Getpid(), updater.Version))
+
+	// Служба под прежним именем (ssh_tunnel_vpn) — ставим новую (tarnegis_vpn)
+	// и передаём ей работу; ядро здесь не поднимаем: адаптер один на
+	// компьютер, а через несколько секунд эту службу остановят (ТЗ 74).
+	if winsvc.NeedsMigration() {
+		if err := winsvc.MigrateFromOld(sv.profile, sv.appdata); err != nil {
+			writeServiceLog(dir, "переезд на службу "+winsvc.Name+" не удался, работаю как прежде: "+err.Error())
+		} else {
+			writeServiceLog(dir, "переезд: поставлена служба "+winsvc.Name+" в "+winsvc.InstallDir()+", эта остановится")
+			status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+			for c := range req {
+				switch c.Cmd {
+				case svc.Interrogate:
+					status <- c.CurrentStatus
+				case svc.Stop, svc.Shutdown:
+					status <- svc.Status{State: svc.StopPending}
+					writeServiceLog(dir, "прежняя служба остановлена — работу ведёт "+winsvc.Name)
+					return false, 0
+				}
+			}
+			return false, 0
+		}
+	} else {
+		// Прежняя папка в Program Files больше не нужна.
+		go winsvc.RemoveOldInstallDir()
+	}
 	e, err := newEngine()
 	if err != nil {
 		writeServiceLog(dir, "не запустился интерфейс: "+err.Error())

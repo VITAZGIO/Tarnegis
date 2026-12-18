@@ -126,6 +126,9 @@ func runClient(tray, noWindow bool) {
 // serviceReady — служба ответила: всё, что окну нужно от неё.
 func (c *client) serviceReady(ep winsvc.Endpoint, dir string) {
 	c.offerServiceUpdate(ep)
+	// После переезда службы (ТЗ 74, этап 3) запись автозагрузки ведёт в
+	// прежнюю папку Program Files — направляем на файл службы.
+	winsvc.FixGUIAutostart()
 	webui.SetBootControl(clientBoot{})
 	// Общий буфер (ТЗ 5): служба под SYSTEM буфера пользователя не видит —
 	// за ним следит окно и говорит со службой через её API.
@@ -452,7 +455,7 @@ func (c *client) readEvents(ep winsvc.Endpoint) {
 // иначе скачанное обновление так и не заработало бы.
 func (c *client) offerServiceUpdate(ep winsvc.Endpoint) {
 	self, err := os.Executable()
-	if err != nil || winsvc.SamePath(self, winsvc.InstalledExe()) {
+	if err != nil || winsvc.SamePath(self, winsvc.ServiceExe()) {
 		return
 	}
 	if updater.Version == "dev" || ep.Version == updater.Version {
@@ -512,7 +515,7 @@ func (c *client) watchUpgrade(dir string) {
 		}
 		// Окно запущено из своей папки (не из Program Files) — обновляем и
 		// этот файл: копия службы уже новая. Не вышло — новое окно из Program Files.
-		run := winsvc.InstalledExe()
+		run := winsvc.ServiceExe()
 		if self, err := os.Executable(); err == nil && !winsvc.SamePath(self, run) {
 			if copyOver(run, self) == nil {
 				run = self

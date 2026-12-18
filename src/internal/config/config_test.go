@@ -208,7 +208,7 @@ func TestDirБезHOME(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	d := Dir()
-	if !filepath.IsAbs(d) || d == filepath.Join("/", ".config", "ssh_tunnel") {
+	if !filepath.IsAbs(d) || d == filepath.Join("/", ".config", DirName()) {
 		t.Fatalf("папка настроек без HOME: %q", d)
 	}
 }
