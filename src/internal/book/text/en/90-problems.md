@@ -59,6 +59,16 @@ start or it is stopped. Press **Reinstall** and confirm the Windows prompt:
 the service is set up again from the VPN version file (the proxy version finds
 it next to itself or in Downloads, or downloads it).
 
+## "No administrator rights"
+
+The VPN version on an account without administrator rights (a work PC, for
+example) cannot create the VPN adapter and works as the proxy version: the
+tunnel and the device network go through the proxy, the clipboard, folders and
+the rest work as usual. If you have an administrator password, press **Restart
+as administrator**: your settings stay yours. To stop the prompt on every
+start, an administrator can tick "Start at system boot" once — then the
+service does the work.
+
 ## The device network is online but RDP does not connect
 
 This happens in the proxy version: it has no VPN adapter, so only what goes

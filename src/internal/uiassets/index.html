@@ -8009,6 +8009,12 @@ Object.assign(I18N.ru, {
   svc_src_file:'Файл для установки: ',
   svc_src_download:'Файла VPN-версии на компьютере нет — скачаю последний релиз с GitHub.',
   svc_fix_failed:'Не вышло: ',
+  svc_admin_title:'Нет прав администратора',
+  svc_admin_text:'Запустите от имени администратора — будет полный функционал (VPN, RDP и все программы через сеть устройств). Сейчас программа работает как прокси-версия.',
+  svc_admin_btn:'Перезапустить с правами администратора',
+  svc_admin_wait:'Подтверди запрос Windows…',
+  mesh_reach_proxy_admin:'Без прав администратора: входящие с других устройств и браузер (через прокси) работают. RDP и программы без прокси до устройств не дойдут — запустите программу от имени администратора.',
+  mesh_reach_proxy_off_admin:'Без прав администратора, системный прокси выключен: работают только входящие с других устройств. Браузер *.mesh не откроет, RDP и другие программы до устройств не дойдут. Включи обход или запусти программу от имени администратора.',
   mesh_reach_proxy:'Прокси-версия: входящие с других устройств и браузер (через прокси) работают. RDP и программы без прокси до устройств не дойдут — для них нужна VPN-версия.',
   mesh_reach_proxy_off:'Прокси-версия, системный прокси выключен: работают только входящие с других устройств. Браузер *.mesh не откроет, RDP и другие программы до устройств не дойдут. Включи обход (тогда браузер пойдёт через прокси) или поставь VPN-версию.',
 });
@@ -8026,6 +8032,12 @@ Object.assign(I18N.en, {
   svc_src_file:'Install from: ',
   svc_src_download:'There is no VPN version file on this computer — the latest release will be downloaded from GitHub.',
   svc_fix_failed:'Failed: ',
+  svc_admin_title:'No administrator rights',
+  svc_admin_text:'Run as administrator to get everything (VPN, RDP and every program through the device network). Right now the program works as the proxy version.',
+  svc_admin_btn:'Restart as administrator',
+  svc_admin_wait:'Confirm the Windows prompt…',
+  mesh_reach_proxy_admin:'No administrator rights: incoming connections from other devices and the browser (through the proxy) work. RDP and programs without a proxy will not reach the devices — run the program as administrator.',
+  mesh_reach_proxy_off_admin:'No administrator rights, the system proxy is off: only incoming connections from other devices work. The browser will not open *.mesh, RDP and other programs will not reach the devices. Turn bypass on or run the program as administrator.',
   mesh_reach_proxy:'Proxy version: incoming connections from other devices and the browser (through the proxy) work. RDP and programs without a proxy will not reach the devices — they need the VPN version.',
   mesh_reach_proxy_off:'Proxy version, the system proxy is off: only incoming connections from other devices work. The browser will not open *.mesh, RDP and other programs will not reach the devices. Turn bypass on (then the browser goes through the proxy) or install the VPN version.',
 });
@@ -8043,6 +8055,19 @@ async function pollVPNService(){
 function renderVPNService(v){
   const box = $('svcBanner');
   const proxy = v.build === 'proxy';
+  // VPN-версия без прав и без службы работает как прокси-версия (ТЗ 74,
+  // этап 2) — плашка с перезапуском с правами.
+  if(v.needAdmin){
+    box.hidden = false;
+    $('svcTitle').textContent = tr('svc_admin_title');
+    $('svcText').textContent = tr('svc_admin_text');
+    $('svcFix').hidden = false;
+    $('svcFix').textContent = tr('svc_admin_btn');
+    $('svcFix').disabled = false;
+    $('svcOpen').hidden = true;
+    $('svcNote').textContent = v.lastError ? tr('svc_fix_failed') + v.lastError : '';
+    return;
+  }
   // VPN-версия без службы (ядро в окне) и исправная служба — показывать
   // нечего. Прокси-версия рядом со службой — показывает всегда.
   if(!v.supported || !v.installed || (!proxy && !v.problem)){ box.hidden = true; return; }
@@ -8074,7 +8099,13 @@ async function vpnServiceOp(op){
   if(r && r.error) $('svcNote').textContent = tr('svc_fix_failed') + r.error;
   $('svcFix').disabled = false;
 }
-$('svcFix').onclick = () => vpnServiceOp('repair');
+$('svcFix').onclick = () => {
+  if(svcLast && svcLast.needAdmin){
+    $('svcNote').textContent = tr('svc_admin_wait');
+    return vpnServiceOp('elevate');
+  }
+  vpnServiceOp('repair');
+};
 $('svcOpen').onclick = () => vpnServiceOp('open');
 pollVPNService();
 setInterval(pollVPNService, 10000);
@@ -8083,7 +8114,9 @@ setInterval(pollVPNService, 10000);
 // адаптера нет. Строка говорит, что на деле работает (reach от программы).
 function renderMeshReach(st, meshOn){
   const el = $('meshReach');
-  const key = meshOn && st.reach && st.reach !== 'vpn' ? 'mesh_reach_' + st.reach.replace('-', '_') : '';
+  let key = meshOn && st.reach && st.reach !== 'vpn' ? 'mesh_reach_' + st.reach.replace('-', '_') : '';
+  // VPN-версия без прав: «нужна VPN-версия» неверно — нужны права.
+  if(key && svcLast && svcLast.needAdmin) key += '_admin';
   el.hidden = !key;
   el.textContent = key ? tr(key) : '';
   // На главной — подсказкой у плитки устройств, без своей разметки.

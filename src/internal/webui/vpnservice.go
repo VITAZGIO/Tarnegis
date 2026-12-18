@@ -35,6 +35,10 @@ type vpnServiceState struct {
 	// Source — каким файлом будет переустановка ("" — скачается последний
 	// релиз). Только для прокси-версии.
 	Source string `json:"source,omitempty"`
+	// NeedAdmin — VPN-версия запущена без прав администратора и без службы
+	// и работает как прокси-версия (ТЗ 74, этап 2): плашка «Запустите от
+	// имени администратора…», POST {"op":"elevate"} — перезапуск с правами.
+	NeedAdmin bool `json:"needAdmin,omitempty"`
 }
 
 var vpnRepair struct {
@@ -47,12 +51,20 @@ var vpnRepair struct {
 // (одновременно работает одна копия программы). Ставит main прокси-версии.
 var openVPN func() error
 
+// elevate — перезапуск VPN-версии с правами администратора (окно UAC); не
+// nil — она работает без прав, как прокси-версия. Ставит main VPN-версии.
+var elevate func() error
+
+// SetNeedAdmin — VPN-версия работает без прав администратора; f перезапускает
+// её с правами. Вызывать до запуска интерфейса.
+func SetNeedAdmin(f func() error) { elevate = f }
+
 // SetOpenVPN — что делать по «Открыть VPN-версию» и после удачной
 // переустановки службы в прокси-версии. Вызывать до запуска интерфейса.
 func SetOpenVPN(f func() error) { openVPN = f }
 
 func currentVPNService() vpnServiceState {
-	st := vpnServiceState{Health: vpnsvc.Check(), Build: "proxy", Supported: runtime.GOOS == "windows"}
+	st := vpnServiceState{Health: vpnsvc.Check(), Build: "proxy", Supported: runtime.GOOS == "windows", NeedAdmin: elevate != nil}
 	if updater.VPN {
 		st.Build = "vpn"
 	} else if st.Supported && st.Installed {
@@ -66,7 +78,8 @@ func currentVPNService() vpnServiceState {
 
 // handleVPNService — GET: состояние службы; POST {"op":"repair"} —
 // переустановить (одно окно UAC), {"op":"open"} — открыть окно VPN-версии
-// (только прокси-версия).
+// (только прокси-версия), {"op":"elevate"} — VPN-версия без прав:
+// перезапуститься с правами администратора.
 func (s *Server) handleVPNService(w http.ResponseWriter, r *http.Request) { HandleVPNService(w, r) }
 
 // HandleVPNService — то же без сервера: для окна VPN-версии, у которого ядро
@@ -89,8 +102,14 @@ func HandleVPNService(w http.ResponseWriter, r *http.Request) {
 		err = repairVPNService()
 	case "open":
 		err = openVPNWindow()
+	case "elevate":
+		if elevate == nil {
+			err = errors.New("права администратора у программы уже есть")
+		} else {
+			err = elevate()
+		}
 	default:
-		err = errors.New(`op: "repair" или "open"`)
+		err = errors.New(`op: "repair", "open" или "elevate"`)
 	}
 	if err != nil {
 		writeJSON(w, map[string]any{"error": err.Error(), "state": currentVPNService()})

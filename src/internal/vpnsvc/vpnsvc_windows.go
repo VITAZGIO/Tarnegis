@@ -172,7 +172,16 @@ func Repair(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	code, err := RunElevated(src, []string{"-install-service"}, true)
+	// Папки этого пользователя: на обычной учётке права даёт чужой
+	// администратор своим паролем, и служба иначе взяла бы его настройки.
+	args := []string{"-install-service"}
+	if p := os.Getenv("USERPROFILE"); p != "" {
+		args = append(args, "-profile", p)
+	}
+	if p := os.Getenv("APPDATA"); p != "" {
+		args = append(args, "-appdata", p)
+	}
+	code, err := RunElevated(src, args, true)
 	if err != nil {
 		return src, err
 	}

@@ -288,7 +288,7 @@ func (c *client) restartService() {
 	self, err := os.Executable()
 	code := 0
 	if err == nil {
-		code, err = winsvc.RunElevated(self, []string{op}, true)
+		code, err = winsvc.RunElevated(self, append([]string{op}, userDirArgs()...), true)
 	}
 	res := ""
 	if err != nil {
@@ -464,7 +464,7 @@ func (c *client) offerServiceUpdate(ep winsvc.Endpoint) {
 	if showMessage(msg, mbYesNo|mbIconQuestion) != idYes {
 		return
 	}
-	code, err := winsvc.RunElevated(self, []string{"-install-service"}, true)
+	code, err := winsvc.RunElevated(self, append([]string{"-install-service"}, userDirArgs()...), true)
 	if err != nil || code != 0 {
 		return
 	}
@@ -486,7 +486,7 @@ func (clientBoot) Set(enable bool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := winsvc.RunElevated(self, []string{"-uninstall-service", "-relaunch"}, false); err != nil {
+	if _, err := winsvc.RunElevated(self, append([]string{"-uninstall-service", "-relaunch"}, userDirArgs()...), false); err != nil {
 		return err
 	}
 	// Удаляющая копия откроет окно заново, когда эта выйдет.
