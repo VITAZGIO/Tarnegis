@@ -30,6 +30,9 @@ devices to connect to each other, both cells are needed.
 cell closes access, but the device stays in the list.
 
 **Advanced** — each network has its own board; the network is chosen above it.
+The first one is open when you come in; reorder networks by dragging their
+buttons with the mouse — the order is saved on the server at once (the base
+network is always last).
 On top are the devices of this network. On the left are the same devices, then
 below a line the devices of the networks it sees, and the servers. A network
 without a link does not appear on the board: links are changed in **Networks**.

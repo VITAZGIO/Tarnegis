@@ -58,6 +58,15 @@ func (d *demoBackend) spaceRoutes(h func(string, func(http.ResponseWriter, *http
 		a, err := gridCell(d.access, d.clients, req.From, req.To, req.On)
 		apply(w, spaceChange{access: a}, err)
 	})
+	h("/api/access/order", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Spaces []string `json:"spaces"`
+		}
+		if decodePost(w, r, &req) {
+			a, err := spacesOrder(d.access, req.Spaces)
+			apply(w, spaceChange{access: a}, err)
+		}
+	})
 	h("/api/access/space/move", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ID    string `json:"id"`

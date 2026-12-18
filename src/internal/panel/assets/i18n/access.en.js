@@ -39,6 +39,7 @@ Object.assign(I18N.en, {
   sm_title:'Who can connect to whom',
   sm_table_note:'Top — who connects, left — to whom. Click a cell to close or open access at once, in that direction only.',
   sm_who_whom:'to whom ↓  who →',
+  sm_net_drag:'Drag to reorder networks: the first one opens when you come in',
   sm_servers_d:'Servers of the network, if devices are let in — Networks → “Server in the device network”',
   sm_shared:'One row — devices under one SSH user (one settings file on several machines): the server cannot tell them apart, their rights are shared. These: {list}.',
   sm_n_dev:'{n} dev.',

@@ -24,6 +24,10 @@ the first until you tick it there too. A new network sees only itself at first,
 not even the servers. Internet through the server does not depend on these
 ticks.
 
+A device is moved to another network by the choice in its row or with the
+mouse: grab the row and drop it on another network's card. Everything is saved
+together with **Apply**.
+
 ### Show devices without access
 
 Access from one device to another can be closed on the board — **Access** →

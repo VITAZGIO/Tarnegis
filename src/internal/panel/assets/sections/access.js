@@ -373,22 +373,47 @@ async function smToggle(a, row, st, force){
   await loadAccess();
 }
 
-// smNetTabs — выбор сети над сеткой (продвинутая настройка).
+// smNetTabs — выбор сети над сеткой (продвинутая настройка). ТЗ 75: при
+// входе открыта первая по порядку; порядок меняют перетаскиванием вкладок
+// (базовая всегда последняя), он хранится на сервере (POST /api/access/order).
+let SM_DRAG = null;
 function smNetTabs(lines){
   const box = $('smNets'), names = ACCESS_RAW.spaces || [];
   const nets = ACCESS_RAW.enabled && names.length > 0;
   box.hidden = !nets;
   box.innerHTML = '';
   if (!nets){ SM_NET = null; return; }
-  if (SM_NET === null || (SM_NET && !names.includes(SM_NET))) SM_NET = names.find(n => lines.some(l => smSpaceOf(l.user) === n)) || names[0];
+  if (SM_NET === null || (SM_NET && !names.includes(SM_NET))) SM_NET = names[0];
   names.concat(['']).forEach(n => {
     const b = el('button', n === SM_NET ? 'on' : '', n || ACCESS_RAW.home || t('dev_space_home'));
     b.type = 'button';
     b.setAttribute('aria-pressed', n === SM_NET);
     b.appendChild(el('span', 'n', String(lines.filter(l => smSpaceOf(l.user) === n).length)));
     b.addEventListener('click', () => { SM_NET = n; renderSimple(); });
+    if (n && names.length > 1){
+      b.draggable = true;
+      b.title = t('sm_net_drag');
+      b.addEventListener('dragstart', e => { SM_DRAG = n; b.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n); });
+      b.addEventListener('dragend', () => { SM_DRAG = null; box.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); b.classList.remove('drag'); });
+      b.addEventListener('dragover', e => { if (SM_DRAG && SM_DRAG !== n){ e.preventDefault(); b.classList.add('drop'); } });
+      b.addEventListener('dragleave', () => b.classList.remove('drop'));
+      b.addEventListener('drop', e => { e.preventDefault(); b.classList.remove('drop'); if (SM_DRAG && SM_DRAG !== n) smMoveNet(SM_DRAG, n); });
+    }
     box.appendChild(b);
   });
+}
+// smMoveNet — сеть from встаёт на место сети to; сразу на сервер.
+async function smMoveNet(from, to){
+  const order = (ACCESS_RAW.spaces || []).filter(x => x !== from);
+  const at = (ACCESS_RAW.spaces || []).indexOf(to) > (ACCESS_RAW.spaces || []).indexOf(from) ? order.indexOf(to) + 1 : order.indexOf(to);
+  order.splice(at, 0, from);
+  ACCESS_RAW.spaces = order;
+  renderSimple();
+  const {ok, data} = await api('/api/access/order', {spaces: order});
+  if (!ok) toast(errOf(data), 'err');
+  else if (data.warning) toast(data.warning, 'err');
+  await loadAccess();
+  emitPanel('netsOrder'); // «Сети устройств» — в том же порядке
 }
 
 // smNote — что значит снятая клетка в этой сети и кто может сюда сам.
