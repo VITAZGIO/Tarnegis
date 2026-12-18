@@ -7406,6 +7406,26 @@ function netOfferBar(){
   no.textContent = tr('netupd_offer_no');
   bar.append(txt, yes, no);
   document.body.appendChild(bar);
+  // ТЗ 75: строка не закрывает кнопки внизу главного («Тест скорости»,
+  // «Устройства», «Самопроверка») — стоит над строкой скорости, а пока её
+  // нет — над «Соединений / Каналов SSH». Следит сама: строка скорости
+  // появляется после теста, главный прокручивается к списку устройств.
+  const place = () => {
+    if(bar.hidden || bar.style.display === 'none') return;
+    let bottom = 12;
+    const sp = $('speedRow');
+    const row = sp && !sp.classList.contains('off') ? sp : sp && sp.nextElementSibling;
+    if(current === 'viewMain' && row){
+      const r = row.getBoundingClientRect();
+      if(r.height && r.top > 0 && r.top < innerHeight) bottom = Math.max(12, innerHeight - r.top + 8);
+    }
+    // Без лишней записи: наблюдатель ниже следит и за style.
+    if(bar.style.bottom !== bottom + 'px') bar.style.bottom = bottom + 'px';
+  };
+  setInterval(place, 400);
+  addEventListener('resize', place);
+  $('viewMain').addEventListener('scroll', place, {passive: true});
+  new MutationObserver(place).observe(bar, {attributes: true, attributeFilter: ['hidden', 'style']});
   no.onclick = () => { bar.hidden = true; bar.style.display = 'none'; bar.dataset.later = bar.dataset.v || ''; };
   yes.onclick = async () => {
     const v = bar.dataset.v;

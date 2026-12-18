@@ -892,6 +892,10 @@ class TunnelService : VpnService(), Callbacks {
                 // устройств с тем же ключом и цепочка выхода. Неверная
                 // цепочка — ошибка подключения, а не тихий выход напрямую.
                 tunnel.setProfiles(settings.coreProfilesJson(), prof.id, settings.udpRelayEnabled)
+                // Выбор приложений при сети устройств — у ядра (ТЗ 75), см.
+                // appsByCore. Запоминается до StartCore: ядро берёт его при старте.
+                appsByCore = wantAppsByCore(settings)
+                tunnel.setAppRules(if (appsByCore) settings.filterMode else "", settings.filterApps.joinToString("\n"))
                 tunnel.startCore()
                 // Галочку могли поменять, пока читались настройки.
                 synchronized(profilesLock) { tunnel.setUDPRelay(settings.udpRelayEnabled) }
@@ -1183,6 +1187,12 @@ class TunnelService : VpnService(), Callbacks {
      * Себя в туннель не заводим никогда: соединение с сервером должно идти мимо.
      */
     private fun applyAppFilter(builder: Builder, settings: Settings) {
+        if (appsByCore) {
+            // В интерфейсе все приложения, кроме себя; кого через сервер,
+            // а кого напрямую, решает ядро (SetAppRules).
+            excludeSelf(builder)
+            return
+        }
         val apps = settings.filterApps
         when (settings.filterMode) {
             "only" -> {
@@ -1208,6 +1218,30 @@ class TunnelService : VpnService(), Callbacks {
             else -> excludeSelf(builder)
         }
     }
+
+    /**
+     * Выбор приложений делает ядро, а не система (ТЗ 75).
+     *
+     * Система отбирает приложения для VPN целиком: не выбранное приложение
+     * не видит интерфейса вовсе — ни сервера, ни сети устройств. Одним
+     * VpnService «сеть устройств всем, сервер выбранным» системой не
+     * сделать. Поэтому при настроенной сети устройств в интерфейс пускаются
+     * все приложения, а ядро ведёт через сервер только выбранные (остальные —
+     * напрямую, как без VPN); `*.mesh` и адреса сети устройств — у всех.
+     * Владельца соединения ядро узнаёт через getConnectionOwnerUid — он есть
+     * только с Android 10, на старых выбор остаётся у системы.
+     */
+    private fun wantAppsByCore(settings: Settings): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !settings.meshConfigured()) return false
+        return when (settings.filterMode) {
+            "only" -> settings.filterApps.isNotEmpty()
+            "except" -> settings.filterApps.isNotEmpty()
+            else -> false
+        }
+    }
+
+    /** wantAppsByCore на время подключения: им собран и интерфейс, и ядро. */
+    @Volatile private var appsByCore = false
 
     private fun excludeSelf(builder: Builder) {
         try {

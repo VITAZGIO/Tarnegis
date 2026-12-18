@@ -3,9 +3,10 @@ package tunnel
 // Точка входа для сетевого стека: Android и режим VPN на Windows.
 //
 // Здесь соединение собрано из IP-пакетов, а не пришло от SOCKS или
-// HTTP-прокси. На Android владельца по порту не определить — да и не нужно:
-// какие приложения заворачивать, решает сама система
-// (VpnService.addAllowedApplication). На Windows владелец виден по порту так же,
+// HTTP-прокси. На Android владельца по порту не определить: какие приложения
+// заворачивать, обычно решает сама система (VpnService.addAllowedApplication),
+// а при сети устройств — ядро по владельцу из ConnectivityManager
+// (Config.OwnerRules, ТЗ 75). На Windows владелец виден по порту так же,
 // как у прокси, и правила по программам включаются через
 // Config.TunProcessRules. Правила «локальная сеть напрямую» и «всегда
 // напрямую» действуют всегда: они про адрес назначения, а не про программу.
@@ -43,7 +44,11 @@ func (t *Tunnel) ServeConn(conn net.Conn, target string, byIP bool) {
 	if t.cfg.TunProcessRules && !forced {
 		// Адрес приложения у соединения из стека — его собственный сокет,
 		// поэтому владелец находится по порту так же, как у прокси.
-		proc, pid = lookupProcess(conn)
+		if t.cfg.OwnerRules {
+			proc = t.connOwner(conn)
+		} else {
+			proc, pid = lookupProcess(conn)
+		}
 	}
 
 	// Куда — решает ядро (core.Decide). Исключённая программа, пришедшая на

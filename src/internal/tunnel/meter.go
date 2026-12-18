@@ -40,6 +40,15 @@ func (t *Tunnel) owner(proc string, conn net.Conn) string {
 	if proc != "" || t.cfg.OwnerOf == nil || !traffic.On() {
 		return proc
 	}
+	return t.connOwner(conn)
+}
+
+// connOwner — пакет приложения, открывшего TCP-соединение из стека
+// (Config.OwnerOf); "" — не узнали.
+func (t *Tunnel) connOwner(conn net.Conn) string {
+	if t.cfg.OwnerOf == nil {
+		return ""
+	}
 	// Закрытое приложением соединение стек gVisor отдаёт без адресов (nil):
 	// .String() у nil падал и ронял всё приложение на телефоне.
 	ra, la := conn.RemoteAddr(), conn.LocalAddr()

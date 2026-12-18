@@ -143,6 +143,11 @@ type Tunnel struct {
 	// core.ServerDownError на ПК.
 	localOnly bool
 	serverErr error
+
+	// appMode, appList — выбор приложений, который делает ядро, а не система
+	// (SetAppRules, ТЗ 75); appMode "" — выбор у системы.
+	appMode string
+	appList []string
 }
 
 // NewTunnel создаёт выключенный туннель.
@@ -484,6 +489,12 @@ func (t *Tunnel) StartCore() error {
 	}
 	cfg, cb, gen := t.cfg, t.cb, t.gen
 	cfg.OwnerOf = ownerOf // учёт трафика по приложениям (tools5.go)
+	if t.appMode != "" {
+		// Выбор приложений — у ядра (core.Decide, правило WhyApp): в
+		// интерфейс пущены все, программу узнаём через ConnectivityManager.
+		cfg.Policy = routing.New(routing.Mode(t.appMode), t.appList)
+		cfg.TunProcessRules, cfg.OwnerRules = true, true
+	}
 	// Клиентом сети устройств владеет не пул, а t.meshHost (как App на ПК):
 	// пул только даёт ему путь к серверу.
 	cfg.MeshHost = t.meshHost
@@ -1287,4 +1298,22 @@ func parseIPs(list string) ([]net.IP, error) {
 		return nil, fmt.Errorf("имя не разрешилось")
 	}
 	return out, nil
+}
+
+// SetAppRules — выбор приложений делает ядро, а не система (ТЗ 75). Android
+// отбирает приложения для VPN целиком (addAllowedApplication): не выбранное
+// не видит и сеть устройств. Поэтому при сети устройств служба пускает в
+// интерфейс все приложения, а сюда передаёт выбор: mode "only" или
+// "except", apps — пакеты по одному на строку. Через сервер идут только
+// выбранные, остальные — напрямую, сеть устройств — у всех. mode "" —
+// выбор снова у системы. Действует со следующего StartCore.
+func (t *Tunnel) SetAppRules(mode, apps string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch mode {
+	case "only", "except":
+		t.appMode, t.appList = mode, splitNonEmpty(apps)
+	default:
+		t.appMode, t.appList = "", nil
+	}
 }
