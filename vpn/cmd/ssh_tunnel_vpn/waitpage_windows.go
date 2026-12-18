@@ -21,11 +21,15 @@ func waitPage(lang, token string) string {
 		"{{title}}", t[0], "{{starting}}", t[1], "{{failed}}", t[2],
 		"{{hint}}", t[3], "{{restart}}", t[4], "{{restarting}}", t[5],
 		"{{state}}", t[6], "{{log}}", t[7], "{{restartFailed}}", t[8],
+		"{{reinstall}}", t[9], "{{reinstalling}}", t[10],
+		"{{pMissing}}", t[11], "{{pFailing}}", t[12], "{{pStopped}}", t[13],
 	)
 	return r.Replace(waitHTML)
 }
 
-var waitText = map[string][9]string{
+// Причина (ТЗ 74): файла службы нет, падает, остановлена — с ней кнопка
+// «Переустановить» вместо «Перезапустить».
+var waitText = map[string][14]string{
 	"ru": {
 		"Tarnegis VPN",
 		"Служба запускается…",
@@ -36,6 +40,11 @@ var waitText = map[string][9]string{
 		"Состояние службы:",
 		"Журнал службы:",
 		"Перезапуск не удался:",
+		"Переустановить службу",
+		"Переустанавливаю службу — подтверди запрос Windows…",
+		"Служба VPN не работает: файла службы нет (программу удалили или переставили, а служба осталась).",
+		"Служба VPN не работает: запускается и сразу останавливается с ошибкой.",
+		"Служба VPN не работает: остановлена.",
 	},
 	"en": {
 		"Tarnegis VPN",
@@ -47,6 +56,11 @@ var waitText = map[string][9]string{
 		"Service state:",
 		"Service log:",
 		"Restart failed:",
+		"Reinstall the service",
+		"Reinstalling the service — confirm the Windows prompt…",
+		"The VPN service is not working: its file is missing (the program was deleted or moved, the service stayed).",
+		"The VPN service is not working: it starts and stops with an error right away.",
+		"The VPN service is not working: it is stopped.",
 	},
 }
 
@@ -73,6 +87,7 @@ button:disabled{opacity:.6;cursor:default}
 <h1 id="head">{{starting}}</h1>
 <div id="fail" hidden>
   <div class="box">
+    <div class="err" id="problem" hidden></div>
     <div class="err" id="why"></div>
     <div class="mut">{{state}} <span id="state"></span></div>
     <div class="mut">{{log}} <span id="log"></span></div>
@@ -92,12 +107,17 @@ async function tick(){
     $('fail').hidden=!s.failed;
     $('head').textContent=s.failed?'{{failed}}':'{{starting}}';
     $('head').className=s.failed?'err':'';
+    const pr={missing:'{{pMissing}}',failing:'{{pFailing}}',stopped:'{{pStopped}}'}[s.problem]||'';
+    $('problem').hidden=!pr;
+    $('problem').textContent=pr+(s.detail?' ('+s.detail+')':'');
+    const fix=s.problem==='missing'||s.problem==='failing';
+    $('restart').textContent=fix?'{{reinstall}}':'{{restart}}';
     $('why').textContent=s.error||'';
     $('state').textContent=s.state||'';
     $('log').textContent=s.log||'';
     const running=s.restart==='running';
     $('restart').disabled=running;
-    $('rs').textContent=running?'{{restarting}}':(s.restart?'{{restartFailed}} '+s.restart.replace(/^failed: /,''):'');
+    $('rs').textContent=running?(fix?'{{reinstalling}}':'{{restarting}}'):(s.restart?'{{restartFailed}} '+s.restart.replace(/^failed: /,''):'');
   }catch(e){}
   setTimeout(tick,700);
 }

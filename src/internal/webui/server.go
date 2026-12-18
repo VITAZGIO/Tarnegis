@@ -594,8 +594,16 @@ func (s *Server) handleMode(w http.ResponseWriter, r *http.Request, set func(boo
 }
 
 // handleMesh — состояние сети устройств: кто в сети, какие у кого имена.
+//
+// Reach — как до устройств доходит трафик этого компьютера (app.MeshReach):
+// в прокси-версии «в сети» не значит, что до них дойдёт RDP (ТЗ 74).
 func (s *Server) handleMesh(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.app.MeshStatus())
+	writeJSON(w, meshResp{Status: s.app.MeshStatus(), Reach: s.app.MeshReach()})
+}
+
+type meshResp struct {
+	mesh.Status
+	Reach string `json:"reach"`
 }
 
 // handleLANAddrs — адреса компьютера в локальной сети: по ним другие

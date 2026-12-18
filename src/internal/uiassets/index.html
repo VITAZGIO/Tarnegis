@@ -586,6 +586,15 @@
            color:var(--err);border-radius:9px;padding:8px 11px;margin:0 0 11px;
            font-size:12.5px;white-space:pre-wrap;display:none}
   .err-box.on{display:block}
+  /* Служба VPN-версии (ТЗ 74): стоит, но не работает, — или стоит рядом с
+     прокси-версией. Плашка в потоке, над кнопкой: её нельзя не заметить. */
+  #svcBanner{background:color-mix(in srgb,var(--warn) 13%,var(--bg));border:1px solid var(--warn);
+             border-radius:9px;padding:8px 11px;margin:0 0 10px;font-size:12.5px}
+  #svcBanner .t{font-weight:600;color:var(--warn)}
+  #svcBanner .d{margin-top:3px}
+  #svcBanner .acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+  #svcBanner .acts .btn{font-size:12.5px;padding:5px 11px}
+  #svcBanner .hint{margin-top:5px;word-break:break-word}
   /* На главном ошибка всплывает поверх, не сдвигая кнопку: раньше она
      вставала в поток над кнопкой, и всё под ней прыгало вниз. Нажатие
      её убирает. */
@@ -923,6 +932,16 @@
   <div class="view on" id="viewMain">
     <div class="mainPage">
     <div class="err-box" id="error"></div>
+    <!-- Служба VPN-версии (ТЗ 74): только то, что сказал /api/vpnservice. -->
+    <div id="svcBanner" hidden>
+      <div class="t" id="svcTitle"></div>
+      <div class="d" id="svcText"></div>
+      <div class="acts">
+        <button type="button" class="btn primary" id="svcFix" hidden></button>
+        <button type="button" class="btn" id="svcOpen" hidden></button>
+      </div>
+      <div class="hint" id="svcNote"></div>
+    </div>
     <!-- Туннель не подключился — предложить «Кто трогает трафик». -->
     <button type="button" class="btn" id="meddleOffer" hidden data-i18n="meddle_offer">Проверить, кто мешает</button>
 
@@ -1946,6 +1965,8 @@
 
     <div class="k" style="margin:4px 0 6px;color:var(--dim);font-size:12px" data-i18n="mesh_devices">Устройства</div>
     <div class="hint" id="meshState" style="margin:0 0 8px"></div>
+    <!-- Что до устройств на деле доходит с этого компьютера (ТЗ 74). -->
+    <div class="hint" id="meshReach" hidden style="margin:0 0 8px;color:var(--warn);white-space:pre-line"></div>
     <div id="meshPeers"></div>
     <div id="meshAds"></div>
 
@@ -2638,6 +2659,7 @@ const I18N = {
     boot_ready:'Включено: туннель поднимется сам при загрузке машины.',
     boot_problem_other:'Сейчас в автозагрузке другая копия программы (другой файл). Поставь галочку — запускаться будет эта.',
     boot_problem_missing:'В автозагрузке записан файл, которого уже нет (программу переместили или удалили). Поставь галочку заново.',
+    boot_problem_vpn:'На этом компьютере стоит VPN-версия — автозапуск у неё (служба). Прокси-версия себя в автозагрузку поверх неё не ставит.',
     boot_problem_taskmgr:'Автозапуск выключен в Диспетчере задач (Ctrl+Shift+Esc → «Автозагрузка» → Tarnegis или ssh_tunnel → «Включить»). Или сними и снова поставь галочку здесь.',
     boot_need_root:'Включено, но только после входа в систему — чтобы поднимался при загрузке, нужен пароль sudo.',
     boot_configuring:'настраиваю…',
@@ -3071,6 +3093,7 @@ const I18N = {
     boot_note_windows:'The program will add itself to Windows startup (for the current user, no administrator rights needed) — it will launch on the next login.',
     boot_problem_other:'Another copy of the program (a different file) is in startup now. Tick the box to start this one instead.',
     boot_problem_missing:'Startup points to a file that no longer exists (the program was moved or deleted). Tick the box again.',
+    boot_problem_vpn:'The VPN version is installed on this computer — startup belongs to it (the service). The proxy version does not put itself into startup over it.',
     boot_problem_taskmgr:'Startup is disabled in Task Manager (Ctrl+Shift+Esc → Startup → Tarnegis or ssh_tunnel → Enable). Or untick and tick the box here again.',
     boot_note_linux_vpn:'The program will install the ssh_tunnel_vpn system service: the VPN will come up at boot, before anyone logs in. It takes effect from the next boot — to start it now, close the program (Ctrl+C) and run: sudo systemctl start ssh_tunnel_vpn.',
     boot_note_windows_service:'The program will install itself as a Windows service (asking for administrator rights once): the VPN and device network will come up when the computer turns on, before anyone logs in — you can RDP into it straight from the password screen. At login the window opens as a tray icon. A shortcut in the Startup folder is no longer needed — delete it.',
@@ -5604,6 +5627,7 @@ function renderMesh(st){
   });
   $('meshState').textContent = state;
   $('meshState').style.whiteSpace = 'pre-line';
+  renderMeshReach(st, st.state === 'online' || st.state === 'local');
   renderMeshAds(st.advertised || []);
   const box = $('meshPeers');
   box.innerHTML = '';
@@ -7968,6 +7992,102 @@ async function addAdvertised(a){
   renderHomePicker();
   $('savedNote').textContent = tr('mesh_ad_note');
   setTimeout(() => $('savedNote').textContent = '', 10000);
+}
+
+/* ---------- служба VPN-версии и честный статус сети устройств (ТЗ 74) ---------- */
+Object.assign(I18N.ru, {
+  svc_proxy_title:'На этом компьютере стоит VPN-версия',
+  svc_vpn_title:'Служба VPN не работает',
+  svc_proxy_ok:'Её служба работает. Через неё до устройств сети доходят RDP и все программы, а не только браузер.',
+  svc_proxy_bad:'Но её служба не работает: ',
+  svc_problem_missing:'файла службы нет (программу удалили или переставили, а служба осталась)',
+  svc_problem_failing:'служба запускается и сразу останавливается с ошибкой',
+  svc_problem_stopped:'служба остановлена',
+  svc_state:'состояние службы: ',
+  svc_fix:'Переустановить', svc_open:'Открыть VPN-версию',
+  svc_busy:'Переустанавливаю — подтверди запрос Windows…',
+  svc_src_file:'Файл для установки: ',
+  svc_src_download:'Файла VPN-версии на компьютере нет — скачаю последний релиз с GitHub.',
+  svc_fix_failed:'Не вышло: ',
+  mesh_reach_proxy:'Прокси-версия: входящие с других устройств и браузер (через прокси) работают. RDP и программы без прокси до устройств не дойдут — для них нужна VPN-версия.',
+  mesh_reach_proxy_off:'Прокси-версия, системный прокси выключен: работают только входящие с других устройств. Браузер *.mesh не откроет, RDP и другие программы до устройств не дойдут. Включи обход (тогда браузер пойдёт через прокси) или поставь VPN-версию.',
+});
+Object.assign(I18N.en, {
+  svc_proxy_title:'The VPN version is installed on this computer',
+  svc_vpn_title:'The VPN service is not working',
+  svc_proxy_ok:'Its service is running. Through it RDP and every program reach the network devices, not just the browser.',
+  svc_proxy_bad:'But its service is not working: ',
+  svc_problem_missing:'the service file is missing (the program was deleted or moved, the service stayed)',
+  svc_problem_failing:'the service starts and stops with an error right away',
+  svc_problem_stopped:'the service is stopped',
+  svc_state:'service state: ',
+  svc_fix:'Reinstall', svc_open:'Open the VPN version',
+  svc_busy:'Reinstalling — confirm the Windows prompt…',
+  svc_src_file:'Install from: ',
+  svc_src_download:'There is no VPN version file on this computer — the latest release will be downloaded from GitHub.',
+  svc_fix_failed:'Failed: ',
+  mesh_reach_proxy:'Proxy version: incoming connections from other devices and the browser (through the proxy) work. RDP and programs without a proxy will not reach the devices — they need the VPN version.',
+  mesh_reach_proxy_off:'Proxy version, the system proxy is off: only incoming connections from other devices work. The browser will not open *.mesh, RDP and other programs will not reach the devices. Turn bypass on (then the browser goes through the proxy) or install the VPN version.',
+});
+
+// Экран только показывает /api/vpnservice и шлёт «хочу»: переустановить
+// (одно окно UAC) или открыть VPN-версию. Что сломано — решает программа.
+let svcLast = null;
+async function pollVPNService(){
+  let v;
+  try { v = await api('/api/vpnservice'); } catch(e) { return; }
+  if(!v || v.error) return;
+  svcLast = v;
+  renderVPNService(v);
+}
+function renderVPNService(v){
+  const box = $('svcBanner');
+  const proxy = v.build === 'proxy';
+  // VPN-версия без службы (ядро в окне) и исправная служба — показывать
+  // нечего. Прокси-версия рядом со службой — показывает всегда.
+  if(!v.supported || !v.installed || (!proxy && !v.problem)){ box.hidden = true; return; }
+  box.hidden = false;
+  const why = v.problem ? tr('svc_problem_' + v.problem) + (v.detail ? ' (' + v.detail + ')' : '') : '';
+  $('svcTitle').textContent = tr(proxy ? 'svc_proxy_title' : 'svc_vpn_title');
+  let text = proxy ? (v.problem ? tr('svc_proxy_bad') + why + '.' : tr('svc_proxy_ok')) : why + '.';
+  if(v.state && v.problem !== 'missing' && v.state !== 'running') text += ' ' + tr('svc_state') + v.state + '.';
+  $('svcText').textContent = text;
+  // «Переустановить» — когда служба сломана; «Открыть VPN-версию» — из
+  // прокси-версии, когда файл службы на месте.
+  $('svcFix').hidden = !v.problem;
+  $('svcFix').textContent = tr('svc_fix');
+  $('svcFix').disabled = !!v.busy;
+  $('svcOpen').hidden = !proxy || v.problem === 'missing' || v.problem === 'failing';
+  $('svcOpen').textContent = tr('svc_open');
+  let note = '';
+  if(v.busy) note = tr('svc_busy');
+  else if(v.lastError) note = tr('svc_fix_failed') + v.lastError;
+  else if(proxy && v.problem) note = v.source ? tr('svc_src_file') + v.source : tr('svc_src_download');
+  $('svcNote').textContent = note;
+}
+async function vpnServiceOp(op){
+  $('svcFix').disabled = true;
+  if(op === 'repair') $('svcNote').textContent = tr('svc_busy');
+  let r;
+  try { r = await api('/api/vpnservice', {op}); } catch(e) { r = {error: e.message}; }
+  if(r && r.state) renderVPNService(r.state);
+  if(r && r.error) $('svcNote').textContent = tr('svc_fix_failed') + r.error;
+  $('svcFix').disabled = false;
+}
+$('svcFix').onclick = () => vpnServiceOp('repair');
+$('svcOpen').onclick = () => vpnServiceOp('open');
+pollVPNService();
+setInterval(pollVPNService, 10000);
+
+// Сеть устройств «в сети» в прокси-версии — не то же, что в VPN-версии:
+// адаптера нет. Строка говорит, что на деле работает (reach от программы).
+function renderMeshReach(st, meshOn){
+  const el = $('meshReach');
+  const key = meshOn && st.reach && st.reach !== 'vpn' ? 'mesh_reach_' + st.reach.replace('-', '_') : '';
+  el.hidden = !key;
+  el.textContent = key ? tr(key) : '';
+  // На главной — подсказкой у плитки устройств, без своей разметки.
+  $('toMeshMain').title = tr('mesh_devices') + (key ? '\n' + tr(key) : '');
 }
 </script>
 </body>

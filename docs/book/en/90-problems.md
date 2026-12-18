@@ -51,6 +51,22 @@ help: on Windows DNS is asked by the system, not by the program.
 The local network goes directly by default. If "local network through the
 tunnel" is on — turn it off.
 
+## "The VPN service is not working"
+
+A banner on the main screen: the VPN version's service is in Windows but does
+not work — its file is gone (the program was deleted or moved), it crashes on
+start or it is stopped. Press **Reinstall** and confirm the Windows prompt:
+the service is set up again from the VPN version file (the proxy version finds
+it next to itself or in Downloads, or downloads it).
+
+## The device network is online but RDP does not connect
+
+This happens in the proxy version: it has no VPN adapter, so only what goes
+through the proxy reaches the devices — the browser (with bypass on) and
+incoming connections from other devices. RDP, ssh and other programs without
+a proxy will not reach the devices — they need the VPN version. What works
+right now is written in the Device network section under the list.
+
 ## Still not working
 
 Detailed help and where to report — on GitHub (link at the bottom of the
