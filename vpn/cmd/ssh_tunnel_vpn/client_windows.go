@@ -25,6 +25,7 @@ import (
 	"sshtunnel/internal/phonelink"
 	"sshtunnel/internal/sshapp"
 	"sshtunnel/internal/updater"
+	"sshtunnel/internal/vpnsvc"
 	"sshtunnel/internal/webui"
 	"sshtunnel/vpn/internal/winsvc"
 )
@@ -65,6 +66,9 @@ func runClient(tray, noWindow bool) {
 			"/api/pickfolder":   webui.HandlePickFolder,
 			"/api/openterminal": webui.HandleOpenTerminal,
 			"/api/bootstart":    webui.HandleBootStart,
+			// Проверка службы и «Переустановить» (ТЗ 74) — тоже дело окна:
+			// упавшая служба о себе не расскажет, а окно UAC показывает окно.
+			"/api/vpnservice": webui.HandleVPNService,
 		}),
 		hc:  &http.Client{Timeout: 5 * time.Second},
 		log: wl,
@@ -159,6 +163,8 @@ type svcWait struct {
 	failed  bool   // ждём дольше svcWaitLimit — показать ошибку и кнопку
 	err     string // последняя причина
 	state   string // winsvc.State()
+	problem string // vpnsvc.Health.Problem: missing, failing, stopped
+	detail  string // подробность от Windows (код или текст ошибки)
 	restart string // "", "running", "failed: …"
 	since   time.Time
 }
@@ -196,7 +202,11 @@ func (c *client) waitService() winsvc.Endpoint {
 			why = "служба ещё не записала свой адрес (service.json)"
 		}
 		state := winsvc.State()
-		if state == "stopped" && time.Since(lastStart) > 10*time.Second {
+		health := vpnsvc.Check()
+		if health.Problem == vpnsvc.ProblemMissing {
+			why = "файла службы нет: " + health.Exe
+		}
+		if state == "stopped" && health.Problem != vpnsvc.ProblemMissing && time.Since(lastStart) > 10*time.Second {
 			lastStart = time.Now()
 			if err := winsvc.Start(); err != nil {
 				c.log.printf("служба остановлена, запуск: %v", err)
@@ -206,7 +216,9 @@ func (c *client) waitService() winsvc.Endpoint {
 		}
 		c.w.mu.Lock()
 		c.w.err, c.w.state = why, state
-		if !c.w.failed && time.Since(c.w.since) > svcWaitLimit {
+		c.w.problem, c.w.detail = health.Problem, health.Detail
+		// Файла службы нет — ждать нечего: сразу причина и «Переустановить».
+		if !c.w.failed && (time.Since(c.w.since) > svcWaitLimit || health.Problem == vpnsvc.ProblemMissing) {
 			c.w.failed = true
 			c.log.printf("служба не ответила за %s: %s; состояние службы: %s", svcWaitLimit, why, state)
 		}
@@ -228,7 +240,8 @@ func (c *client) gate(next http.Handler) http.Handler {
 		case "/svcwait/status":
 			c.w.mu.Lock()
 			st := map[string]any{"ready": c.w.ready, "failed": c.w.failed, "error": c.w.err,
-				"state": c.w.state, "restart": c.w.restart, "log": filepath.Join(c.p.Dir, "service.log")}
+				"state": c.w.state, "restart": c.w.restart, "log": filepath.Join(c.p.Dir, "service.log"),
+				"problem": c.w.problem, "detail": c.w.detail}
 			c.w.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(st)
@@ -256,7 +269,9 @@ func (c *client) gate(next http.Handler) http.Handler {
 }
 
 // restartService — кнопка «Перезапустить службу»: та же копия программы с
-// -restart-service через окно UAC.
+// -restart-service через окно UAC. Файла службы нет или она падает при
+// запуске — кнопка «Переустановить» (ТЗ 74): -install-service кладёт этот
+// файл в Program Files заново и обновляет службу, тоже одним окном UAC.
 func (c *client) restartService() {
 	c.w.mu.Lock()
 	if c.w.restart == "running" {
@@ -264,12 +279,16 @@ func (c *client) restartService() {
 		return
 	}
 	c.w.restart = "running"
+	op := "-restart-service"
+	if p := c.w.problem; p == vpnsvc.ProblemMissing || p == vpnsvc.ProblemFailing {
+		op = "-install-service"
+	}
 	c.w.mu.Unlock()
-	c.log.printf("перезапуск службы по кнопке")
+	c.log.printf("служба по кнопке: %s", op)
 	self, err := os.Executable()
 	code := 0
 	if err == nil {
-		code, err = winsvc.RunElevated(self, []string{"-restart-service"}, true)
+		code, err = winsvc.RunElevated(self, []string{op}, true)
 	}
 	res := ""
 	if err != nil {

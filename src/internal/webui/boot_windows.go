@@ -9,12 +9,15 @@
 package webui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
+
+	"sshtunnel/internal/vpnsvc"
 )
 
 const runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
@@ -25,6 +28,10 @@ const runValueName = "ssh_tunnel"
 const startupApprovedPath = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
 
 func platformBootSupported() bool { return true }
+
+var errVPNInstalled = errors.New("на этом компьютере стоит VPN-версия Tarnegis: автозапуск — у неё (служба). " +
+	"Прокси-версию в автозагрузку не ставлю, чтобы при входе не запускалась не та программа. " +
+	"Открой VPN-версию или сначала сними в ней галочку «Запускать при старте системы»")
 
 // runEntryExe — путь к программе из записи автозагрузки (в кавычках или без,
 // с ключами или без).
@@ -80,6 +87,11 @@ func platformBootEnabled() bool {
 }
 
 func platformBootProblem() string {
+	// Сюда приходит только прокси-версия: у VPN-версии автозапуск свой
+	// (SetBootControl). Стоит служба VPN-версии — автозапуск у неё.
+	if vpnsvc.Check().Installed {
+		return "vpn"
+	}
 	exe, ok := runEntry()
 	if !ok {
 		return ""
@@ -120,6 +132,12 @@ func platformSetBoot(enable bool, _ string, _ []string) error {
 		return nil
 	}
 
+	// Запись автозагрузки у прокси- и VPN-версии одна (ssh_tunnel): прокси-
+	// версия поверх VPN-версии затёрла бы её окно, и при входе запускалась
+	// бы не та программа (случай 15.12, ТЗ 74).
+	if vpnsvc.Check().Installed {
+		return errVPNInstalled
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("не могу определить путь к самой программе: %w", err)

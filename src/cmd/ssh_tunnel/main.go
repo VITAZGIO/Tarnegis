@@ -25,6 +25,7 @@ import (
 	"sshtunnel/internal/phonelink"
 	"sshtunnel/internal/shutdown"
 	"sshtunnel/internal/updater"
+	"sshtunnel/internal/vpnsvc"
 	"sshtunnel/internal/webui"
 )
 
@@ -73,6 +74,19 @@ func main() {
 	if err != nil {
 		fatal("Не удалось запустить интерфейс: " + err.Error())
 	}
+	// «Открыть VPN-версию» на плашке и удачная переустановка службы (ТЗ 74):
+	// окно VPN-версии подождёт, пока эта копия выйдет, — одновременно
+	// работает одна. Выход — как из трея: прокси снимается.
+	webui.SetOpenVPN(func() error {
+		if err := vpnsvc.Launch(); err != nil {
+			return err
+		}
+		go func() {
+			time.Sleep(300 * time.Millisecond) // дать странице получить ответ
+			nativeui.Quit()
+		}()
+		return nil
+	})
 	go srv.Serve()
 
 	// Прокси обязан сняться при любом завершении, иначе система продолжит
