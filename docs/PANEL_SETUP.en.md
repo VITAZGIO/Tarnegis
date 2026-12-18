@@ -235,7 +235,10 @@ servers,sees,devices:[client id]}]}` writes the whole layout at once (the base
 network in `sees` is `"@home"`); 409 `{"code":"stale"}` — changed elsewhere, 409
 `{"code":"servers","nets","me?"}` — the network of the device the panel is open
 from does not see the servers (repeat with `force`); `POST /api/nets/simple`
-`{}`; `POST /api/access/space/move` `{id,space,force}` moves one device. A network in `nets` has `hide` — do not
+`{}`; `POST /api/access/space/move` `{id,space,force}` moves one device.
+`POST /api/access/order` `{spaces:[names]}` — the order of networks (the same
+networks; the base one is not listed and always comes last); the first one opens
+in Access when you come in. A network in `nets` has `hide` — do not
 show devices without access. The access board: `POST /api/access/cell`
 `{from,to,on,force}` — accounts, `to` may be `"@servers"`; 409
 `{"code":"servers","me"}` — closes the servers for the device the panel is open

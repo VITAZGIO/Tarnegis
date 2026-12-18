@@ -235,6 +235,7 @@ func (s *Server) spaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/nets/simple", s.requireAuth(s.handleNetsSimple))
 	mux.HandleFunc("/api/access/space/move", s.requireAuth(s.handleSpaceMove))
 	mux.HandleFunc("/api/access/cell", s.requireAuth(s.handleAccessCell))
+	mux.HandleFunc("/api/access/order", s.requireAuth(s.handleAccessOrder))
 }
 
 // netUser — что видно в сети устройств об учётной записи.

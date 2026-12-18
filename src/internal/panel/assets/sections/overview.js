@@ -179,6 +179,16 @@ function edgeMs(v){
    секунд всё успокаивается (alpha — «температура», она остывает до нуля).
    Узел можно схватить и потащить — остальные подвинутся следом. */
 
+// MAP_SPREAD — во сколько раз длиннее линии устройств (к серверу и прямые)
+// (ТЗ 75: устройств много, вплотную не разобрать). Только они: схему по
+// краям держат длинные линии между серверами, а карта сама отдаляется,
+// чтобы всё было видно. Растяни всё подобием — на экране расстояния те же,
+// а узлы и подписи вдвое мельче (замерено: 35 → 17 px). Так устройства
+// расходятся вокруг своего сервера, на экране между соседями на 20–45 %
+// просторнее, узлы почти того же размера. Жёсткость пружин и отталкивание —
+// «магниты» — прежние; границы мира чуть шире, чтобы узлы не упирались.
+const MAP_SPREAD = 2;
+
 // mapEdge — линия схемы между узлами a и b. Она из двух половинок, чтобы
 // посередине оставить окно под цифры задержки.
 function mapEdge(sim, a, b, kind, labelOn){
@@ -187,7 +197,7 @@ function mapEdge(sim, a, b, kind, labelOn){
   const g = svgEl('g', {class: cls}, kind === 'p2p' ? sim.gDirect : sim.gEdges);
   const e = {a, b, kind, g, labelOn, text: '', w: 0,
     bend: 0,
-    rest: 1.5 * (kind === 'srv' ? (sim.narrow ? 150 : 230) : kind === 'p2p' ? (sim.narrow ? 110 : 150) : (sim.narrow ? 90 : 125)),
+    rest: 1.5 * (kind === 'srv' ? (sim.narrow ? 150 : 230) : MAP_SPREAD * (kind === 'p2p' ? (sim.narrow ? 110 : 150) : (sim.narrow ? 90 : 125))),
     k: kind === 'p2p' ? 0.04 : 0.2,
     p1: svgEl('path', {}, g), p2: svgEl('path', {}, g),
     tx: svgEl('text', {class: 'edge-label'}, sim.gLabels)};
@@ -424,7 +434,7 @@ function simTick(sim){
     n.x += n.vx; n.y += n.vy;
     // Мир карты шире окна: узлы не упираются в края, а карта сама
     // отдаляется, чтобы всё было видно (см. fitView).
-    const ex = sim.W * 0.3, ey = sim.H * 0.3;
+    const ex = sim.W * 0.3 * MAP_SPREAD, ey = sim.H * 0.3 * MAP_SPREAD;
     const mx = Math.max(n.r, n.tw / 2) + 4;
     n.x = Math.max(mx - ex, Math.min(sim.W + ex - mx, n.x));
     n.y = Math.max(n.r + 4 - ey, Math.min(sim.H + ey - n.r - n.th - 2, n.y));

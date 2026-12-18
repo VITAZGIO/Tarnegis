@@ -509,6 +509,7 @@ onPanel('show:Mesh', () => {
    До «Применить» на сервер ничего не уходит; уходит сразу вся раскладка. */
 const BASE = '@home';
 let NW = null, NW_DRAFT = null, NW_KEY = 0;
+let NW_DRAG = null; // перетаскиваемое устройство: {id, from — ключ сети}
 
 async function nwLoad(){
   if (NW_DRAFT) return; // не затирать правку
@@ -627,13 +628,50 @@ function nwRender(){
       card.appendChild(b);
     }
   };
+  // Перенос устройства: в списке выбора или мышью на другую сеть (ТЗ 75) —
+  // в черновик, как любая правка; на сервер — по «Применить».
+  const moveDev = (id, to) => change(() => {
+    view.nets.forEach(n => { n.devices = n.devices.filter(x => x !== id); });
+    const net = view.nets.find(n => n.key === to);
+    if (net) net.devices.push(id);
+  });
+  const dropZone = (card, key) => {
+    card.addEventListener('dragover', e => {
+      if (!NW_DRAG || NW_DRAG.from === key) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      card.classList.add('drop');
+    });
+    card.addEventListener('dragleave', e => { if (!card.contains(e.relatedTarget)) card.classList.remove('drop'); });
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      card.classList.remove('drop');
+      const d = NW_DRAG;
+      NW_DRAG = null;
+      if (d && d.from !== key) moveDev(d.id, key);
+    });
+  };
   const devices = (card, key, ids) => {
+    dropZone(card, key);
     card.appendChild(el('div', 'nw-k', fill('nw_devs', {n: ids.length})));
     if (!ids.length) card.appendChild(el('p', 'note', t('nw_empty')));
     ids.forEach(id => {
       const d = devs[id];
       if (!d) return;
       const row = el('div', 'nw-dev');
+      row.draggable = true;
+      row.title = t('nw_drag');
+      row.addEventListener('dragstart', e => {
+        NW_DRAG = {id, from: key};
+        row.classList.add('drag');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', d.name);
+      });
+      row.addEventListener('dragend', () => {
+        NW_DRAG = null;
+        row.classList.remove('drag');
+        document.querySelectorAll('.nw-net.drop').forEach(x => x.classList.remove('drop'));
+      });
       row.appendChild(el('span', 'dot' + (d.online ? ' on' : '')));
       const nm = el('span', 'n', d.name);
       nm.title = d.name;
@@ -650,11 +688,10 @@ function nwRender(){
         sel.appendChild(o);
       });
       sel.value = key;
-      sel.addEventListener('change', () => change(() => {
-        view.nets.forEach(n => { n.devices = n.devices.filter(x => x !== id); });
-        const to = view.nets.find(n => n.key === sel.value);
-        if (to) to.devices.push(id);
-      }));
+      sel.addEventListener('change', () => moveDev(id, sel.value));
+      // Выбор в списке не начинает перетаскивание строки.
+      sel.draggable = false;
+      sel.addEventListener('mousedown', e => e.stopPropagation());
       row.appendChild(sel);
       card.appendChild(row);
     });
@@ -775,3 +812,5 @@ $('nwMode').addEventListener('click', async e => {
     [t('cancel'), null]]);
 });
 onPanel('lang', nwRender);
+// Порядок сетей поменяли в «Доступе» (ТЗ 75).
+onPanel('netsOrder', () => nwLoad());

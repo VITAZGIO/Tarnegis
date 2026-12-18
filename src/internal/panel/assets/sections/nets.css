@@ -52,6 +52,9 @@ input.net-name{font-size:15px;padding:5px 8px;min-width:min(260px,70vw)}
 .nw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
 .nw-net{border:1px solid var(--line);border-radius:11px;padding:12px 14px;min-width:0}
 .nw-net.base{border-style:dashed}
+.nw-net.drop{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.nw-dev[draggable=true]{cursor:grab}
+.nw-dev.drag{opacity:.45}
 .nw-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .nw-top b{flex:1}
 .nw-top input{flex:1;min-width:0}

@@ -119,6 +119,7 @@ Object.assign(I18N.en, {
   nw_new:'new',
   nw_off:'device network is off',
   nw_move:'Network of {d}',
+  nw_drag:'Drag onto another network to move it (saved with Apply)',
   nw_base_note:'Devices not sorted yet. They do not see each other until you tick cells in “Access”.',
   nw_show:'Show devices without access',
   nw_grid:'Who to whom',

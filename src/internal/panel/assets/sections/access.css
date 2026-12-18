@@ -135,6 +135,9 @@
 .sm-nets button{padding:6px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card2);color:var(--dim);
      font:inherit;font-size:13px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .sm-nets button.on{background:var(--accent-muted);border-color:transparent;color:#fff}
+.sm-nets button[draggable=true]{cursor:grab}
+.sm-nets button.drag{opacity:.45}
+.sm-nets button.drop{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .sm-nets .n{margin-left:7px;opacity:.7;font-weight:400}
 #smNote .note{margin:0 0 8px}
 summary.sm-ih{cursor:pointer;margin:0;justify-content:space-between}
