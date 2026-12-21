@@ -65,32 +65,63 @@ func DeviceFetch(deviceJSON, profilesJSON, knownHosts string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("нет ключа устройства: %v", err)
 	}
-	var last error = errors.New("нет серверов из панели")
-	tried, gone := 0, 0
+	var targets []invite.Target
 	for _, p := range list {
 		if p.FromPanel != d.ID || p.Host == "" {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		prof, err := invite.Fetch(ctx, invite.Target{Host: p.Host, Port: p.SSHPort, User: d.ID, Signer: signer,
+		targets = append(targets, invite.Target{Host: p.Host, Port: p.SSHPort, User: d.ID, Signer: signer,
 			HostKey: hostkey.Callback(knownHosts, nil), KnownHosts: knownHosts})
-		cancel()
-		if err == nil {
-			out, err := json.Marshal(prof.Config())
-			return string(out), err
+	}
+	prof, err := fetchFirst(targets, 20*time.Second)
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(prof.Config())
+	return string(out), err
+}
+
+// deviceFetchOne — чтение профиля с одного сервера (в тестах подменяется).
+var deviceFetchOne = invite.Fetch
+
+// fetchFirst спрашивает все серверы панели сразу и берёт первый ответ.
+// По очереди нельзя: сервер, недоступный напрямую из этой сети, держал
+// сверку все 20 секунд тайм-аута, прежде чем дело доходило до следующего.
+func fetchFirst(targets []invite.Target, timeout time.Duration) (invite.Profile, error) {
+	if len(targets) == 0 {
+		return invite.Profile{}, errors.New("нет серверов из панели")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	type res struct {
+		prof invite.Profile
+		err  error
+	}
+	ch := make(chan res, len(targets))
+	for _, t := range targets {
+		go func(t invite.Target) {
+			p, err := deviceFetchOne(ctx, t)
+			ch <- res{p, err}
+		}(t)
+	}
+	var last error
+	gone := 0
+	for range targets {
+		r := <-ch
+		if r.err == nil {
+			return r.prof, nil
 		}
-		tried++
-		if invite.Gone(err) {
+		if invite.Gone(r.err) {
 			gone++
 		}
-		last = err
+		last = r.err
 	}
-	if tried > 0 && gone == tried {
+	if gone == len(targets) {
 		// Ни один сервер устройство не знает — удалено в панели: его
 		// серверы можно удалить у себя (ТЗ 49). Приложение узнаёт по тексту.
-		return "", errors.New(deviceGoneText)
+		return invite.Profile{}, errors.New(deviceGoneText)
 	}
-	return "", last
+	return invite.Profile{}, last
 }
 
 const deviceGoneText = "устройство удалено в панели сервера — его серверы можно удалить у себя"
