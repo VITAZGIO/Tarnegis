@@ -47,10 +47,9 @@ func tunHolder(root, name string) (pid int, comm string) {
 	if err != nil {
 		return 0, ""
 	}
-	self := os.Getpid()
 	for _, e := range ents {
 		p, err := strconv.Atoi(e.Name())
-		if err != nil || p <= 0 || p == self {
+		if err != nil || p <= 0 {
 			continue
 		}
 		fdDir := filepath.Join(root, e.Name(), "fd")
@@ -83,6 +82,10 @@ func tunHolder(root, name string) (pid int, comm string) {
 // если его удалось найти.
 func busyError(name string, pid int, comm string, err error) error {
 	switch {
+	case pid > 0 && pid == os.Getpid():
+		// Себя раньше пропускали, и выходило «занят другим процессом», хотя
+		// держало прежнее подключение этой же программы.
+		return fmt.Errorf("интерфейс %s ещё держит прошлое подключение этой программы — попробуй ещё раз через несколько секунд: %w", name, err)
 	case pid > 0 && comm != "":
 		return fmt.Errorf("интерфейс %s занят другим процессом (PID %d, %s): %w", name, pid, comm, err)
 	case pid > 0:
