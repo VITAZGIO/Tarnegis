@@ -1323,12 +1323,34 @@ func (c *Client) probe(l *srvLink, dial Dialer) error {
 	return nil
 }
 
+// maxWireLine — самая длинная строка от meshd, которую примем. Список
+// устройств приходит одной строкой и растёт с сетью: в 4 КБ (размер буфера
+// bufio по умолчанию) он перестал помещаться уже на двух десятках устройств,
+// и клиент рвал связь со всеми серверами с «bufio: buffer full» — сеть
+// устройств держалась только на прямых соединениях. Буфер растёт по нужде,
+// предел — от испорченного потока, а не от большой сети.
+const maxWireLine = 16 << 20
+
+// readLine — одна строка JSON от meshd любой длины до maxWireLine.
 func readLine(r *bufio.Reader, v any) error {
-	line, err := r.ReadSlice('\n')
-	if err != nil {
-		return err
+	var long []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			if len(long)+len(chunk) > maxWireLine {
+				return fmt.Errorf("строка от сервера длиннее %d МиБ", maxWireLine>>20)
+			}
+			long = append(long, chunk...)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if long == nil {
+			return json.Unmarshal(chunk, v)
+		}
+		return json.Unmarshal(append(long, chunk...), v)
 	}
-	return json.Unmarshal(line, v)
 }
 
 // setPeers — новый список устройств от сервера l.
