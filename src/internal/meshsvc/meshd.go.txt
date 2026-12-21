@@ -109,8 +109,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -176,11 +176,11 @@ const (
 	spacesProto = 3
 	oneWayProto = 4
 
-	maxLine          = 4096
+	maxLine = 4096
 	// maxDeviceLine — строка от устройства после входа. 4 КБ не хватало:
 	// длинная строка молча рвала связь, и устройство переподключалось по
 	// кругу. Предел — защита от испорченного потока, а не размер сообщений.
-	maxDeviceLine = 64 << 10
+	maxDeviceLine    = 64 << 10
 	maxNetworks      = 1000
 	maxDevicesPerNet = 1024
 	maxPendingCalls  = 256
@@ -1216,7 +1216,12 @@ func (s *server) control(conn net.Conn, m msg) {
 	d.link = linkStats{}
 	d.ctrl = c
 	s.autoUpdLocked(d, m.Au, m.AuT)
-	if v := clip(m.UpdSt); v != "" {
+	// Ход обновления: клиент, который сообщает автообновление, шлёт и его —
+	// пустой значит «ничего не идёт». Раньше пустой не стирал прежний, и в
+	// панели месяцами висело «обновляется до …» от прошлого запуска.
+	if m.Au == "on" || m.Au == "off" {
+		d.UpdSt = clip(m.UpdSt)
+	} else if v := clip(m.UpdSt); v != "" {
 		d.UpdSt = v
 	}
 	welcome := msg{Op: "welcome", V: protoVersion, IP: d.IP, Host: d.Host, Since: d.Since,

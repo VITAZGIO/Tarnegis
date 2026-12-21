@@ -545,7 +545,7 @@ func (n *ServerNet) netProfile(user string, servers []string) (list []profileSer
 	}
 	for k, it := range n.f.Items {
 		// kMeshKey — появилась сеть панели: устройства должны забрать ключ.
-		if k == kAcct+user || strings.HasPrefix(k, kSrv) || strings.HasPrefix(k, kSName) || k == kMeshKey {
+		if k == kAcct+user || strings.HasPrefix(k, kSrv) || strings.HasPrefix(k, kSName) || strings.HasPrefix(k, kSFlag) || k == kMeshKey {
 			rev = max(rev, it.T)
 		}
 	}
@@ -572,7 +572,8 @@ func (n *ServerNet) netProfile(user string, servers []string) (list []profileSer
 		if port == 0 {
 			port = 22
 		}
-		list = append(list, profileServer{Name: r.Name, Host: host, Port: port, HK: preferredHostKey(r.HostKeys)})
+		list = append(list, profileServer{Name: r.Name, Host: host, Port: port, HK: preferredHostKey(r.HostKeys),
+			Flag: n.srvFlagLocked(id)})
 	}
 	return list, rev, true
 }

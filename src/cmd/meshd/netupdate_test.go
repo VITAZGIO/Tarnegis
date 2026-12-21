@@ -231,3 +231,27 @@ func TestВерсииСравниваются(t *testing.T) {
 		t.Error("cleanVer")
 	}
 }
+
+func TestХодОбновленияСтираетсяПриНовомПодключении(t *testing.T) {
+	s, addr, _ := updServer(t)
+	c, _ := helloConn(t, addr, msg{Net: "k", Device: "pc", Name: "pc", App: "1.10.5", Au: "on", AuT: 1, UpdSt: "обновляется до 1.10.6"})
+	c.c.Close()
+	// Обновилось и подключилось заново — ничего не идёт.
+	helloConn(t, addr, msg{Net: "k", Device: "pc", Name: "pc", App: "1.10.6", Au: "on", AuT: 1})
+	waitFor(t, func() bool {
+		d := devByID(t, s, "pc")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return d.App == "1.10.6" && d.UpdSt == ""
+	})
+	// Старый клиент без автообновления прежний ход не стирает.
+	c3, _ := helloConn(t, addr, msg{Net: "k", Device: "old", Name: "old", App: "1.9.0", UpdSt: "ошибка"})
+	c3.c.Close()
+	helloConn(t, addr, msg{Net: "k", Device: "old", Name: "old", App: "1.9.0"})
+	waitFor(t, func() bool {
+		d := devByID(t, s, "old")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return d.UpdSt == "ошибка"
+	})
+}

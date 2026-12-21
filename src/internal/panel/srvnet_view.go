@@ -372,6 +372,55 @@ func (n *ServerNet) srvNameLocked(id string, r srvRec) string {
 // noteServerName — имя сервера выбрали в панели этого сервера.
 func (n *ServerNet) noteServerName(id, name string) { n.note(kSName+id, false, nameRec{Name: name}) }
 
+// ---------- флаг сервера из панели ----------
+
+type flagRec struct {
+	Flag string `json:"flag"`
+}
+
+// srvFlagLocked — флаг сервера id (код страны «de»), выбранный в панели;
+// пусто — не выбран.
+func (n *ServerNet) srvFlagLocked(id string) string {
+	if v, ok := decodeItem[flagRec](n.f.Items[kSFlag+id]); ok {
+		return v.Flag
+	}
+	return ""
+}
+
+// cleanFlag — код страны из двух латинских букв, строчными; "" — снять флаг.
+func cleanFlag(s string) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return "", true
+	}
+	if len(s) != 2 || s[0] < 'a' || s[0] > 'z' || s[1] < 'a' || s[1] > 'z' {
+		return "", false
+	}
+	return s, true
+}
+
+// SetServerFlag — флаг сервера сети id (побеждает последняя правка, на всех
+// серверах). Устройства получают его в профиле от панели: задавать флаг у
+// каждого клиента не нужно.
+func (n *ServerNet) SetServerFlag(id, flag string) error {
+	flag, ok := cleanFlag(flag)
+	if !ok {
+		return errors.New("флаг — код страны из двух латинских букв, например de")
+	}
+	n.mu.Lock()
+	if id == "" || id == "main" {
+		id = n.f.Self
+	}
+	inNet := n.f.Net != ""
+	_, known := n.serversLocked()[id]
+	n.mu.Unlock()
+	if !inNet || !known {
+		return errors.New("флаг задаётся серверу сети серверов")
+	}
+	n.note(kSFlag+id, false, flagRec{Flag: flag})
+	return nil
+}
+
 // selfNameWanted — имя этого сервера, которое ему дали в сети (пусто — не
 // давали).
 func (n *ServerNet) selfNameWanted() string {

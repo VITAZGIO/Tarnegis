@@ -46,6 +46,7 @@ func demoServerTable() []demoSrv {
 func (d *demoBackend) demoSeedOn() {
 	d.demoSelf = demoFra
 	d.srvName = map[string]string{}
+	d.srvFlag = map[string]string{}
 	d.devOn = map[string][]string{
 		"e1a04f": {demoFra}, "e1a050": {demoFra}, "7c22d9": {demoFra, demoLon}, "3b9e10": {demoLon},
 		"b07d33": {demoFra, demoAms}, "55aa01": {demoFra}, "c4f0e2": {demoLon}, "0d0d77": {demoLon},
@@ -260,6 +261,30 @@ func (d *demoBackend) demoViewRoutes(h func(string, func(http.ResponseWriter, *h
 			return
 		}
 		d.srvName[id] = name
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	h("/api/mesh/servers/flag", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID   string `json:"id"`
+			Flag string `json:"flag"`
+		}
+		if !decodePost(w, r, &req) {
+			return
+		}
+		flag, ok := cleanFlag(req.Flag)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "флаг — код страны из двух латинских букв, например de"})
+			return
+		}
+		id := req.ID
+		if id == "main" || id == "" {
+			id = d.demoSelf
+		}
+		if _, ok := d.demoSrvByID(id); !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "нет такого сервера в сети"})
+			return
+		}
+		d.srvFlag[id] = flag
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	h("/api/demo/self", func(w http.ResponseWriter, r *http.Request) {

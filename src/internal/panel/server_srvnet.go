@@ -10,6 +10,8 @@ package panel
 //	POST /api/mesh/servers/migrate {}      → {"ok":true} (старый способ → сеть)
 //	POST /api/mesh/servers/rename {id,name} → {"ok":true} (ТЗ 24; id "main" —
 //	     этот сервер, "link:…" — сервер старого способа)
+//	POST /api/mesh/servers/flag {id,flag} → {"ok":true} (флаг сервера, код
+//	     страны «de»; пусто — снять)
 
 import (
 	"net/http"
@@ -25,6 +27,7 @@ func (s *Server) serverNetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/mesh/servers/remove", s.requireAuth(s.withMesh(s.handleServersRemove)))
 	mux.HandleFunc("/api/mesh/servers/migrate", s.requireAuth(s.withMesh(s.handleServersMigrate)))
 	mux.HandleFunc("/api/mesh/servers/rename", s.requireAuth(s.withMesh(s.handleServersRename)))
+	mux.HandleFunc("/api/mesh/servers/flag", s.requireAuth(s.withMesh(s.handleServersFlag)))
 }
 
 func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +86,19 @@ func (s *Server) handleServersMigrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	replyErr(w, s.mesh.net.Migrate(), map[string]bool{"ok": true})
+}
+
+// handleServersFlag — флаг серверу сети: общий для всех серверов и
+// устройств, побеждает последняя правка.
+func (s *Server) handleServersFlag(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID   string `json:"id"`
+		Flag string `json:"flag"`
+	}
+	if !decodePost(w, r, &req) {
+		return
+	}
+	replyErr(w, s.mesh.net.SetServerFlag(req.ID, req.Flag), map[string]bool{"ok": true})
 }
 
 // handleServersRename — новое имя серверу сети: оно общее, побеждает

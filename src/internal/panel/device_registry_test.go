@@ -432,3 +432,30 @@ func provHas(f *fakeProvisioner, user string) bool {
 	_, ok := f.users[user]
 	return ok
 }
+
+// Учётная запись, которой этот сервер не разрешён, на нём не заводится, но
+// её группы meshd знать должен: иначе устройство здесь считается базовой
+// сетью, и для устройств, подключённых только сюда, оно чужое.
+func TestГруппыУчётнойЗаписиДругогоСервераВПолитике(t *testing.T) {
+	tn := newTestNet()
+	a := tn.node(t, "a.example", "A")
+	b := tn.node(t, "b.example", "B")
+	b.join(t, a.invite(t))
+	settle(a, b)
+	b.n.mu.Lock()
+	b.n.stampLocked(kAcct+"tun_far", false, acctRec{Name: "Комп", Keys: []string{"ssh-ed25519 AAAA"},
+		Groups: []string{"Свои"}, Servers: []string{a.n.SelfID()}})
+	b.n.mu.Unlock()
+	if _, ok := b.hasUser("tun_far"); ok {
+		t.Fatal("учётная запись завелась на сервере, где ей нельзя")
+	}
+	if err := b.srv.pushPolicy(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b.adm.mu.Lock()
+	got := b.adm.policy.Users["tun_far"]
+	b.adm.mu.Unlock()
+	if !slices.Equal(got, []string{"Свои"}) {
+		t.Fatalf("группы чужой для сервера учётной записи в политике: %v", got)
+	}
+}

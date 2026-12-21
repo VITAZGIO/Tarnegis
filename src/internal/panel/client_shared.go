@@ -31,6 +31,43 @@ type acctRec struct {
 	NoMesh  bool     `json:"noMesh,omitempty"`
 }
 
+// netOnlyAccounts — учётные записи сети серверов, которых на этом сервере
+// нет (вход сюда им не разрешён, ТЗ 47): только имя пользователя, группы и
+// «без сети устройств». Нужны meshd этого сервера, чтобы такое устройство
+// было в своём пространстве и под своими клетками доступа. Без них сервер
+// считал его устройством базовой сети, и для устройств, подключённых только
+// к этому серверу, оно становилось чужим: «Связь с телефоном» и другие
+// плагины своих устройств его не пускали.
+func (n *ServerNet) netOnlyAccounts(local []Client) []Client {
+	have := make(map[string]bool, len(local))
+	for _, c := range local {
+		have[c.Username] = true
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.f.Net == "" {
+		return nil
+	}
+	var out []Client
+	for k, it := range n.f.Items {
+		user, ok := strings.CutPrefix(k, kAcct)
+		if !ok || it.Del || user == "" || have[user] {
+			continue
+		}
+		rec, ok := decodeItem[acctRec](it)
+		if !ok {
+			continue
+		}
+		groups, err := cleanGroups(rec.Groups)
+		if err != nil {
+			groups = nil
+		}
+		out = append(out, Client{Username: user, Groups: groups, NoMesh: rec.NoMesh})
+	}
+	slices.SortFunc(out, func(a, b Client) int { return strings.Compare(a.Username, b.Username) })
+	return out
+}
+
 // recOfClient — запись для сети из клиента этого сервера.
 func recOfClient(c Client, selfName string) acctRec {
 	origin := c.Origin
