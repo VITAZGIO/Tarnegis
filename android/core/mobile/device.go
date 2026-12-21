@@ -98,9 +98,10 @@ func fetchFirst(targets []invite.Target, timeout time.Duration) (invite.Profile,
 		err  error
 	}
 	ch := make(chan res, len(targets))
+	fetch := deviceFetchOne // ответившие позже дорабатывают уже после возврата
 	for _, t := range targets {
 		go func(t invite.Target) {
-			p, err := deviceFetchOne(ctx, t)
+			p, err := fetch(ctx, t)
 			ch <- res{p, err}
 		}(t)
 	}
