@@ -177,6 +177,7 @@ type Device = device.Device
 type Engine struct {
 	dev   device.Device
 	stack *stack.Stack
+	nic   tcpip.NICID
 }
 
 // Start поднимает стек на готовом дескрипторе. На Android сюда приходит fd,
@@ -372,7 +373,7 @@ func StartDevice(dev device.Device, h *Handler) (*Engine, error) {
 		{Destination: header.IPv6EmptySubnet, NIC: nicID},
 	})
 
-	return &Engine{dev: dev, stack: s}, nil
+	return &Engine{dev: dev, stack: s, nic: nicID}, nil
 }
 
 // addrOf переводит адрес стека в netip.
@@ -479,6 +480,13 @@ func (h *Handler) serveUDPRelay(conn net.Conn, id stack.TransportEndpointID, rel
 
 func (e *Engine) Close() {
 	if e.stack != nil {
+		// Сначала снять сетевую карту: только так gVisor останавливает поток,
+		// который читает пакеты из дескриптора (Attach(nil) и Wait).
+		// Stack.Close его не трогает. Без этого поток оставался висеть в
+		// ожидании пакета и держал устройство: на Linux sshtun0 жил после
+		// выключения VPN, и следующее включение получало «TUNSETIFF: device
+		// or resource busy», пока на интерфейс не придёт хоть один пакет.
+		e.stack.RemoveNIC(e.nic)
 		e.stack.Close()
 	}
 	if e.dev != nil {

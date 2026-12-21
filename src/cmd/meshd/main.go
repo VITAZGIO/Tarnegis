@@ -109,6 +109,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"flag"
 	"io"
 	"log"
@@ -176,6 +177,10 @@ const (
 	oneWayProto = 4
 
 	maxLine          = 4096
+	// maxDeviceLine — строка от устройства после входа. 4 КБ не хватало:
+	// длинная строка молча рвала связь, и устройство переподключалось по
+	// кругу. Предел — защита от испорченного потока, а не размер сообщений.
+	maxDeviceLine = 64 << 10
 	maxNetworks      = 1000
 	maxDevicesPerNet = 1024
 	maxPendingCalls  = 256
@@ -1015,6 +1020,20 @@ type ctrlConn struct {
 	conn net.Conn
 	out  chan msg
 	once sync.Once
+	// why — почему соединение закрыли с этой стороны (для журнала): без
+	// неё разрыв выглядел у устройства как «связь потеряна» без причины.
+	why atomic.Value // string
+}
+
+// closeWhy закрывает соединение, запомнив причину (первая побеждает).
+func (c *ctrlConn) closeWhy(why string) {
+	c.why.CompareAndSwap(nil, why)
+	c.conn.Close()
+}
+
+func (c *ctrlConn) reason() string {
+	s, _ := c.why.Load().(string)
+	return s
 }
 
 func newCtrlConn(conn net.Conn) *ctrlConn {
@@ -1023,8 +1042,8 @@ func newCtrlConn(conn net.Conn) *ctrlConn {
 		enc := json.NewEncoder(conn)
 		for m := range c.out {
 			conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if enc.Encode(m) != nil {
-				conn.Close()
+			if err := enc.Encode(m); err != nil {
+				c.closeWhy("не записалось устройству: " + err.Error())
 			}
 		}
 	}()
@@ -1038,7 +1057,7 @@ func (c *ctrlConn) send(m msg) {
 	select {
 	case c.out <- m:
 	default:
-		c.conn.Close()
+		c.closeWhy("устройство не успевает читать: очередь сообщений к нему переполнена")
 	}
 }
 
@@ -1165,8 +1184,9 @@ func (s *server) control(conn net.Conn, m msg) {
 	}
 	if d.ctrl != nil {
 		// То же устройство подключилось заново (сменилась сеть) — старое
-		// соединение уже не нужно.
-		d.ctrl.conn.Close()
+		// соединение уже не нужно. Если так повторяется по кругу, этим же
+		// устройством работают две программы сразу.
+		d.ctrl.closeWhy("это же устройство подключилось заново")
 	}
 	now := time.Now()
 	d.Name = name
@@ -1225,7 +1245,7 @@ func (s *server) control(conn net.Conn, m msg) {
 	if m.Quiet {
 		every, idle = quietPingEvery, quietIdle
 	}
-	s.keepAlive(conn, c, every, idle, func(f func(*linkStats)) {
+	readErr := s.keepAlive(conn, c, every, idle, func(f func(*linkStats)) {
 		s.mu.Lock()
 		if d.ctrl == c {
 			f(&d.link)
@@ -1267,6 +1287,12 @@ func (s *server) control(conn net.Conn, m msg) {
 		}
 	})
 
+	why := c.reason()
+	if why == "" {
+		why = readWhy(readErr, idle)
+	}
+	log.Printf("устройство %s отключилось: %s", d.displayName(), why)
+
 	s.mu.Lock()
 	if d.ctrl == c {
 		d.ctrl = nil
@@ -1279,6 +1305,22 @@ func (s *server) control(conn net.Conn, m msg) {
 	s.markDirty()
 }
 
+// readWhy — причина разрыва по ошибке чтения, понятная в журнале.
+func readWhy(err error, idle time.Duration) string {
+	var ne net.Error
+	switch {
+	case err == nil:
+		return "соединение закрыто"
+	case errors.Is(err, bufio.ErrBufferFull):
+		return fmt.Sprintf("строка от устройства длиннее %d КБ", maxDeviceLine>>10)
+	case errors.Is(err, io.EOF):
+		return "устройство закрыло соединение"
+	case errors.As(err, &ne) && ne.Timeout():
+		return fmt.Sprintf("устройство молчит дольше %s", idle)
+	}
+	return err.Error()
+}
+
 // keepAlive обслуживает управляющее соединение, пока оно живо: отвечает на
 // ping и сам меряет задержку. link даёт доступ к замерам под блокировкой —
 // или не вызывает f вовсе, если соединение уже сменилось новым.
@@ -1286,7 +1328,7 @@ func (s *server) control(conn net.Conn, m msg) {
 // Замер: сервер шлёт ping с меткой времени, другая сторона возвращает её в
 // pong. Старые клиенты незнакомое сообщение пропускают — у них задержка
 // просто остаётся неизвестной.
-func (s *server) keepAlive(conn net.Conn, c *ctrlConn, every, idle time.Duration, link func(func(*linkStats)), other func(msg)) {
+func (s *server) keepAlive(conn net.Conn, c *ctrlConn, every, idle time.Duration, link func(func(*linkStats)), other func(msg)) error {
 	stopPing := make(chan struct{})
 	defer close(stopPing)
 	go func() {
@@ -1307,12 +1349,12 @@ func (s *server) keepAlive(conn net.Conn, c *ctrlConn, every, idle time.Duration
 		}
 	}()
 
-	r := bufio.NewReaderSize(conn, maxLine)
+	r := bufio.NewReaderSize(conn, maxDeviceLine)
 	for {
 		conn.SetReadDeadline(time.Now().Add(idle))
 		line, err := r.ReadSlice('\n')
 		if err != nil {
-			return
+			return err
 		}
 		var in msg
 		if json.Unmarshal(line, &in) != nil {
@@ -1388,7 +1430,7 @@ func (s *server) relayLink(conn net.Conn, m msg) {
 	s.mu.Unlock()
 	c.send(welcome)
 
-	s.keepAlive(conn, c, pingEvery, ctrlIdle, func(f func(*linkStats)) {
+	_ = s.keepAlive(conn, c, pingEvery, ctrlIdle, func(f func(*linkStats)) {
 		s.mu.Lock()
 		if s.relays[id] == r {
 			f(&r.link)

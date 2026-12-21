@@ -3,8 +3,11 @@ package mesh
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Список устройств приходит от meshd одной строкой. В 4 КБ буфера bufio по
@@ -53,5 +56,19 @@ func TestБольшаяСетьНеРвётСвязьССервером(t *testi
 	waitFor(t, func() bool { return len(c.Status().Peers) >= n }, "список из 200 устройств не дошёл")
 	if st := c.Status(); st.State != "online" {
 		t.Fatalf("после длинного списка связь: %q (%s)", st.State, st.Error)
+	}
+}
+
+func TestПричинаРазрываССерверомВЖурнале(t *testing.T) {
+	if got := lostWhy(io.EOF, time.Minute); got != "сервер закрыл соединение" {
+		t.Fatalf("EOF: %q", got)
+	}
+	a, z := net.Pipe()
+	defer a.Close()
+	defer z.Close()
+	a.SetReadDeadline(time.Now().Add(time.Millisecond))
+	_, err := a.Read(make([]byte, 1))
+	if got := lostWhy(err, 90*time.Second); got != "сервер молчит дольше 1m30s" {
+		t.Fatalf("тайм-аут: %q", got)
 	}
 }

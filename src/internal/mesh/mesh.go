@@ -1151,7 +1151,7 @@ func (c *Client) session(ctx context.Context, l *srvLink) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return errors.New("связь с сервером сети потеряна")
+			return errors.New("связь с сервером сети потеряна: " + lostWhy(err, idle))
 		}
 		switch m.Op {
 		case "peers":
@@ -1228,7 +1228,7 @@ func (c *Client) session(ctx context.Context, l *srvLink) error {
 		case "ping":
 			// Сервер меряет задержку: вернуть его метку времени как есть.
 			if err := ctrl(wire{Op: "pong", T: m.T}); err != nil {
-				return errors.New("связь с сервером сети потеряна")
+				return errors.New("связь с сервером сети потеряна: не отправился ответ серверу: " + err.Error())
 			}
 		}
 	}
@@ -1332,6 +1332,19 @@ func (c *Client) probe(l *srvLink, dial Dialer) error {
 const maxWireLine = 16 << 20
 
 // readLine — одна строка JSON от meshd любой длины до maxWireLine.
+// lostWhy — почему оборвалось чтение от сервера, словами для журнала.
+// Сервер закрыл соединение сам — причину пишет его журнал (meshd).
+func lostWhy(err error, idle time.Duration) string {
+	var ne net.Error
+	switch {
+	case errors.Is(err, io.EOF):
+		return "сервер закрыл соединение"
+	case errors.As(err, &ne) && ne.Timeout():
+		return fmt.Sprintf("сервер молчит дольше %s", idle)
+	}
+	return err.Error()
+}
+
 func readLine(r *bufio.Reader, v any) error {
 	var long []byte
 	for {
