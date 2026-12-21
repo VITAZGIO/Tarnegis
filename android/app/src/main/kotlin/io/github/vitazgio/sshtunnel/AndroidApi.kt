@@ -361,6 +361,9 @@ object AndroidApi : mobile.API {
         if (running() || TunnelService.state == "error") startingUntil = 0
         synchronized(this) {
             val c = core(s)
+            // seq в core() растёт с каждым событием — в сравнение его не берём,
+            // иначе core уходило на экран при каждом pushState.
+            c.remove("seq")
             val key = c.toString()
             if (key != lastCore) {
                 lastCore = key
@@ -1017,12 +1020,22 @@ object AndroidApi : mobile.API {
      * Сверка профиля устройства с панелью (при подключении и раз в 10 минут —
      * TunnelService). Применяется, только если rev вырос (решает Go).
      */
-    @Synchronized
-    fun deviceSyncNow(s: Settings): JSONObject? {
+    private val deviceSyncLock = Any()
+
+    /**
+     * Чтение профиля идёт по сети и может длиться десятки секунд. Под общей
+     * блокировкой AndroidApi его держать нельзя: pushState() ждёт её же с
+     * главного потока, и экран висел («не отвечает») всё это время.
+     */
+    fun deviceSyncNow(s: Settings): JSONObject? = synchronized(deviceSyncLock) { syncLocked(s) }
+
+    private fun syncLocked(s: Settings): JSONObject? {
         if (s.deviceJson.isBlank()) return null
         return try {
             val prof = mobile.Mobile.deviceFetch(s.deviceJson, s.coreProfilesJson(), s.knownHostsFile.absolutePath)
-            val (out, note) = deviceApply(s, deviceState(s, "apply").put("profile", JSONObject(prof)))
+            val (out, note) = synchronized(this) {
+                deviceApply(s, deviceState(s, "apply").put("profile", JSONObject(prof)))
+            }
             deviceGone = false
             deviceSync = JSONObject().put("t", System.currentTimeMillis() / 1000).put("note", note)
             if (note.isNotBlank()) emitLog(str(R.string.log_panel_profile, note))
