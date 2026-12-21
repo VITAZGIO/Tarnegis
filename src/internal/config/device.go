@@ -255,7 +255,9 @@ func (c *Config) applyDevice(dp DeviceProfile) DeviceResult {
 			if old, ok := oldNames[k]; ok && s.Name != "" && p.Name == old {
 				p.Name = s.Name
 			}
-			if p.Flag == "" {
+			// Флаг сервера задают в панели — он главнее флага на устройстве.
+			// Панель флаг не задала — остаётся свой.
+			if s.Flag != "" {
 				p.Flag = s.Flag
 			}
 		}

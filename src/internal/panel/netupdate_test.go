@@ -197,3 +197,16 @@ func TestСтарыйMeshdБезОбновленияСети(t *testing.T) {
 		t.Error("не видно, что meshd старый")
 	}
 }
+
+func TestНеОтстаётБезСтарогоХодаОбновления(t *testing.T) {
+	d := NetDev{Version: "1.23.3", Online: true, AutoUpd: "on", UpdSt: "обновляется до 1.23.2"}
+	netDevState(&d, "1.23.3")
+	if d.State != devUpdOK || d.UpdSt != "" {
+		t.Fatalf("обновлённое устройство: %+v", d)
+	}
+	b := NetDev{Version: "1.23.2", Online: true, AutoUpd: "on", UpdSt: "обновляется до 1.23.3"}
+	netDevState(&b, "1.23.3")
+	if b.UpdSt == "" {
+		t.Fatalf("ход обновления отстающего стёрт: %+v", b)
+	}
+}

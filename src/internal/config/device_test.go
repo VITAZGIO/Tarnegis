@@ -469,3 +469,21 @@ func TestУдалённыйСерверИзПанелиНеВозвращает�
 		t.Fatalf("после нового приглашения: %+v", c.Profiles)
 	}
 }
+
+func TestDeviceФлагСервераИзПанелиГлавнее(t *testing.T) {
+	c := joined(t)
+	for i := range c.Profiles {
+		if c.Profiles[i].FromPanel != "" {
+			c.Profiles[i].Flag = "🇫🇷" // выбрали на устройстве
+		}
+	}
+	a, b := devSrv("А", "203.0.113.1"), devSrv("Б", "203.0.113.2")
+	a.Flag = "🇩🇪"
+	c.ApplyDevice(DeviceProfile{ID: "tun_1", MeshKey: testNetKey, Rev: 6, Mesh: true, Servers: []DeviceServer{a, b}})
+	for _, p := range panelProfiles(c) {
+		want := map[string]string{"А": "🇩🇪", "Б": "🇫🇷"}[p.Name]
+		if p.Flag != want {
+			t.Fatalf("%s: флаг %q, ждал %q", p.Name, p.Flag, want)
+		}
+	}
+}

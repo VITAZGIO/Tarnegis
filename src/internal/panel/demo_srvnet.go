@@ -38,7 +38,7 @@ func (d *demoBackend) srvnetState() SrvNetState {
 	now := time.Now().Unix()
 	var others []SrvState
 	for _, s := range d.demoServers() {
-		ss := SrvState{ID: s.ID, Name: s.Name, Host: s.Host, Port: s.Port}
+		ss := SrvState{ID: s.ID, Name: s.Name, Flag: d.srvFlag[s.ID], Host: s.Host, Port: s.Port}
 		if s.ID == self {
 			ss.Self, ss.Online = true, true
 			st.Servers = append(st.Servers, ss)

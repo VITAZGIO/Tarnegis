@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -507,5 +508,41 @@ func TestПричинаНетУчётнойЗаписиСДвумяСервер�
 	p := findDev(t, de.mesh.State(context.Background()).Networks, "telefon")
 	if len(p.Missing) != 1 || p.Missing[0].Server != "main" || p.Missing[0].Code != "phone" {
 		t.Fatalf("telefon: %+v", p.Missing)
+	}
+}
+
+func TestФлагСервераОбщийИВПрофиле(t *testing.T) {
+	_, de, lon := twoServers(t)
+	ctx := context.Background()
+	if err := de.n.SetServerFlag(lon.n.SelfID(), " GB "); err != nil {
+		t.Fatal(err)
+	}
+	if err := de.n.SetServerFlag(lon.n.SelfID(), "gbr"); err == nil {
+		t.Fatal("принят флаг не из двух букв")
+	}
+	settle(de, lon)
+	settle(de, lon)
+	for _, nd := range []*netNode{de, lon} {
+		found := false
+		for _, s := range nd.mesh.State(ctx).ServerNet.Servers {
+			if s.ID == lon.n.SelfID() && s.Flag == "gb" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: флага London нет", nd.host)
+		}
+		list, _, ok := nd.n.netProfile("", nil)
+		if !ok {
+			t.Fatalf("%s: нет профиля", nd.host)
+		}
+		if !slices.ContainsFunc(list, func(s profileServer) bool { return s.Name == "London" }) {
+			t.Fatalf("%s: London нет в профиле: %+v", nd.host, list)
+		}
+		for _, s := range list {
+			if want := map[bool]string{true: "gb"}[s.Name == "London"]; s.Flag != want {
+				t.Fatalf("%s: в профиле %s флаг %q", nd.host, s.Name, s.Flag)
+			}
+		}
 	}
 }

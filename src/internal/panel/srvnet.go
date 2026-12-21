@@ -130,6 +130,9 @@ const (
 	// kSName — имя сервера, выбранное в панели (ТЗ 24): новее — побеждает,
 	// перекрывает имя, которое сервер называет сам.
 	kSName = "sname:"
+	// kSFlag — флаг сервера (код страны «de»), выбранный в панели: новее —
+	// побеждает. Его получают устройства в профиле от панели.
+	kSFlag = "sflag:"
 )
 
 func devKey(prefix, netID, dev string) string { return prefix + netID + "/" + dev }
@@ -384,7 +387,7 @@ func validItemKey(k string) bool {
 	if strings.HasPrefix(k, kUpd) {
 		return cleanVersion(strings.TrimPrefix(k, kUpd)) != ""
 	}
-	for _, p := range []string{kSrv, kAcct, kAppr, kNName, kNDel, kOK, kFrz, kAlias, kForget, kSName} {
+	for _, p := range []string{kSrv, kAcct, kAppr, kNName, kNDel, kOK, kFrz, kAlias, kForget, kSName, kSFlag} {
 		if strings.HasPrefix(k, p) && len(k) > len(p) {
 			return true
 		}
@@ -1092,6 +1095,7 @@ func (n *ServerNet) leaveLocal(by string) {
 type SrvState struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
+	Flag   string `json:"flag,omitempty"`
 	Host   string `json:"host"`
 	Port   int    `json:"port,omitempty"`
 	Self   bool   `json:"self,omitempty"`
@@ -1144,13 +1148,14 @@ func (n *ServerNet) State(links []SrvState) SrvNetState {
 	st.Legacy = s.Role == MeshRoleSecondary
 	self := SrvState{ID: n.f.Self, Name: n.mesh.selfName(s), Host: n.mesh.sshHost, Port: n.mesh.sshPort, Self: true,
 		Online: n.mesh.sys.UnitState(meshdUnit).Active}
+	self.Flag = n.srvFlagLocked(n.f.Self)
 	var others []SrvState
 	for id, r := range n.serversLocked() {
 		if id == n.f.Self {
 			self.Host, self.Port = r.Host, r.Port
 			continue
 		}
-		ss := SrvState{ID: id, Name: n.srvNameLocked(id, r), Host: r.Host, Port: r.Port, HostBad: !deviceReachable(r.Host)}
+		ss := SrvState{ID: id, Name: n.srvNameLocked(id, r), Flag: n.srvFlagLocked(id), Host: r.Host, Port: r.Port, HostBad: !deviceReachable(r.Host)}
 		if p := n.peers[id]; p != nil {
 			ss.Online, ss.Error, ss.RTTMs = p.Online, p.Err, p.RTT
 			if !p.LastOK.IsZero() {

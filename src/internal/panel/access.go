@@ -168,7 +168,9 @@ func (s *Server) pushPolicy(ctx context.Context) error {
 	if s.mesh.settings.Get().Mesh.Role != MeshRoleMain && !s.mesh.sys.UnitState(meshdUnit).Active {
 		return nil
 	}
-	p := buildPolicy(s.settings.Get().Access, s.clients.List())
+	clients := s.clients.List()
+	clients = append(clients, s.mesh.net.netOnlyAccounts(clients)...)
+	p := buildPolicy(s.settings.Get().Access, clients)
 	return s.mesh.admin.SetPolicy(ctx, p)
 }
 

@@ -270,6 +270,11 @@ func netDevState(d *NetDev, target string) {
 	default:
 		d.State = devUpdBehind
 	}
+	if d.State == devUpdOK {
+		// Версия не старше сети — «обновляется до …» или «скачано …» остались
+		// от прошлого обновления.
+		d.UpdSt = ""
+	}
 	d.CanUpdate = d.Here && d.Online && (d.State == devUpdBehind || d.State == devUpdOff) && d.AutoUpd != ""
 }
 

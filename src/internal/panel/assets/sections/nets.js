@@ -119,6 +119,15 @@ function renderMeshServers(){
     pencil.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>';
     pencil.addEventListener('click', () => startSrvRename(s, n));
     n.appendChild(pencil);
+    // Флаг сервера: задаётся здесь, устройства получают его в профиле.
+    if (sn.net){
+      const fl = el('button', 'icon-btn srv-flag', s.flag ? flagEmoji(s.flag) : '');
+      fl.type = 'button';
+      fl.title = t('srv_flag');
+      if (!s.flag) fl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+      fl.addEventListener('click', () => startSrvFlag(s, n));
+      n.appendChild(fl);
+    }
     nm.appendChild(n);
     const sub = [(s.host || '') + (s.port && s.port !== 22 ? ':' + s.port : '')];
     if (!s.self && !s.waiting){
@@ -143,6 +152,48 @@ function renderMeshServers(){
     }
     box.appendChild(row);
   });
+}
+// flagEmoji — «de» → флаг-эмодзи (буквы-указатели региона).
+function flagEmoji(code){
+  const c = String(code || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) return c;
+  return String.fromCodePoint(...[...c].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+}
+// Флаг сервера сети: код страны, общий для всех серверов и устройств.
+function startSrvFlag(s, holder){
+  SRV_EDIT = s.id;
+  holder.innerHTML = '';
+  const inp = el('input', 'net-name');
+  inp.type = 'text';
+  inp.maxLength = 2;
+  inp.style.width = '4.5em';
+  inp.style.minWidth = '0';
+  inp.style.marginLeft = '8px';
+  inp.value = s.flag || '';
+  inp.placeholder = t('srv_flag_ph');
+  inp.title = t('srv_flag');
+  holder.appendChild(el('span', '', s.name || s.host));
+  holder.appendChild(inp);
+  inp.focus();
+  inp.select();
+  let done = false;
+  const finish = async save => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim().toLowerCase();
+    if (save && v !== (s.flag || '')){
+      const {ok, data} = await api('/api/mesh/servers/flag', {id: s.self ? 'main' : s.id, flag: v});
+      if (!ok) toast(data.error || t('err_internal'), 'err'); else toast(t('srv_flag_saved'));
+    }
+    SRV_EDIT = null;
+    $('meshServers').dataset.sig = '';
+    loadMesh();
+  };
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); finish(true); }
+    if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
 }
 // Переименование сервера сети (ТЗ 24): имя общее — побеждает последнее.
 let SRV_EDIT = null;

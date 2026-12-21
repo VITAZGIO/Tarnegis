@@ -76,6 +76,7 @@ type demoBackend struct {
 	// серверов из панели, какие устройства на каких серверах.
 	demoSelf string
 	srvName  map[string]string
+	srvFlag  map[string]string
 	devOn    map[string][]string
 
 	meshdStarted int64
