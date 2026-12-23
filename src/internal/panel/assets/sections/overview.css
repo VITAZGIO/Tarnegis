@@ -45,7 +45,7 @@
    (200 меню + 40 поля + 210 + 640 + 540 + зазоры ≈ 1670 px), — раскладка
    стопкой, как на средней ширине. */
 @media (min-width:1680px){
-  .ov-screen{height:calc(100dvh - var(--ov-top, 69px) - 14px)}
+  .ov-screen{height:calc(100vh - var(--ov-top, 69px) - 14px);height:calc(100dvh - var(--ov-top, 69px) - 14px)}
   .ov-top{flex:1 1 0;min-height:0;container-type:size}
   .ov-grid{height:100%;grid-template-rows:minmax(0,1fr);grid-template-areas:"tiles map clients";
     grid-template-columns:210px minmax(640px,200cqh) minmax(540px,1fr)}
@@ -97,7 +97,7 @@
   color:var(--text);font:600 16px/1 "Segoe UI",sans-serif;cursor:pointer;opacity:.85}
 .map-zoom button:hover{opacity:1;border-color:var(--accent)}
 @media (max-width:760px){ .map-wrap svg,.ov-map .map-wrap svg{height:340px} }
-.map-grid{stroke:color-mix(in srgb, var(--line) 70%, transparent);stroke-width:1}
+.map-grid{stroke:var(--line);stroke:color-mix(in srgb, var(--line) 70%, transparent);stroke-width:1}
 .edge{fill:none;stroke-width:1.6;stroke-linecap:round}
 /* --dp — сдвиг пунктира за круг: ровно целое число его периодов, иначе линия «дёргается». */
 .edge{--dp:24px}

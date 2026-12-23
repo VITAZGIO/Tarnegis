@@ -19,8 +19,8 @@
   .dot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;background:var(--dim)}
   .dot.ok{background:var(--ok)}.dot.bad{background:var(--err)}
   /* Итог видно издалека: зелёная или красная подложка карточки. */
-  .card.good{background:color-mix(in srgb,var(--ok) 16%,var(--card));border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
-  .card.bad{background:color-mix(in srgb,var(--err) 16%,var(--card));border-color:color-mix(in srgb,var(--err) 45%,var(--line))}
+  .card.good{background:color-mix(in srgb,var(--ok) 16%,var(--card));border-color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+  .card.bad{background:color-mix(in srgb,var(--err) 16%,var(--card));border-color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,var(--line))}
   .step .n{min-width:120px}.step .ms{color:var(--dim);margin-left:auto;white-space:nowrap}
   .step .note{color:var(--dim);font-size:12px;word-break:break-all}
   .hist button{display:block;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--line);
@@ -49,6 +49,7 @@
   <h3 id="histTitle"></h3>
   <div class="hist" id="hist"></div>
 </div>
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 /* Проверить сайт: два пути сразу (напрямую и через VPN), шаги DNS → TCP →

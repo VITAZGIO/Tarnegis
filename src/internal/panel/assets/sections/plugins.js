@@ -197,7 +197,7 @@ function plJournal(box, evs){
 // строка хоста, на «+» — карточка «Хост плагинов». Увиденный журнал
 // остаётся до перезагрузки или «×».
 let NODE_JOB_SEEN = '', NODE_JOB_HIDDEN = '';
-$('nodeJobClose').addEventListener('click', () => {
+must('nodeJobClose').addEventListener('click', () => {
   NODE_JOB_HIDDEN = NODE_JOB_SEEN;
   $('nodeJob').hidden = true;
 });
@@ -925,7 +925,7 @@ function renderNodeAd(st){
   }
   $('nodeAdUpdateBtn').disabled = !!ad.updating;
 }
-$('nodeAdSaveBtn').addEventListener('click', async () => {
+must('nodeAdSaveBtn').addEventListener('click', async () => {
   const {ok, data} = await api('/api/node/adblock/set',
     {sources: adLines($('nodeAdSources').value), deny: adLines($('nodeAdDeny').value), allow: adLines($('nodeAdAllow').value)});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
@@ -933,7 +933,7 @@ $('nodeAdSaveBtn').addEventListener('click', async () => {
   document.activeElement.blur();
   loadNode();
 });
-$('nodeAdUpdateBtn').addEventListener('click', async () => {
+must('nodeAdUpdateBtn').addEventListener('click', async () => {
   const {ok, data} = await api('/api/node/adblock/update', {});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   loadNode();
@@ -958,8 +958,8 @@ async function nodeSiteCheck(){
       [s.ms ? s.ms + ' ms' : '', s.note || ''].filter(Boolean).join(' · ')));
   });
 }
-$('nodeSiteBtn').addEventListener('click', nodeSiteCheck);
-$('nodeSiteInput').addEventListener('keydown', e => { if (e.key === 'Enter') nodeSiteCheck(); });
+must('nodeSiteBtn').addEventListener('click', nodeSiteCheck);
+must('nodeSiteInput').addEventListener('keydown', e => { if (e.key === 'Enter') nodeSiteCheck(); });
 
 /* ---------- кнопки хоста ---------- */
 async function nodeInstall(){
@@ -967,8 +967,8 @@ async function nodeInstall(){
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   loadNode();
 }
-['nodeInstallBtn', 'nodeInstallBtn2', 'nodeReinstallBtn'].forEach(id => $(id).addEventListener('click', nodeInstall));
-$('plHostMore').addEventListener('click', () => plGo('add'));
+['nodeInstallBtn', 'nodeInstallBtn2', 'nodeReinstallBtn'].forEach(id => must(id).addEventListener('click', nodeInstall));
+must('plHostMore').addEventListener('click', () => plGo('add'));
 async function nodeRemove(deleteData){
   const yes = await appConfirm(t(deleteData ? 'confirm_node_remove_data' : 'confirm_node_remove'),
     t(deleteData ? 'node_remove_data' : 'node_remove'));
@@ -977,9 +977,9 @@ async function nodeRemove(deleteData){
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   loadNode();
 }
-$('nodeRemoveBtn').addEventListener('click', () => nodeRemove(false));
-$('nodeRemoveDataBtn').addEventListener('click', () => nodeRemove(true));
-$('nodeQuotaSave').addEventListener('click', async () => {
+must('nodeRemoveBtn').addEventListener('click', () => nodeRemove(false));
+must('nodeRemoveDataBtn').addEventListener('click', () => nodeRemove(true));
+must('nodeQuotaSave').addEventListener('click', async () => {
   const {ok, data} = await api('/api/node/config', {quotaMB: Number($('nodeQuota').value) || 0});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   toast(t('pl_saved'), 'ok');

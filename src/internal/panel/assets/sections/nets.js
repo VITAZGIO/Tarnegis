@@ -228,7 +228,7 @@ function startSrvRename(s, holder){
   inp.addEventListener('blur', () => finish(true));
 }
 
-$('srvAddBtn').addEventListener('click', async () => {
+must('srvAddBtn').addEventListener('click', async () => {
   const btn = $('srvAddBtn');
   btn.disabled = true;
   const {ok, data} = await api('/api/mesh/servers/invite', {});
@@ -242,27 +242,27 @@ $('srvAddBtn').addEventListener('click', async () => {
   $('srvCodeBox').hidden = false;
   loadMesh();
 });
-$('srvCodeCopy').addEventListener('click', async () => {
+must('srvCodeCopy').addEventListener('click', async () => {
   toast(await copyText(SRV_CODE) ? t('copied') : t('copy_failed'), 'ok');
 });
-$('srvCodeClose').addEventListener('click', () => {
+must('srvCodeClose').addEventListener('click', () => {
   $('srvCodeBox').hidden = true;
   SRV_CODE = '';
   $('srvCode').textContent = '';
 });
-$('srvJoinBtn').addEventListener('click', () => {
+must('srvJoinBtn').addEventListener('click', () => {
   $('srvCodeBox').hidden = true;
   $('srvJoinBox').hidden = false;
   $('srvJoinConfirm').hidden = true;
   $('srvJoinCode').focus();
 });
-$('srvJoinCancel').addEventListener('click', () => {
+must('srvJoinCancel').addEventListener('click', () => {
   $('srvJoinBox').hidden = true;
   $('srvJoinCode').value = '';
   showMsg($('srvMsg'), '', '');
 });
-$('srvJoinCode').addEventListener('input', () => { $('srvJoinConfirm').hidden = true; });
-$('srvJoinCheck').addEventListener('click', async () => {
+must('srvJoinCode').addEventListener('input', () => { $('srvJoinConfirm').hidden = true; });
+must('srvJoinCheck').addEventListener('click', async () => {
   const btn = $('srvJoinCheck');
   btn.disabled = true;
   const {ok, data} = await api('/api/mesh/servers/preview', {code: $('srvJoinCode').value});
@@ -279,7 +279,7 @@ $('srvJoinCheck').addEventListener('click', async () => {
   li(t('srv_join_give').replace('{n}', data.giveAccounts));
   $('srvJoinConfirm').hidden = false;
 });
-$('srvJoinGo').addEventListener('click', async () => {
+must('srvJoinGo').addEventListener('click', async () => {
   const btn = $('srvJoinGo');
   btn.disabled = true;
   const {ok, data} = await api('/api/mesh/servers/join', {code: $('srvJoinCode').value});
@@ -308,11 +308,11 @@ function renderSelfCard(m, role){
   }
   $('selfPorts').disabled = !$('selfEnabled').checked;
 }
-['selfEnabled', 'selfPorts'].forEach(id => $(id).addEventListener('input', () => {
+['selfEnabled', 'selfPorts'].forEach(id => must(id).addEventListener('input', () => {
   SELF_DIRTY = true;
   $('selfPorts').disabled = !$('selfEnabled').checked;
 }));
-$('selfSaveBtn').addEventListener('click', async () => {
+must('selfSaveBtn').addEventListener('click', async () => {
   const btn = $('selfSaveBtn');
   btn.disabled = true;
   const {ok, data} = await api('/api/mesh/serveraccess', {enabled: $('selfEnabled').checked, ports: $('selfPorts').value});
@@ -837,9 +837,9 @@ async function nwCancel(){
   nwRender();
   await nwLoad();
 }
-$('nwApply').addEventListener('click', () => nwApply());
-$('nwCancel').addEventListener('click', nwCancel);
-$('nwMode').addEventListener('click', async e => {
+must('nwApply').addEventListener('click', () => nwApply());
+must('nwCancel').addEventListener('click', nwCancel);
+must('nwMode').addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b || !NW) return;
   if (b.dataset.m === 'advanced'){

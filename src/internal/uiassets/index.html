@@ -188,7 +188,7 @@
   .hexwrap[hidden]{display:none}
   /* Включённый — тонкий зелёный контур по форме шестиугольника, без
      размытого свечения: подложка того же контура на 1.5px шире кнопки. */
-  .hexwrap.on::before{content:"";position:absolute;inset:-1.5px;z-index:-1;background:var(--ok);
+  .hexwrap.on::before{content:"";position:absolute;top:-1.5px;right:-1.5px;bottom:-1.5px;left:-1.5px;z-index:-1;background:var(--ok);
           clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,20px 100%,0 50%)}
   .hexbtn{width:100%;height:50px;border:0;padding:0;cursor:pointer;
           background:var(--card2);color:var(--dim);font:inherit;font-weight:500;
@@ -324,7 +324,7 @@
            background:var(--card2);border:1px solid var(--line);
            display:flex;align-items:center;justify-content:center;
            font-size:11px;font-weight:700;color:var(--dim);overflow:hidden}
-  .appicon img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .appicon img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:contain}
 
   /* Подсказка «как получить ключ». */
   .lbl-row{display:flex;align-items:center;gap:6px;margin-bottom:3px}
@@ -375,7 +375,7 @@
   .menu button:hover{background:var(--card2)}
 
   /* Окно выбора запущенной программы. */
-  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;
+  .overlay{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);z-index:30;
            display:flex;align-items:center;justify-content:center;padding:18px}
   /* Без этого скрытое окно продолжает перехватывать щелчки: display:flex
      перебивает встроенное правило для hidden, и невидимая подложка
@@ -575,7 +575,7 @@
   /* Выбранный сервер не отвечает — связь идёт через запасной: плашка
      показывает настоящий сервер и пометку. */
   #homePicker .bk{font-size:11px;font-weight:600;color:var(--warn);padding:1px 6px;
-    border:1px solid color-mix(in srgb, var(--warn) 55%, transparent);border-radius:999px}
+    border:1px solid var(--warn);border:1px solid color-mix(in srgb, var(--warn) 55%, transparent);border-radius:999px}
   #homePicker.backup{border-color:color-mix(in srgb, var(--warn) 55%, var(--line))}
   #homePicker .vg{font-size:9px;font-weight:800;color:#2de2ff;border:1px solid currentColor;
                   border-radius:4px;padding:1px 3px}
@@ -588,7 +588,7 @@
   .err-box.on{display:block}
   /* Служба VPN-версии (ТЗ 74): стоит, но не работает, — или стоит рядом с
      прокси-версией. Плашка в потоке, над кнопкой: её нельзя не заметить. */
-  #svcBanner{background:color-mix(in srgb,var(--warn) 13%,var(--bg));border:1px solid var(--warn);
+  #svcBanner{background:var(--card);background:color-mix(in srgb,var(--warn) 13%,var(--bg));border:1px solid var(--warn);
              border-radius:9px;padding:8px 11px;margin:0 0 10px;font-size:12.5px}
   #svcBanner .t{font-weight:600;color:var(--warn)}
   #svcBanner .d{margin-top:3px}
@@ -600,7 +600,7 @@
      её убирает. */
   .mainPage{position:relative}
   #error{position:absolute;left:0;right:0;top:0;z-index:5;margin:0;cursor:pointer;
-         box-shadow:0 6px 18px rgba(0,0,0,.35);background:color-mix(in srgb,var(--err) 16%,var(--bg))}
+         box-shadow:0 6px 18px rgba(0,0,0,.35);background:var(--card);background:color-mix(in srgb,var(--err) 16%,var(--bg))}
   .peer{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line);
         border-radius:9px;background:var(--card);margin-bottom:6px;cursor:pointer}
   .peer:hover{border-color:var(--accent)}
@@ -665,7 +665,7 @@
                      border:0;padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--text);font:inherit}
   #quickPanel button:hover{background:var(--card)}
   #quickPanel .mi{color:var(--accent)}
-  #loginView{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:16px}
+  #loginView{position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:16px}
   #loginView[hidden]{display:none}
   .loginBox{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}
   .loginBox input{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:var(--text);font:inherit}
@@ -875,9 +875,9 @@
      колонки — сплошной цвет темы (фон body), а не узор на всю ширину.
      z-index:-1 — под содержимым, но над фоном самой колонки: .app со своим
      z-index — отдельный слой, ниже body фон не уходит. */
-  #backdrop{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
+  #backdrop{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:-1;overflow:hidden}
   #backdrop canvas{width:100%;height:100%;display:block;opacity:.18}
-  #backdrop svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--accent);opacity:.06}
+  #backdrop svg{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;fill:var(--accent);opacity:.06}
   .app{position:relative;z-index:1}
 </style>
 </head>
@@ -2220,6 +2220,7 @@
   </div>
 </div>
 
+<script src="compat.js"></script>
 <script>
 const T = new URLSearchParams(location.search).get('t') || '';
 // Телефон: тот же экран в WebView; родное (буфер, файлы, камера, ссылки) —
@@ -2235,6 +2236,10 @@ if(ANDROID) window.sshtunnelPicked = (id, path) => {
   }
 };
 const $ = id => document.getElementById(id);
+// must — для кнопок при загрузке страницы: нет такого элемента — запись в
+// консоль и пустышка, а не исключение, которое оборвало бы весь скрипт и
+// оставило без обработчиков все кнопки ниже.
+const must = id => $(id) || (console.error('no element #' + id), document.createElement('div'));
 /* raw=true — тело уходит как есть, без JSON.stringify: так отправляется
    вставленный человеком текст выгрузки настроек, который сервер разбирает
    сам и должен видеть ровно в том виде, в каком его скопировали.
@@ -2279,9 +2284,9 @@ function loginGo(){
     $('loginNote').textContent = r.error || '';
   }).catch(() => {});
 }
-$('loginGo').onclick = loginGo;
-$('loginPass').onkeydown = ev => { if(ev.key === 'Enter') loginGo(); };
-$('loginForgot').onclick = ev => { ev.preventDefault(); $('loginHow').hidden = !$('loginHow').hidden; };
+must('loginGo').onclick = loginGo;
+must('loginPass').onkeydown = ev => { if(ev.key === 'Enter') loginGo(); };
+must('loginForgot').onclick = ev => { ev.preventDefault(); $('loginHow').hidden = !$('loginHow').hidden; };
 checkLogin();
 
 // showUIPass — поле пароля видно только при галке «Вход по паролю».
@@ -2292,8 +2297,8 @@ async function showUIPass(){
   const r = await api('/api/uipass').catch(() => ({}));
   $('uiPassNote').textContent = r.set ? tr('ui_pass_isset') : tr('ui_pass_unset');
 }
-$('uiLock').addEventListener('change', showUIPass);
-$('uiPassSet').onclick = async () => {
+must('uiLock').addEventListener('change', showUIPass);
+must('uiPassSet').onclick = async () => {
   const r = await api('/api/uipass', {password: $('uiPass').value}).catch(e => ({error: String(e)}));
   $('uiPassNote').textContent = r.error || tr('ui_pass_saved');
   if(!r.error) $('uiPass').value = '';
@@ -2324,8 +2329,8 @@ function closeConfirm(result){
   confirmResolve = null;
   if(r) r(result);
 }
-$('confirmOkBtn').onclick = () => closeConfirm(true);
-$('confirmCancelBtn').onclick = () => closeConfirm(false);
+must('confirmOkBtn').onclick = () => closeConfirm(true);
+must('confirmCancelBtn').onclick = () => closeConfirm(false);
 
 /* readClipboard — текст из буфера обмена; если браузер не даёт его прочитать
    (страница не по https:// и не с localhost), — окно, куда текст
@@ -2353,8 +2358,8 @@ function closePaste(ok){
   pasteResolve = null;
   if(r) r(ok ? $('pasteArea').value.trim() || null : null);
 }
-$('pasteOkBtn').onclick = () => closePaste(true);
-$('pasteCancelBtn').onclick = () => closePaste(false);
+must('pasteOkBtn').onclick = () => closePaste(true);
+must('pasteCancelBtn').onclick = () => closePaste(false);
 
 /* ---------- язык интерфейса ---------- */
 /* Переключает подписи, кнопки и заголовки. Журнал соединений и сообщения,
@@ -3427,7 +3432,7 @@ function applyI18n(){
   }
   try { if(typeof meshLast !== 'undefined' && meshLast && typeof renderMesh === 'function') renderMesh(meshLast); } catch(e) {}
 }
-$('language').addEventListener('change', () => {
+must('language').addEventListener('change', () => {
   LANG = $('language').value === 'en' ? 'en' : 'ru';
   applyI18n();
   saveLook(); // сразу, как тема (ТЗ 32)
@@ -3480,7 +3485,7 @@ function renderOwnRulesNote(){
 // правила» — показать значения того места, куда теперь сохранится).
 function fillRuleFields(e){
   ['poolSize','keepAliveSec','connectTimeoutSec','cipher','ipVersion'].forEach(f =>
-    $(f).value = ($(f).type === 'number' && !e[f]) ? '' : (e[f] ?? ''));
+    $(f).value = ($(f).type === 'number' && !e[f]) ? '' : (e[f] == null ? '' : e[f]));
   $('localViaTunnel').checked = !!e.localViaTunnel;
   $('directHosts').value = (e.directHosts || []).join('\n');
   $('tunnelHosts').value = (e.tunnelHosts || []).join('\n');
@@ -3614,7 +3619,7 @@ function applyAppsDoc(list){
   setTimeout(() => $('filterNote').textContent = '', 4000);
 }
 
-$('exportAppsBtn').onclick = async () => {
+must('exportAppsBtn').onclick = async () => {
   const text = JSON.stringify(appsExportDoc(), null, 2);
   const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -3630,8 +3635,8 @@ $('exportAppsBtn').onclick = async () => {
   setTimeout(() => $('filterNote').textContent = '', 4000);
 };
 
-$('importAppsBtn').onclick = () => $('importAppsFile').click();
-$('importAppsFile').addEventListener('change', async () => {
+must('importAppsBtn').onclick = () => $('importAppsFile').click();
+must('importAppsFile').addEventListener('change', async () => {
   const file = $('importAppsFile').files[0];
   $('importAppsFile').value = '';
   if(!file) return;
@@ -3651,7 +3656,7 @@ $('importAppsFile').addEventListener('change', async () => {
   applyAppsDoc(list);
 });
 
-$('pasteAppsBtn').onclick = async () => {
+must('pasteAppsBtn').onclick = async () => {
   const text = await readClipboard();
   if(!text) return;
   let doc;
@@ -3736,7 +3741,7 @@ document.querySelectorAll('.infoq').forEach(el => {
   });
 });
 
-$('addApp').onclick = ev => {
+must('addApp').onclick = ev => {
   ev.stopPropagation();
   // На телефоне выбирать файл и вписывать имя незачем — сразу список приложений.
   if(ANDROID){ openProcessPicker(); return; }
@@ -3783,9 +3788,9 @@ async function openProcessPicker(){
   // по нажатию на поле.
   if(!ANDROID) $('procSearch').focus();
 }
-$('closeProc').onclick = () => { $('procOverlay').hidden = true; };
-$('procOverlay').onclick = ev => { if(ev.target === $('procOverlay')) $('procOverlay').hidden = true; };
-$('procSearch').oninput = renderProcs;
+must('closeProc').onclick = () => { $('procOverlay').hidden = true; };
+must('procOverlay').onclick = ev => { if(ev.target === $('procOverlay')) $('procOverlay').hidden = true; };
+must('procSearch').oninput = renderProcs;
 
 function renderProcs(){
   const q = $('procSearch').value.trim().toLowerCase();
@@ -3837,7 +3842,7 @@ function renderProcs(){
 }
 
 /* ---------- сохранение правил ---------- */
-$('saveFilter').onclick = async () => {
+must('saveFilter').onclick = async () => {
   // Остальные поля — действующие значения, чтобы раскладка не стёрла общие.
   const p = Object.assign(effProfile(currentProfile()), {
     filterMode: filterMode,
@@ -4026,7 +4031,7 @@ function flyHex(down, scrollTop){
     dev.remove(); toUp.remove();
   });
 }
-$('viewMain').addEventListener('scroll', syncDevBar, {passive: true});
+must('viewMain').addEventListener('scroll', syncDevBar, {passive: true});
 function fitMain(){ $('viewMain').classList.toggle('short', $('viewMain').clientHeight < 500); }
 window.addEventListener('resize', () => {
   fitMain();
@@ -4036,13 +4041,13 @@ fitMain();
 
 // Шестерёнка: из корня настроек — на главную, из подэкрана настроек — в
 // корень настроек, отовсюду ещё — в настройки.
-$('btnSettings').onclick = () =>
+must('btnSettings').onclick = () =>
   show(current === 'viewSettings' ? 'viewMain' : 'viewSettings');
-$('toServers').onclick = () => show('viewServers');
-$('backFromServers').onclick = () => show('viewSettings');
+must('toServers').onclick = () => show('viewServers');
+must('backFromServers').onclick = () => show('viewSettings');
 // Сеть устройств — своя у каждого сервера; здесь показываем ту, что у
 // выбранного (к которому подключаемся).
-$('toApp').onclick = async () => {
+must('toApp').onclick = async () => {
   if(editingProfileId !== cfg.activeProfile) await selectEditingTab(cfg.activeProfile);
   // Из корня настроек — всё свёрнуто; из вложенных экранов (программы, сеть,
   // домены) возвращаются в то, что было раскрыто.
@@ -4050,7 +4055,7 @@ $('toApp').onclick = async () => {
   $('viewApp').scrollTop = 0;
   show('viewApp');
 };
-$('backFromApp').onclick = () => show('viewSettings');
+must('backFromApp').onclick = () => show('viewSettings');
 document.querySelectorAll('#viewApp .grp').forEach(g => {
   const body = g.querySelector('.grpBody');
   g.querySelector('.grpHead').onclick = () => {
@@ -4061,33 +4066,33 @@ document.querySelectorAll('#viewApp .grp').forEach(g => {
     if(e.target === body && g.classList.contains('open')) g.classList.add('done');
   });
 });
-$('toDomains').onclick = () => { setDomTab(domTab, true); show('viewDomains'); renderDirectSync(); };
-$('backFromDomains').onclick = () => { renderDomainsSummary(); show('viewApp'); };
-$('btnLog').onclick = () =>
+must('toDomains').onclick = () => { setDomTab(domTab, true); show('viewDomains'); renderDirectSync(); };
+must('backFromDomains').onclick = () => { renderDomainsSummary(); show('viewApp'); };
+must('btnLog').onclick = () =>
   show(current === 'viewLog' ? 'viewMain' : 'viewLog');
 
-$('backFromSettings').onclick = () => show('viewMain');
-$('backFromLog').onclick = () => show('viewMain');
-$('backFromFilter').onclick = () => show('viewApp');
-$('toFilter').onclick = () => show('viewFilter');
-$('backFromSelfCheck').onclick = () => show('viewMain');
+must('backFromSettings').onclick = () => show('viewMain');
+must('backFromLog').onclick = () => show('viewMain');
+must('backFromFilter').onclick = () => show('viewApp');
+must('toFilter').onclick = () => show('viewFilter');
+must('backFromSelfCheck').onclick = () => show('viewMain');
 let meshFrom = 'viewApp';
-$('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); loadHomeLan(true); };
+must('toMesh').onclick = () => { meshFrom = 'viewApp'; show('viewMesh'); pollMesh(); loadDevice(); loadHomeLan(true); };
 // Шестиугольник «Устройства» прокручивает вниз к списку, «Наверх» — обратно.
-$('toMeshMain').onclick = () => {
+must('toMeshMain').onclick = () => {
   $('devPage').hidden = false;
   pollMesh();
   scrollMainTo($('devPage').offsetTop);
 };
-$('devUp').onclick = () => scrollMainTo(0);
-$('backFromMesh').onclick = () => show(meshFrom);
-$('toAdvanced').onclick = () => { show('viewAdvanced'); renderLanAddrs(); };
-$('backFromAdvanced').onclick = () => show('viewApp');
-$('toSelfCheck').onclick = () => { show('viewSelfCheck'); runSelfCheck(); };
+must('devUp').onclick = () => scrollMainTo(0);
+must('backFromMesh').onclick = () => show(meshFrom);
+must('toAdvanced').onclick = () => { show('viewAdvanced'); renderLanAddrs(); };
+must('backFromAdvanced').onclick = () => show('viewApp');
+must('toSelfCheck').onclick = () => { show('viewSelfCheck'); runSelfCheck(); };
 // «Настроить сервер по SSH» — вариант «автоматически» внутри вкладки VPS
 // мастера настройки, поэтому назад возвращает туда же, а не в настройки.
-$('backFromVpsSetup').onclick = () => show('viewWizard');
-$('wzVpsNew').onclick = () => {
+must('backFromVpsSetup').onclick = () => show('viewWizard');
+must('wzVpsNew').onclick = () => {
   // Мастер — для нового сервера: адрес вводится заново, пользователь по
   // умолчанию root, порт 22. Подставлять из текущего профиля нельзя: там
   // пользователь туннеля (tun_…), а не администратор сервера.
@@ -4096,11 +4101,11 @@ $('wzVpsNew').onclick = () => {
 };
 // «Уже есть данные для входа» — обычный новый сервер в списке: адрес,
 // пользователь и ключ человек вписывает сам.
-$('wzVpsHave').onclick = async () => {
+must('wzVpsHave').onclick = async () => {
   show('viewServers');
   await addProfile();
 };
-$('wzVpsManualToggle').onclick = () => { $('wzVpsManual').hidden = !$('wzVpsManual').hidden; };
+must('wzVpsManualToggle').onclick = () => { $('wzVpsManual').hidden = !$('wzVpsManual').hidden; };
 
 /* ---------- форматирование ---------- */
 function fmtMbps(v){
@@ -4247,8 +4252,8 @@ async function refreshNetModes(){
   if(st && st.modes){ netModes = st.modes; renderNetModes(); }
 }
 // Кнопка «Сеть устройств» — только своё «хочу», круглую не трогает.
-$('meshBtn').onclick = () => wantCore({mesh: !(core && core.mesh.want)});
-$('error').onclick = () => showError('');
+must('meshBtn').onclick = () => wantCore({mesh: !(core && core.mesh.want)});
+must('error').onclick = () => showError('');
 function showError(msg, where){
   const box = $(where || 'error');
   box.textContent = msg || '';
@@ -4370,9 +4375,9 @@ function push(el){
   if(atBottom) logEl.scrollTop = logEl.scrollHeight;
   else if(cut) logEl.scrollTop = Math.max(0, logEl.scrollTop - cut);
 }
-$('clear').onclick = () => { logEl.innerHTML = ''; lastKey = null; };
+must('clear').onclick = () => { logEl.innerHTML = ''; lastKey = null; };
 // «Копировать всё» — видимый журнал простым текстом, по строке на запись.
-$('logCopy').onclick = async () => {
+must('logCopy').onclick = async () => {
   const lines = [...logEl.children].map(d => d.classList.contains('msg') ? d.textContent
     : [...(d.classList.contains('c') ? d.querySelectorAll('.t,.p,.n,.a,.h,.flag,.why') : d.children)].map(c => c.textContent.trim()).filter(Boolean).join(' '));
   if(lines.length && await copyToClipboard(lines.join('\n'))) flashCopied($('logCopy'));
@@ -4479,13 +4484,13 @@ function showPing(ms){
 /* ---------- кнопка ---------- */
 // Круглая — только своё «хочу». Нажатие во время «Подключаюсь…» отменяет
 // подключение (ядро снимает «хочу»), сеть устройств при этом не трогается.
-$('power').onclick = () => wantCore({tunnel: !(core && core.tunnel.want)});
+must('power').onclick = () => wantCore({tunnel: !(core && core.tunnel.want)});
 
 /* Отдельной плитки с внешним адресом больше нет — он и так написан под
    состоянием. Но проверить, что трафик действительно выходит через сервер,
    по-прежнему можно: щелчок по адресу спрашивает его у внешнего сервиса
    ЧЕРЕЗ туннель и показывает, совпал ли он с ожидаемым. */
-$('stateDetail').onclick = async () => {
+must('stateDetail').onclick = async () => {
   if(!running) return;
   const shown = $('stateDetail').textContent;
   $('stateDetail').textContent = tr('checking');
@@ -4520,7 +4525,7 @@ function onSpeed(e){
 // стирать уже измеренное незачем — пользователь останется вообще без цифр.
 let lastSpeed = null;
 
-$('speedtest').onclick = async () => {
+must('speedtest').onclick = async () => {
   if(!running || speedRunning) return;
   speedRunning = true;
   clearTimeout(hideTimer);
@@ -4596,7 +4601,7 @@ async function runSelfCheck(){
   $('selfCheckStart').disabled = false;
   $('selfCheckStart').textContent = tr('selfcheck_start');
 }
-$('selfCheckStart').onclick = runSelfCheck;
+must('selfCheckStart').onclick = runSelfCheck;
 
 /* ---------- смена ключа сервера (ТЗ 46) ---------- */
 /* Ключ сервера не совпал с запомненным — карточка вместо пути к known_hosts:
@@ -4656,16 +4661,16 @@ function hkOpen(v, ctx){
 }
 function hkClose(){ $('hkOverlay').hidden = true; hkCur = null; }
 // «Отмена» — ничего не меняется: ключ не принят, подключения нет.
-$('hkCancelBtn').onclick = hkClose;
-$('hkAcceptBtn').onclick = () => {
+must('hkCancelBtn').onclick = hkClose;
+must('hkAcceptBtn').onclick = () => {
   $('hkStep1').hidden = true;
   $('hkStep2').hidden = false;
   $('hkMatch').checked = false;
   $('hkConfirmBtn').disabled = true;
 };
-$('hkBackBtn').onclick = () => { $('hkStep1').hidden = false; $('hkStep2').hidden = true; };
-$('hkMatch').onchange = () => { $('hkConfirmBtn').disabled = !$('hkMatch').checked; };
-$('hkConfirmBtn').onclick = async () => {
+must('hkBackBtn').onclick = () => { $('hkStep1').hidden = false; $('hkStep2').hidden = true; };
+must('hkMatch').onchange = () => { $('hkConfirmBtn').disabled = !$('hkMatch').checked; };
+must('hkConfirmBtn').onclick = async () => {
   if(!hkCur || !$('hkMatch').checked) return;
   const r = await api('/api/hostkey', {op: 'accept', host: hkCur.host, fingerprint: hkCur.fingerprint})
     .catch(e => ({error: String(e)}));
@@ -4693,8 +4698,8 @@ function hkOnMainError(failed){
     showError(tr('hk_err_main'));
   });
 }
-$('error').addEventListener('click', () => { if($('error').classList.contains('hk')) hkCheck('main', ''); });
-$('hkSelfBtn').onclick = () => hkCheck('selfcheck', '');
+must('error').addEventListener('click', () => { if($('error').classList.contains('hk')) hkCheck('main', ''); });
+must('hkSelfBtn').onclick = () => hkCheck('selfcheck', '');
 
 // Настройки сервера: какой ключ запомнен, «забыть ключ».
 async function loadProfileKey(){
@@ -4712,7 +4717,7 @@ async function loadProfileKey(){
   $('hkProfilePending').hidden = !r.pending;
   $('hkProfilePending').onclick = () => { if(r.pending) hkOpen(r.pending, 'profile'); };
 }
-$('hkForgetBtn').onclick = async () => {
+must('hkForgetBtn').onclick = async () => {
   const p = currentProfile();
   if(!p || !p.host) return;
   if(!await appConfirm(tr('hk_forget_confirm'))) return;
@@ -4738,7 +4743,7 @@ function vpsLogLine(text){
   if(atBottom) box.scrollTop = box.scrollHeight;
 }
 
-$('vpsLogCopy').onclick = async () => {
+must('vpsLogCopy').onclick = async () => {
   if(await copyToClipboard($('vpsSetupLog').textContent)) flashCopied($('vpsLogCopy'));
 };
 
@@ -4753,8 +4758,8 @@ function vpsPanelWhere(){
   $('vpsPanelWhere').hidden = !$('vpsInstallPanel').checked;
   $('vpsPanelPublicWarn').hidden = !$('vpsPanelPublic').checked;
 }
-['vpsInstallPanel','vpsPanelLocal','vpsPanelPublic'].forEach(id => $(id).addEventListener('change', vpsPanelWhere));
-$('vpsPanelPort').addEventListener('focus', () => { $('vpsPanelPublic').checked = true; vpsPanelWhere(); });
+['vpsInstallPanel','vpsPanelLocal','vpsPanelPublic'].forEach(id => must(id).addEventListener('change', vpsPanelWhere));
+must('vpsPanelPort').addEventListener('focus', () => { $('vpsPanelPublic').checked = true; vpsPanelWhere(); });
 vpsPanelWhere();
 
 let vpsResProfile = '';
@@ -4779,11 +4784,11 @@ function showVpsResult(v){
   $('vpsResOpenPanel').hidden = !vpsResProfile;
   $('vpsResHint').textContent = '';
 }
-$('vpsResToServers').onclick = async () => {
+must('vpsResToServers').onclick = async () => {
   show('viewServers');
   if(vpsResProfile && vpsResProfile !== editingProfileId) await toggleEdit(vpsResProfile);
 };
-$('vpsResAgain').onclick = () => {
+must('vpsResAgain').onclick = () => {
   $('vpsHost').value = '';
   $('vpsSetupLog').hidden = true;
   $('vpsLogCopy').hidden = true;
@@ -4791,7 +4796,7 @@ $('vpsResAgain').onclick = () => {
 };
 // Логин и одноразовый пароль из итога мастера — их покажет и окно панели.
 let vpsResCred = null;
-$('vpsResOpenPanel').onclick = () => openServerPanel(vpsResProfile, '', $('vpsResHint'), vpsResCred);
+must('vpsResOpenPanel').onclick = () => openServerPanel(vpsResProfile, '', $('vpsResHint'), vpsResCred);
 
 async function onVpsSetupEvent(e){
   if(e.done){
@@ -4825,7 +4830,7 @@ async function onVpsSetupEvent(e){
   vpsLogLine(e.text || '');
 }
 
-$('vpsSetupStart').onclick = async () => {
+must('vpsSetupStart').onclick = async () => {
   if(vpsSetupRunning) return;
   const host = $('vpsHost').value.trim();
   const port = parseInt($('vpsPort').value, 10) || 22;
@@ -4991,11 +4996,11 @@ async function autoGenKey(){
   $('autoKeyNote').textContent = (r.created ? tr('key_created') : tr('key_existed')) + ' '
     + (copied ? tr('key_cmd_copied') : tr('copy_cmd_below'));
 }
-$('autoKeyBtn').onclick = autoGenKey;
+must('autoKeyBtn').onclick = autoGenKey;
 
 // Путь к ключу поменяли руками — прежний подставленный ключ мог уже не
 // соответствовать новому пути, возвращаемся к плейсхолдеру.
-$('keyPath').addEventListener('input', () => {
+must('keyPath').addEventListener('input', () => {
   if(genKeyPub){
     genKeyPub = null;
     if(!$('keyHelp').hidden) renderSetupCmd();
@@ -5058,17 +5063,17 @@ async function applyBoot(password){
   $('sudoPass').value = '';
 }
 
-$('bootStart').onchange = () => applyBoot('');
-$('sudoApply').onclick = () => {
+must('bootStart').onchange = () => applyBoot('');
+must('sudoApply').onclick = () => {
   const pass = $('sudoPass').value;
   $('sudoPass').value = '';
   applyBoot(pass);
 };
-$('sudoPass').addEventListener('keydown', e => { if(e.key === 'Enter') $('sudoApply').click(); });
+must('sudoPass').addEventListener('keydown', e => { if(e.key === 'Enter') $('sudoApply').click(); });
 
 api('/api/bootstart').then(renderBootState);
 
-$('manualToggle').onclick = () => {
+must('manualToggle').onclick = () => {
   const show = $('manualSteps').hidden;
   $('manualSteps').hidden = !show;
   $('manualToggle').textContent = show ? tr('manual_hide') : tr('manual_show');
@@ -5196,7 +5201,7 @@ function setDirectGroup(id, on){
   formDirty = true;
   renderDomainsSummary();
 }
-$('directHosts').addEventListener('input', () => renderDirectGroups());
+must('directHosts').addEventListener('input', () => renderDirectGroups());
 
 // Группы синхронизации (ТЗ 68): «всегда напрямую», общий со своими
 // устройствами (/api/syncgroups). Добавили на одном — появилось на всех;
@@ -5296,14 +5301,14 @@ async function renderDirectSync(list){
     box.appendChild(chips);
   }
 }
-$('domExportBtn').onclick = async () => {
+must('domExportBtn').onclick = async () => {
   const text = JSON.stringify({sshTunnelDomains: 1,
     direct: splitEntries($('directHosts').value), tunnel: splitEntries($('tunnelHosts').value)}, null, 2);
   const note = await exportText(text, 'tarnegis-domains.json');
   $('domNote').textContent = note;
   setTimeout(() => $('domNote').textContent = '', 6000);
 };
-$('domImportBtn').onclick = async () => {
+must('domImportBtn').onclick = async () => {
   const text = await importText();
   if(!text) return;
   let doc = null;
@@ -5392,7 +5397,7 @@ function hideKeyHelp(){
   $('scanNote').textContent = '';
 }
 
-['host','user'].forEach(f => $(f).addEventListener('input', () => {
+['host','user'].forEach(f => must(f).addEventListener('input', () => {
   if(!$('keyHelp').hidden) renderSetupCmd();
 }));
 
@@ -5411,7 +5416,7 @@ function hideScanLater(){
   }, 10000);
 }
 
-$('scanNet').onclick = async () => {
+must('scanNet').onclick = async () => {
   clearTimeout(scanTimer);
   $('scanNote').textContent = tr('looking');
   const r = await api('/api/scannet');
@@ -5454,7 +5459,7 @@ function newMeshKey(){
   crypto.getRandomValues(b);
   return btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-$('meshEnabled').onchange = () => {
+must('meshEnabled').onchange = () => {
   if($('meshEnabled').checked){
     if(!$('meshKey').value.trim()) $('meshKey').value = newMeshKey();
     if(!$('meshIncoming').dataset.touched) $('meshIncoming').checked = true;
@@ -5462,9 +5467,9 @@ $('meshEnabled').onchange = () => {
   formDirty = true;
   renderMeshSummary();
 };
-$('meshIncoming').onchange = () => { $('meshIncoming').dataset.touched = '1'; formDirty = true; };
-$('meshDirect').onchange = () => { formDirty = true; };
-$('meshNewKey').onclick = async () => {
+must('meshIncoming').onchange = () => { $('meshIncoming').dataset.touched = '1'; formDirty = true; };
+must('meshDirect').onchange = () => { formDirty = true; };
+must('meshNewKey').onclick = async () => {
   if($('meshKey').value.trim() && !await appConfirm(tr('mesh_new_confirm'))) return;
   $('meshKey').value = newMeshKey();
   $('meshEnabled').checked = true;
@@ -5472,11 +5477,11 @@ $('meshNewKey').onclick = async () => {
   $('meshNote').textContent = tr('mesh_not_saved');
   renderMeshSummary();
 };
-$('meshCopyKey').onclick = async () => {
+must('meshCopyKey').onclick = async () => {
   const ok = await copyToClipboard($('meshKey').value.trim());
   if(ok) flashCopied($('meshKey'));
 };
-$('meshSave').onclick = () => {
+must('meshSave').onclick = () => {
   $('save').click();
   $('meshNote').textContent = tr('saved');
   setTimeout(() => { $('meshNote').textContent = ''; pollMesh(); }, 1500);
@@ -5582,9 +5587,9 @@ function renderHomeLan(v, force){
     }
   });
 }
-$('hlOn').onchange = () => { hlDirty = true; $('hlShareBox').hidden = !$('hlOn').checked; };
-$('hlNets').oninput = () => { hlDirty = true; };
-$('hlSave').onclick = async () => {
+must('hlOn').onchange = () => { hlDirty = true; $('hlShareBox').hidden = !$('hlOn').checked; };
+must('hlNets').oninput = () => { hlDirty = true; };
+must('hlSave').onclick = async () => {
   const allow = [...$('hlAllow').querySelectorAll('input[data-id]')].filter(c => c.checked).map(c => c.dataset.id);
   const nets = $('hlNets').value.split(/[\s,;]+/).filter(Boolean);
   const r = await fetch('/api/homelan', {method: 'POST', headers: {'X-Token': T, 'Content-Type': 'application/json'},
@@ -5799,7 +5804,7 @@ async function copyToClipboard(text){
 
 // PowerShell открывается с уже скопированной командой первого шага —
 // остальное человек копирует кнопками рядом с каждой командой.
-$('openPs').onclick = async () => {
+must('openPs').onclick = async () => {
   const ok = await copyToClipboard(cmdCreateKey());
   const r = await api('/api/openterminal', {});
   if(r.error){ $('keyHelpNote').textContent = r.error; return; }
@@ -5967,7 +5972,7 @@ function renderCityBtn(){
 }
 
 function closeCityMenu(){ closeMenu(); }
-$('cityBtn').onclick = ev => {
+must('cityBtn').onclick = ev => {
   ev.stopPropagation();
   if(menuEl){ closeMenu(); return; }
   const r = $('cityBtn').getBoundingClientRect();
@@ -6001,7 +6006,7 @@ function pickCity(index){
   if(index === null) $('customCityName').focus();
   liveRetitleEditingTab();
 }
-$('customCityName').addEventListener('input', liveRetitleEditingTab);
+must('customCityName').addEventListener('input', liveRetitleEditingTab);
 
 // cityFor — индекс в CITIES для профиля, если его код/эмодзи+имя совпадают
 // с одним из списка (эмодзи — для вкладок, сохранённых до перехода на свои
@@ -6237,16 +6242,16 @@ async function addProfile(){
   renderHomePicker();
   $('cityBtn').focus();
 }
-$('addServerBtn').onclick = addProfile;
+must('addServerBtn').onclick = addProfile;
 
-$('selectServerBtn').onclick = async () => {
+must('selectServerBtn').onclick = async () => {
   const r = await api('/api/profile/select', { id: editingProfileId });
   if(r.error){ showError(r.error, 'setError'); return; }
   applyDoc(r.config);
   if(r.note){ $('savedNote').textContent = r.note; setTimeout(() => $('savedNote').textContent = '', 6000); }
 };
 
-$('removeServerBtn').onclick = async () => {
+must('removeServerBtn').onclick = async () => {
   if(!(cfg.profiles || []).length) return;
   const cp = currentProfile();
   if(!await appConfirm(tr(isPanelProf(cp) ? 'confirm_remove_panel_server' : 'confirm_remove_server'))) return;
@@ -6272,11 +6277,11 @@ async function exportProfile(id){
   $('savedNote').textContent = msg;
   setTimeout(() => $('savedNote').textContent = '', 8000);
 }
-$('exportClipBtn').onclick = () => exportProfile(editingProfileId);
+must('exportClipBtn').onclick = () => exportProfile(editingProfileId);
 
 // «Экспорт всех» — те же выгрузки, что у каждого сервера, списком JSON.
 // «Вставить» понимает и один сервер, и такой список.
-$('exportAllBtn').onclick = async () => {
+must('exportAllBtn').onclick = async () => {
   const docs = [];
   for(const p of (cfg.profiles || [])){
     const r = await api('/api/profile/export', { id: p.id, includeKey: true });
@@ -6311,7 +6316,7 @@ function afterImport(r){
   setTimeout(() => $('savedNote').textContent = '', 8000);
 }
 
-$('pasteBtn').onclick = async () => {
+must('pasteBtn').onclick = async () => {
   const text = await readClipboard();
   if(!text) return;
   // Приглашение устройства из панели (ТЗ 48).
@@ -6360,11 +6365,11 @@ function openInvite(text){
   if(text) checkInvite();
   $('inviteText').focus();
 }
-$('inviteBtn').onclick = () => {
+must('inviteBtn').onclick = () => {
   if(!$('inviteBox').hidden){ $('inviteBox').hidden = true; return; }
   openInvite('');
 };
-$('inviteCancel').onclick = () => { $('inviteBox').hidden = true; $('inviteText').value = ''; };
+must('inviteCancel').onclick = () => { $('inviteBox').hidden = true; $('inviteText').value = ''; };
 
 // Короткий код (ТЗ 54): похоже ли на него и как показать — группы по 4
 // через дефис. Разбор и проверка — в программе (op parse), здесь только вид.
@@ -6376,7 +6381,7 @@ function formatCode(t){
 }
 
 let inviteTimer = 0;
-$('inviteText').addEventListener('input', () => {
+must('inviteText').addEventListener('input', () => {
   const el = $('inviteText');
   // Дефисы — сами, пока человек печатает в конце поля (вставку тоже
   // приводим к виду кода). Длинную строку sshtun1: не трогаем.
@@ -6407,7 +6412,7 @@ async function checkInvite(){
     : tr('invite_for').replace('{host}', r.host + (r.port && r.port !== 22 ? ':' + r.port : '')).replace('{date}', until);
 }
 
-$('inviteJoin').onclick = async () => {
+must('inviteJoin').onclick = async () => {
   const text = $('inviteText').value.trim();
   if(!text){ $('inviteNote').textContent = tr('invite_empty'); return; }
   const btn = $('inviteJoin');
@@ -6449,7 +6454,7 @@ function renderPanelServer(p){
   $('meshKeyBox').hidden = on;
 }
 
-$('hideServerBtn').onclick = async () => {
+must('hideServerBtn').onclick = async () => {
   const p = currentProfile();
   if(!isPanelProf(p)) return;
   const r = await api('/api/device', { op: 'hide', id: p.id, hidden: false });
@@ -6460,7 +6465,7 @@ $('hideServerBtn').onclick = async () => {
   if(r.note){ $('savedNote').textContent = r.note; setTimeout(() => $('savedNote').textContent = '', 6000); }
 };
 
-$('showHiddenBtn').onclick = () => { showHidden = !showHidden; renderTabs(); };
+must('showHiddenBtn').onclick = () => { showHidden = !showHidden; renderTabs(); };
 
 // «Вернуть» удалённый у себя сервер из панели (ТЗ 51).
 async function restoreServer(key){
@@ -6530,8 +6535,8 @@ async function saveDeviceNet(){
   const c = await api('/api/config');
   if(c && !c.error) applyDoc(c);
 }
-['devNetOn','devNetOnly','devExit2'].forEach(id => $(id).addEventListener('change', saveDeviceNet));
-$('devExit1').addEventListener('change', () => {
+['devNetOn','devNetOnly','devExit2'].forEach(id => must(id).addEventListener('change', saveDeviceNet));
+must('devExit1').addEventListener('change', () => {
   if(!$('devExit1').value) $('devExit2').value = '';
   saveDeviceNet();
 });
@@ -6552,7 +6557,7 @@ async function devHkCheck(d, auto){
   }
   return true;
 }
-$('devSyncBtn').onclick = async () => {
+must('devSyncBtn').onclick = async () => {
   $('devNetNote').textContent = tr('devnet_syncing');
   const r = await api('/api/device', { op: 'sync' });
   if(r.error){
@@ -6589,7 +6594,7 @@ function renderHomePicker(){
 // backupProfileId — сервер, через который подключены вместо выбранного
 // (переход на запасной или автовыбор); пусто — подключены к выбранному.
 let backupProfileId = '';
-$('homePicker').onclick = ev => {
+must('homePicker').onclick = ev => {
   ev.stopPropagation();
   if(menuEl){ closeMenu(); return; }
   const r = $('homePicker').getBoundingClientRect();
@@ -6612,7 +6617,7 @@ $('homePicker').onclick = ev => {
   document.body.appendChild(menuEl);
 };
 
-$('save').onclick = async () => {
+must('save').onclick = async () => {
   const p = Object.assign({}, currentProfile());
   FIELDS.forEach(f => {
     const el = $(f);
@@ -6690,14 +6695,14 @@ function renderExitChainOptions(p){
   h2.disabled = !h1.value;
   renderExitChainStatus();
 }
-$('exitHop1').addEventListener('change', () => {
+must('exitHop1').addEventListener('change', () => {
   exitHopOptions($('exitHop2'), $('exitHop1').value, $('exitHop2').value);
   $('exitHop2').disabled = !$('exitHop1').value;
   if(!$('exitHop1').value) $('exitHop2').value = '';
   formDirty = true;
   renderExitChainStatus();
 });
-$('exitHop2').addEventListener('change', () => { formDirty = true; renderExitChainStatus(); });
+must('exitHop2').addEventListener('change', () => { formDirty = true; renderExitChainStatus(); });
 function exitChainValue(){
   const via = [$('exitHop1').value, $('exitHop2').value].filter(Boolean);
   return via;
@@ -6745,7 +6750,7 @@ function fillProfileForm(p){
   // поле с подсказкой, а не «0», который выглядел бы как настоящее значение.
   FIELDS.forEach(f => {
     if(!$(f)) return;
-    $(f).value = ($(f).type === 'number' && !p[f]) ? '' : (p[f] ?? '');
+    $(f).value = ($(f).type === 'number' && !p[f]) ? '' : (p[f] == null ? '' : p[f]);
   });
   PROFILE_CHECKS.forEach(f => { if($(f)) $(f).checked = !!p[f]; });
   $('meshDirect').checked = !p.meshDirectOff;
@@ -6770,7 +6775,7 @@ function fillProfileForm(p){
   renderOwnRulesNote();
   loadProfileKey();
 }
-$('ownRules').addEventListener('change', () => {
+must('ownRules').addEventListener('change', () => {
   formDirty = true;
   // Включили — начинаем с копии общих (они уже в форме); выключили —
   // показываем общие: сохранится именно туда.
@@ -6791,7 +6796,7 @@ function renderAdvSummary(){
 }
 ['keepAliveSec','connectTimeoutSec','cipher','ipVersion','shareLan'].forEach(id =>
   $(id).addEventListener('change', renderAdvSummary));
-$('shareLan').addEventListener('change', renderLanAddrs);
+must('shareLan').addEventListener('change', renderLanAddrs);
 
 async function renderLanAddrs(){
   const box = $('lanAddrsBox');
@@ -6813,7 +6818,7 @@ async function renderLanAddrs(){
   });
 }
 
-$('advSave').onclick = () => {
+must('advSave').onclick = () => {
   $('save').click();
   $('advNote').textContent = tr('saved');
   setTimeout(() => { $('advNote').textContent = ''; }, 2500);
@@ -6977,7 +6982,7 @@ function renderLangBtn(){
 }
 // Нажатие раскрывает список языков с флагами; выбор остаётся в настройках.
 const LANGS = [['ru','RU','Русский'], ['en','GB','English']];
-$('langBtn').onclick = e => {
+must('langBtn').onclick = e => {
   e.stopPropagation();
   const m = $('langMenu');
   if(!m.hidden){ m.hidden = true; return; }
@@ -7056,7 +7061,7 @@ async function appProfileAction(what, body){
   if(st && st.config) applyDoc(st.config, false);
   refresh();
 }
-$('appProfilesOn').addEventListener('change', () => appProfileAction('enable', {on: $('appProfilesOn').checked}));
+must('appProfilesOn').addEventListener('change', () => appProfileAction('enable', {on: $('appProfilesOn').checked}));
 loadAppProfiles();
 
 // applyDoc — центральная точка «пришли свежие настройки, разложи их по
@@ -7090,9 +7095,9 @@ function renderNoServers(){
   document.body.classList.toggle('noSrv', none);
   $('noServers').hidden = !none;
 }
-$('noSrvInvite').onclick = () => openInvite('');
-$('noSrvAdd').onclick = () => { show('viewServers'); addProfile(); };
-$('noSrvVps').onclick = () => { if(!vpsSetupRunning) vpsShowForm(); show('viewVpsSetup'); };
+must('noSrvInvite').onclick = () => openInvite('');
+must('noSrvAdd').onclick = () => { show('viewServers'); addProfile(); };
+must('noSrvVps').onclick = () => { if(!vpsSetupRunning) vpsShowForm(); show('viewVpsSetup'); };
 
 
 async function refresh(){
@@ -7157,7 +7162,7 @@ function initCollapsible(panelId, titleId){
    у мамы будет ровно так же», а конфиг без ключей на новом устройстве не
    подключится. Поэтому же рядом стоит предупреждение — этот текст такой же
    секрет, как сам ключ. */
-$('bundleExportBtn').onclick = async () => {
+must('bundleExportBtn').onclick = async () => {
   const r = await api('/api/settings/export', {});
   if(r.error){ showError(r.error, 'setError'); return; }
   let copied, msg;
@@ -7177,7 +7182,7 @@ $('bundleExportBtn').onclick = async () => {
 /* Импорт ЗАМЕНЯЕТ всё: и серверы, и галочки. Дописывание чужих серверов к
    своим давало бы список, в котором не разобраться, поэтому спрашиваем
    подтверждение — отменить это нечем. */
-$('bundleImportBtn').onclick = async () => {
+must('bundleImportBtn').onclick = async () => {
   const text = await importText();
   if(!text) return;
   if(!(await appConfirm(tr('bundle_replace_confirm')))) return;
@@ -7198,7 +7203,7 @@ $('bundleImportBtn').onclick = async () => {
    занят собственным процессом), поэтому в лучшем случае кладём его в
    «Загрузки», в худшем — открываем страницу релиза (docs/UPDATE_SPEC.md). */
 let updateResult = null;
-$('updateCheckBtn').onclick = async () => {
+must('updateCheckBtn').onclick = async () => {
   $('updateCheckBtn').disabled = true;
   $('updateNote').textContent = tr('update_checking');
   $('updateDownloadBtn').hidden = true;
@@ -7230,7 +7235,7 @@ $('updateCheckBtn').onclick = async () => {
   }
 };
 
-$('updateDownloadBtn').onclick = async () => {
+must('updateDownloadBtn').onclick = async () => {
   $('updateDownloadBtn').disabled = true;
   $('updateNote').textContent = tr('update_downloading');
   const r = await api('/api/update/download', {});
@@ -7249,7 +7254,7 @@ $('updateDownloadBtn').onclick = async () => {
   } else updPoll();
 };
 
-$('updateInstallBtn').onclick = async () => {
+must('updateInstallBtn').onclick = async () => {
   $('updateInstallBtn').disabled = true;
   $('updateNote').textContent = tr('update_installing_self');
   const r = await api('/api/update/install', {}).catch(e => ({error: String(e)}));
@@ -7271,7 +7276,7 @@ $('updateInstallBtn').onclick = async () => {
   setTimeout(wait, 1500);
 };
 
-$('updateOpenBtn').onclick = () => {
+must('updateOpenBtn').onclick = () => {
   if(updateResult && updateResult.url) openExternal(updateResult.url);
 };
 
@@ -7298,7 +7303,7 @@ function netUpdateDecide(r){
   }
   return false;
 }
-$('netUpdYes').onclick = async () => {
+must('netUpdYes').onclick = async () => {
   const v = updateResult && updateResult.latest;
   if(!v) return;
   $('netUpdYes').disabled = true;
@@ -7311,7 +7316,7 @@ $('netUpdYes').onclick = async () => {
   pollNetUpdate();
 };
 // «Только это устройство» — как раньше: кнопки «Обновить» / «Скачать».
-$('netUpdNo').onclick = () => {
+must('netUpdNo').onclick = () => {
   $('netUpdBox').hidden = true;
   const r = updateResult;
   if(!r) return;
@@ -7401,12 +7406,12 @@ async function updPoll(started = true){
 if(ANDROID) updPoll(false);
 
 // Галочка «Автообновление» — сохраняется сразу.
-$('autoUpdate').addEventListener('change', async e => {
+must('autoUpdate').addEventListener('change', async e => {
   const r = await api('/api/update/auto', {on: e.target.checked}).catch(() => ({error: 'x'}));
   if(r.error){ e.target.checked = !e.target.checked; return; }
   renderNetUpdate(r.state);
 });
-$('auHelpBtn').onclick = () => { $('auHelp').hidden = !$('auHelp').hidden; };
+must('auHelpBtn').onclick = () => { $('auHelp').hidden = !$('auHelp').hidden; };
 
 // Строка-предложение «Есть новая версия сети vX — обновить?» внизу окна.
 function netOfferBar(){
@@ -7618,15 +7623,15 @@ document.addEventListener('keydown', ev => {
   if($('quickPanel') && !$('quickPanel').hidden) closeQuick();
   if(!$('langMenu').hidden) $('langMenu').hidden = true;
 });
-$('toAddons').onclick = () => showAddons();
+must('toAddons').onclick = () => showAddons();
 // Не подключилось — «Кто трогает трафик» (добавляется по этому нажатию).
-$('meddleOffer').onclick = async () => {
+must('meddleOffer').onclick = async () => {
   if(!addonsState.added.some(e => e.id === 'meddlers')) await api('/api/addons', {op: 'add', id: 'meddlers'}).catch(() => {});
   await loadAddons();
   showAddons('meddlers');
 };
 // Книга на ПК — отдельным окном, листается страницами.
-$('toBook').onclick = () => openWindow('book', tr('book_title') + ' — Tarnegis',
+must('toBook').onclick = () => openWindow('book', tr('book_title') + ' — Tarnegis',
   pageURL('book.html', {solo: '1', key: 'book'}));
 window.addEventListener('message', ev => {
   if(ev.source !== $('addonsFrame').contentWindow || !ev.data) return;
@@ -7647,7 +7652,7 @@ if(typeof BroadcastChannel === 'function'){
   bus.onmessage = () => loadAddons();
 }
 
-$('toWizard').onclick = () => {
+must('toWizard').onclick = () => {
   // На телефоне из мастера есть только «Пользователь» (QR для телефона и
   // настройка VPS по SSH — дело компьютера).
   if(ANDROID){ show('viewWizard'); $('wzTabUser').click(); return; }
@@ -7657,7 +7662,7 @@ $('toWizard').onclick = () => {
   if(genKeyPub && !$('wzTunnelKey').value) $('wzTunnelKey').value = genKeyPub;
   show('viewWizard');
 };
-$('backFromWizard').onclick = () => show('viewSettings');
+must('backFromWizard').onclick = () => show('viewSettings');
 
 function wzTab(name){
   ['Android','VPS','User'].forEach(n => {
@@ -7665,9 +7670,9 @@ function wzTab(name){
     $('wz' + n).hidden = n !== name;
   });
 }
-$('wzTabAndroid').onclick = () => wzTab('Android');
-$('wzTabVPS').onclick = () => wzTab('VPS');
-$('wzTabUser').onclick = async () => {
+must('wzTabAndroid').onclick = () => wzTab('Android');
+must('wzTabVPS').onclick = () => wzTab('VPS');
+must('wzTabUser').onclick = async () => {
   wzTab('User');
   $('wzUserWho').textContent = tr('wizard_user_checking');
   const r = await api('/api/serverusers', {op:'whoami'});
@@ -7676,7 +7681,7 @@ $('wzTabUser').onclick = async () => {
 };
 
 let wzUserConfig = '';
-$('wzUserBtn').onclick = async () => {
+must('wzUserBtn').onclick = async () => {
   const name = $('wzUserName').value.trim();
   if(!name){ $('wzUserNote').textContent = tr('wizard_user_need_name'); return; }
   $('wzUserBtn').disabled = true;
@@ -7691,16 +7696,16 @@ $('wzUserBtn').onclick = async () => {
   $('wzUserNote').textContent = tr('wizard_user_created').replace('{name}', r.name || name);
   $('wzUserResult').hidden = false;
 };
-$('wzUserCopy').onclick = async () => {
+must('wzUserCopy').onclick = async () => {
   if(await copyToClipboard(wzUserConfig)) $('wzUserNote').textContent = tr('copied');
 };
-$('wzUserImport').onclick = async () => {
+must('wzUserImport').onclick = async () => {
   try { await importProfileDoc(JSON.parse(wzUserConfig)); show('viewSettings'); }
   catch(e){ $('wzUserNote').textContent = String(e); }
 };
 
 let wzQrPayload = '';
-$('wzGenBtn').onclick = async () => {
+must('wzGenBtn').onclick = async () => {
   const p = currentProfile();
   if(!p.id || !p.host){
     $('wzGenNote').textContent = tr('wizard_need_host');
@@ -7723,14 +7728,14 @@ $('wzGenBtn').onclick = async () => {
   wzQrPayload = r.payload;
   $('wzAndroidResult').hidden = false;
 };
-$('wzQr').onclick = async () => {
+must('wzQr').onclick = async () => {
   if(!wzQrPayload) return;
   const ok = await copyToClipboard(wzQrPayload);
   $('wzQrNote').textContent = ok ? tr('copied') : tr('copy_manually');
   setTimeout(() => $('wzQrNote').textContent = '', 2500);
 };
 
-$('wzVpsBtn').onclick = async () => {
+must('wzVpsBtn').onclick = async () => {
   $('wzVpsNote').textContent = tr('wizard_generating');
   $('wzVpsResult').hidden = true;
   const r = await api('/api/vpsscript', {
@@ -7825,19 +7830,19 @@ function renderPanelHelp(box, host, port, user){
   cmd('rm /etc/ssh_tunnel_panel/users.json && systemctl restart ssh_tunnel_panel', false);
   box.hidden = false;
 }
-$('openPanelHelpBtn').onclick = () => {
+must('openPanelHelpBtn').onclick = () => {
   const pr = currentProfile();
   renderPanelHelp($('openPanelHelp'), pr.host, pr.sshPort, ($('adminUser').value || '').trim() || pr.adminUser);
 };
-$('vpsResHelpBtn').onclick = () => {
+must('vpsResHelpBtn').onclick = () => {
   renderPanelHelp($('vpsResHelp'), $('vpsHost').value, $('vpsPort').value, $('vpsUser').value);
 };
-$('openPanelBtn').onclick = () => {
+must('openPanelBtn').onclick = () => {
   if(formDirty){ $('openPanelNote').textContent = tr('panel_save_first'); return; }
   openServerPanel(editingProfileId, ($('adminUser').value || '').trim(), $('openPanelNote'));
 };
-$('panelBarOpen').onclick = () => { if(panelFwd.open) openExternal(panelFwd.url); };
-$('panelBarClose').onclick = async () => {
+must('panelBarOpen').onclick = () => { if(panelFwd.open) openExternal(panelFwd.url); };
+must('panelBarClose').onclick = async () => {
   const r = await api('/api/panelfwd', {op: 'close'}).catch(() => ({open: false}));
   renderPanelBar(r && !r.error ? r : {open: false});
 };
@@ -8099,14 +8104,14 @@ async function vpnServiceOp(op){
   if(r && r.error) $('svcNote').textContent = tr('svc_fix_failed') + r.error;
   $('svcFix').disabled = false;
 }
-$('svcFix').onclick = () => {
+must('svcFix').onclick = () => {
   if(svcLast && svcLast.needAdmin){
     $('svcNote').textContent = tr('svc_admin_wait');
     return vpnServiceOp('elevate');
   }
   vpnServiceOp('repair');
 };
-$('svcOpen').onclick = () => vpnServiceOp('open');
+must('svcOpen').onclick = () => vpnServiceOp('open');
 pollVPNService();
 setInterval(pollVPNService, 10000);
 

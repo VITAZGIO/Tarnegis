@@ -178,7 +178,7 @@ function bkOnScroll(){
   clearTimeout(bkSaveTimer);
   bkSaveTimer = setTimeout(() => bkSave({ch: BK.cur, y: bkGetY()}), 250);
 }
-$('bkText').addEventListener('scroll', bkOnScroll, {passive: true});
+must('bkText').addEventListener('scroll', bkOnScroll, {passive: true});
 addEventListener('scroll', bkOnScroll, {passive: true});
 
 // bkEnsure загружает главы текущего языка (один раз на язык).
@@ -274,13 +274,13 @@ function bkOpen(id, opt){
   bkSave({ch: id, y: opt.y || 0});
   return true;
 }
-$('bkText').addEventListener('click', e => {
+must('bkText').addEventListener('click', e => {
   const a = e.target.closest('a[data-bk]');
   if (!a) return;
   e.preventDefault();
   bkOpen(a.dataset.bk);
 });
-$('bkBack').onclick = () => {
+must('bkBack').onclick = () => {
   $('bk').classList.remove('open');
   bkSave({ch: '', y: 0});
   BK.cur = '';
@@ -333,8 +333,8 @@ function bkSearch(){
   f.hidden = false;
 }
 let bkQTimer = null;
-$('bkQ').addEventListener('input', () => { clearTimeout(bkQTimer); bkQTimer = setTimeout(bkSearch, 150); });
-$('bkQ').addEventListener('keydown', e => { if (e.key === 'Escape'){ $('bkQ').value = ''; bkSearch(); } });
+must('bkQ').addEventListener('input', () => { clearTimeout(bkQTimer); bkQTimer = setTimeout(bkSearch, 150); });
+must('bkQ').addEventListener('keydown', e => { if (e.key === 'Escape'){ $('bkQ').value = ''; bkSearch(); } });
 
 // bkShow вызывается, когда открывают «Настройки» или меняют язык: грузит
 // главы и открывает ту, что запомнена (или ту, куда послали из «?»).

@@ -40,7 +40,7 @@ func TestВкладкиРазделовСходятся(t *testing.T) {
 	}
 	secRe := regexp.MustCompile(`(?s)<section id="tab(\w+)".*?</section>`)
 	btnRe := regexp.MustCompile(`<button type="button" data-sub="(\w+)" data-i18n="(\w+)">`)
-	subRe := regexp.MustCompile(`<div class="sub" data-sub="(\w+)"`)
+	subRe := regexp.MustCompile(`<div class="sub(?: set-cols)?" data-sub="(\w+)"`)
 	bars := map[string]bool{}
 	for _, m := range secRe.FindAllStringSubmatch(page, -1) {
 		sec := m[0]
@@ -143,7 +143,7 @@ func TestРазделыВСвоихФайлах(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sc[0] != "look-boot.js" || sc[1] != "core.js" || sc[len(sc)-1] != "main.js" {
+	if sc[0] != "look-boot.js" || sc[1] != "ui/compat.js" || sc[2] != "core.js" || sc[len(sc)-1] != "main.js" {
 		t.Errorf("порядок скриптов: %v", sc)
 	}
 	lastI18n, firstSec := 0, len(sc)
@@ -241,8 +241,8 @@ func TestУстройстваДвеПоловины(t *testing.T) {
 	html := assetString(t, "sections/devices.html")
 	for _, want := range []string{
 		".devs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}",
-		"body:has(#tabDevices:not([hidden])){display:flex;flex-direction:column;height:100dvh}",
-		"body:has(#tabDevices:not([hidden])) .app{flex:1 1 0;min-height:0}",
+		"body.tab-devices{display:flex;flex-direction:column;height:100vh;height:100dvh}",
+		"body.tab-devices .app{flex:1 1 0;min-height:0}",
 		".dscroll{flex:1 1 0;min-height:0;overflow-y:auto",
 		".dpane{display:none;flex:1 1 0;min-height:0;flex-direction:column;gap:14px;overflow-y:auto",
 		".devs.open .dbrand{display:none}",
@@ -285,7 +285,7 @@ func TestОбзорШирокийЭкран(t *testing.T) {
 		`grid-template-areas:"tiles map clients"`,
 		"grid-template-columns:210px minmax(640px,200cqh) minmax(540px,1fr)",
 		"container-type:size",
-		".ov-screen{height:calc(100dvh - var(--ov-top, 69px) - 14px)}",
+		"height:calc(100dvh - var(--ov-top, 69px) - 14px)}",
 		".ov-bot{grid-template-columns:repeat(3,minmax(0,1fr))}",
 		".ov.nomap .ov-top{container-type:normal}",
 	} {

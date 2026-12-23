@@ -77,7 +77,7 @@ function clientLink(c){
 }
 
 /* ---------- главная: трафик за период ---------- */
-$('periods').addEventListener('click', e => {
+must('periods').addEventListener('click', e => {
   const btn = e.target.closest('button');
   if (!btn) return;
   PERIOD = btn.dataset.period;
@@ -961,9 +961,9 @@ function renderServerSummary(){
   else ovsTile('ovsDisk', 0, t('ovs_none'), true);
 }
 const openMonitor = () => showTab('Monitor');
-$('ovsTiles').addEventListener('click', openMonitor);
-$('ovsTiles').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openMonitor(); } });
-$('ovsMore').addEventListener('click', openMonitor);
+must('ovsTiles').addEventListener('click', openMonitor);
+must('ovsTiles').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openMonitor(); } });
+must('ovsMore').addEventListener('click', openMonitor);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TAB === 'Home') loadServerSummary(); });
 
 // fitOverview — где на странице начинается «Обзор»: первый экран

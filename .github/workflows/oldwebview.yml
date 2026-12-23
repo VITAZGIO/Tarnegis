@@ -1,0 +1,49 @@
+# Экран приложения и панель сервера в старом движке: Chromium 79 — тот же, что
+# системный WebView на Android 9 без обновлений. Нажимает кнопки, а не только
+# открывает страницу (src/tools/oldwebview).
+
+name: oldwebview
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "src/**"
+      - ".github/workflows/oldwebview.yml"
+  workflow_dispatch:
+
+jobs:
+  chrome79:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+
+      # 706915 — сборка Chromium 79.0.3942 из официального архива снимков.
+      - name: Chromium 79
+        run: |
+          curl -fsSL -o /tmp/chromium.zip "https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/706915/chrome-linux.zip"
+          unzip -q /tmp/chromium.zip -d /tmp/chromium79
+          /tmp/chromium79/chrome-linux/chrome --version
+
+      - name: xterm-legacy.js собран из нынешнего xterm.js
+        run: |
+          node --expose-internals src/tools/downlevel/downlevel.js src/internal/uiassets/vendor/xterm.js src/internal/uiassets/vendor/xterm-legacy.js
+          git diff --exit-code --stat
+
+      - name: Нажать кнопки
+        working-directory: src
+        run: |
+          go build -o /tmp/panel ./cmd/ssh_tunnel_panel
+          /tmp/panel -demo -listen 127.0.0.1:47999 &
+          sleep 2
+          node tools/oldwebview/oldwebview.js /tmp/chromium79/chrome-linux/chrome http://127.0.0.1:47999/

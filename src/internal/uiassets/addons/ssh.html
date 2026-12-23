@@ -38,7 +38,7 @@
   .msg.ok{color:var(--ok)}
 
   /* Встроенный терминал. */
-  #termView{position:fixed;inset:0;display:flex;flex-direction:column;background:#000;z-index:10}
+  #termView{position:fixed;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;background:#000;z-index:10}
   #termHead{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line)}
   #termHead .t{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #term{flex:1;min-height:0;padding:4px}
@@ -88,8 +88,12 @@
   <div id="keys"></div>
 </div>
 
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script src="../vendor/xterm.js"></script>
+<!-- Движок до Chrome 80 не понимает «?.» и xterm.js не выполняет — ему копия
+     без них (src/tools/downlevel). -->
+<script>if(!window.Terminal) document.write('<script src="../vendor/xterm-legacy.js"><\/script>');</script>
 <script src="../vendor/addon-fit.js"></script>
 <script>
 /* SSH: список серверов этого устройства (у ядра, /api/ssh), анкета, вход по

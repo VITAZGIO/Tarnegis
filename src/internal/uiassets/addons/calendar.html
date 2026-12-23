@@ -57,7 +57,7 @@
   .dot{width:10px;height:10px;border-radius:50%;background:var(--c,var(--accent));flex:none}
   .sec{margin:18px 0 8px;font-weight:600}
 
-  .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+  .modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
   .modal .card{width:100%;max-width:460px;max-height:100%;overflow:auto}
 
   /* Виджет на рабочем столе ПК и мини-вид. */
@@ -74,6 +74,7 @@
 </head>
 <body>
 <div class="page" id="page"></div>
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 // Свои значки — от страницы приложения на уровень выше (uiassets/icons).
