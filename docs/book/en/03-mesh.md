@@ -32,7 +32,8 @@ forwarding on the router is needed.
   are selected for the VPN: the rest go to the internet directly, while
   `.mesh` names and device network addresses go through the tunnel. Needs
   Android 10 or newer; on older versions only the selected apps see the
-  device network.
+  device network. `.mesh` names open on the phone while bypass is on; without
+  it use the `198.19.x.y` address.
 
 ### Name with a tail
 

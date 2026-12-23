@@ -750,6 +750,17 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("lastMesh", false)
         set(v) = prefs.edit().putBoolean("lastMesh", v).apply()
 
+    /**
+     * С какими кнопками туннель работал в последний раз: с ними же его
+     * поднимает система (always-on, перезапуск службы). Не lastRunning/lastMesh:
+     * те помнят только нажатия на экране, а включают ещё плиткой и при запуске.
+     */
+    val runBypass: Boolean get() = prefs.getBoolean("runBypass", true)
+    val runMesh: Boolean get() = prefs.getBoolean("runMesh", true)
+    fun rememberRun(bypass: Boolean, mesh: Boolean) {
+        prefs.edit().putBoolean("runBypass", bypass).putBoolean("runMesh", mesh).apply()
+    }
+
     /** Действующий выбор для сети: пустой повторяет туннель. */
     val meshStartEffective: String get() = meshStartMode.ifBlank { startMode }
 

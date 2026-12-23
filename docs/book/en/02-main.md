@@ -14,7 +14,10 @@ A mode is just a combination of the two buttons.
 
 - **Off** — both buttons are off. The internet works as without the app.
 - **Device network only** — websites go directly, your devices are reachable
-  by `.mesh` (RDP, SSH, home server).
+  by `.mesh` (RDP, SSH, home server). On the phone only device network
+  addresses go through the app in this mode: the internet, the home network
+  and DNS stay on Wi-Fi. So `.mesh` names do not open there — use the
+  `198.19.x.y` address from the device list. Names work when bypass is on.
 - **Bypass** — websites go through the server, no device network.
 - **Bypass + device network** — both.
 
