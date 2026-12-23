@@ -28,7 +28,7 @@ input.net-name{font-size:15px;padding:5px 8px;min-width:min(260px,70vw)}
   #netsNone,#netsOldHint,#meshServersCard,#meshNets,#meshSelfCard,#meshForecastCard{order:0}
   /* Список прогноза длинный — листается внутри рамки, чтобы «Сервер в
      сети устройств» под ней был виден без прокрутки страницы. */
-  #meshForecast{max-height:max(200px, 44dvh);overflow-y:auto;margin-right:-8px;padding-right:8px}
+  #meshForecast{max-height:44vh;max-height:max(200px, 44dvh);overflow-y:auto;margin-right:-8px;padding-right:8px}
 }
 @media (min-width:1920px){
   .nets-page{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}

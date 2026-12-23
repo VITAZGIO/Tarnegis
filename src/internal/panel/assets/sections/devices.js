@@ -138,8 +138,8 @@ function devPaneCheck(){
     devItems().some(i => i.key === DEV_SEL);
   if (!any) $('devsBox').classList.remove('open');
 }
-$('devBackBtn').addEventListener('click', closeDevPane);
-$('devCloseBtn').addEventListener('click', closeDevPane);
+must('devBackBtn').addEventListener('click', closeDevPane);
+must('devCloseBtn').addEventListener('click', closeDevPane);
 // Esc — до остальных обработчиков (capture): если открыто окно поверх
 // страницы (QR, «Вы уверены?») или идёт переименование, Esc закрывает их,
 // а не карточку.
@@ -401,8 +401,8 @@ function openClientAccess(id){
   openDevPane(false);
   $('clientAccessCard').scrollIntoView({behavior:'smooth', block:'start'});
 }
-$('closeClientAccessBtn').addEventListener('click', () => { $('clientAccessCard').hidden = true; devPaneCheck(); });
-$('saveClientAccessBtn').addEventListener('click', async () => {
+must('closeClientAccessBtn').addEventListener('click', () => { $('clientAccessCard').hidden = true; devPaneCheck(); });
+must('saveClientAccessBtn').addEventListener('click', async () => {
   const msg = $('clientAccessMsg');
   showMsg(msg, '', '');
   const groups = [...$('clientAccessGroups').querySelectorAll('input:checked')].map(cb => cb.value);
@@ -429,7 +429,7 @@ async function deleteClient(id){
   emitPanel('refresh');
 }
 
-$('addClientBtn').addEventListener('click', async () => {
+must('addClientBtn').addEventListener('click', async () => {
   showMsg($('addClientMsg'), '', '');
   $('newClientName').value = '';
   $('newClientType').value = 'windows';
@@ -444,9 +444,9 @@ $('addClientBtn').addEventListener('click', async () => {
   $('addClientForm').scrollIntoView({behavior: 'smooth', block: 'start'});
   $('newClientName').focus();
 });
-$('cancelClientBtn').addEventListener('click', () => { $('addClientForm').hidden = true; devPaneCheck(); });
+must('cancelClientBtn').addEventListener('click', () => { $('addClientForm').hidden = true; devPaneCheck(); });
 
-$('createClientBtn').addEventListener('click', async () => {
+must('createClientBtn').addEventListener('click', async () => {
   showMsg($('addClientMsg'), '', '');
   const name = $('newClientName').value.trim();
   const deviceType = $('newClientType').value;
@@ -501,9 +501,9 @@ function renderClientConfig(cfg, justCreated){
   $('clientConfigCard').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
-$('qrThumb').addEventListener('click', () => { $('qrOverlay').hidden = false; });
-$('qrClose').addEventListener('click', () => { $('qrOverlay').hidden = true; });
-$('qrOverlay').addEventListener('click', e => {
+must('qrThumb').addEventListener('click', () => { $('qrOverlay').hidden = false; });
+must('qrClose').addEventListener('click', () => { $('qrOverlay').hidden = true; });
+must('qrOverlay').addEventListener('click', e => {
   if (e.target === $('qrOverlay')) $('qrOverlay').hidden = true;
 });
 document.addEventListener('keydown', e => {
@@ -513,12 +513,12 @@ document.addEventListener('keydown', e => {
 });
 
 // «Скопировано» — облачком над кнопкой (copyFlash): карточка не прыгает.
-$('copyClientConfigBtn').addEventListener('click', async () => copyFlash($('copyClientConfigBtn'), await copyText(currentConfigJSON)));
+must('copyClientConfigBtn').addEventListener('click', async () => copyFlash($('copyClientConfigBtn'), await copyText(currentConfigJSON)));
 
 // «Скопировано» — облачком над кнопкой (copyFlash): карточка не прыгает.
-$('copyClientLinkBtn').addEventListener('click', async () => copyFlash($('copyClientLinkBtn'), await copyText(currentConfigLink)));
+must('copyClientLinkBtn').addEventListener('click', async () => copyFlash($('copyClientLinkBtn'), await copyText(currentConfigLink)));
 
-$('downloadClientConfigBtn').addEventListener('click', () => {
+must('downloadClientConfigBtn').addEventListener('click', () => {
   const blob = new Blob([currentConfigJSON], {type: 'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -527,7 +527,7 @@ $('downloadClientConfigBtn').addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-$('closeClientConfigBtn').addEventListener('click', () => { closeClientConfig(); devPaneCheck(); });
+must('closeClientConfigBtn').addEventListener('click', () => { closeClientConfig(); devPaneCheck(); });
 // closeClientConfig — убрать со страницы приватный ключ, ссылку и QR.
 function closeClientConfig(){
   CONFIG_FOR = '';
@@ -538,7 +538,7 @@ function closeClientConfig(){
   $('clientConfigCard').hidden = true;
 }
 
-$('meshSearch').addEventListener('input', () => renderDevList());
+must('meshSearch').addEventListener('input', () => renderDevList());
 document.querySelectorAll('#meshFilter button').forEach(b => b.addEventListener('click', () => {
   MESH_FILTER = b.dataset.f;
   document.querySelectorAll('#meshFilter button').forEach(x => x.classList.toggle('on', x === b));
@@ -779,7 +779,7 @@ function fillNewDevSpace(raw){
   devNetsShow();
 }
 function devNetsShow(){ $('newDevSpaceBox').hidden = !DEV_NETS || !$('newDevMesh').checked; }
-$('newDevMesh').addEventListener('change', devNetsShow);
+must('newDevMesh').addEventListener('change', devNetsShow);
 onPanel('detail', () => renderDetail());
 onPanel('focusDevice', id => focusDeviceNow(id));
 onPanel('mesh', () => {
@@ -852,10 +852,10 @@ function closeInvite(){
   $('inviteQR').removeAttribute('src');
   $('inviteCard').hidden = true;
 }
-$('inviteQR').addEventListener('click', () => { if ($('inviteQR').src) $('qrOverlay').hidden = false; });
-$('copyInviteBtn').addEventListener('click', async () => copyFlash($('copyInviteBtn'), await copyText($('inviteText').value)));
-$('copyCodeBtn').addEventListener('click', async () => copyFlash($('copyCodeBtn'), await copyText($('inviteCode').value)));
-$('closeInviteBtn').addEventListener('click', () => { closeInvite(); devPaneCheck(); });
+must('inviteQR').addEventListener('click', () => { if ($('inviteQR').src) $('qrOverlay').hidden = false; });
+must('copyInviteBtn').addEventListener('click', async () => copyFlash($('copyInviteBtn'), await copyText($('inviteText').value)));
+must('copyCodeBtn').addEventListener('click', async () => copyFlash($('copyCodeBtn'), await copyText($('inviteCode').value)));
+must('closeInviteBtn').addEventListener('click', () => { closeInvite(); devPaneCheck(); });
 
 // newInvite — «Новое приглашение»: устройство потеряло ключ; старые ключи
 // остаются, пока их не убрать.
@@ -930,8 +930,8 @@ async function openClientScope(id){
   openDevPane(false);
   $('clientScopeCard').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
-$('closeClientScopeBtn').addEventListener('click', () => { $('clientScopeCard').hidden = true; devPaneCheck(); });
-$('saveClientScopeBtn').addEventListener('click', async () => {
+must('closeClientScopeBtn').addEventListener('click', () => { $('clientScopeCard').hidden = true; devPaneCheck(); });
+must('saveClientScopeBtn').addEventListener('click', async () => {
   const msg = $('clientScopeMsg');
   showMsg(msg, '', '');
   const servers = checkedServers($('scopeServers'));

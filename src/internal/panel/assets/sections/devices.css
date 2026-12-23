@@ -7,10 +7,10 @@
 /* Высота шапки не задана (кнопки сетей делают её выше), поэтому не
    вычитаем её числом: страница — колонка высотой в окно, рамка .app берёт
    остаток под шапкой. */
-body:has(#tabDevices:not([hidden])){display:flex;flex-direction:column;height:100dvh}
-body:has(#tabDevices:not([hidden])) .app{flex:1 1 0;min-height:0}
-body:has(#tabDevices:not([hidden])) .side{height:auto;align-self:stretch}
-body:has(#tabDevices:not([hidden])) main{min-height:0;display:flex;flex-direction:column}
+body.tab-devices{display:flex;flex-direction:column;height:100vh;height:100dvh}
+body.tab-devices .app{flex:1 1 0;min-height:0}
+body.tab-devices .side{height:auto;align-self:stretch}
+body.tab-devices main{min-height:0;display:flex;flex-direction:column}
 #tabDevices{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
 .devs{flex:1 1 0;min-height:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .dlist{display:flex;flex-direction:column;min-height:0;margin:0}
@@ -68,8 +68,8 @@ body:has(#tabDevices:not([hidden])) main{min-height:0;display:flex;flex-directio
       background:none;color:var(--text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .drow + .drow{margin-top:2px}
 button.drow:hover{background:var(--card2)}
-button.drow.on{background:color-mix(in srgb, var(--accent-muted) 22%, var(--card2));
-      border-color:color-mix(in srgb, var(--accent) 40%, var(--line))}
+button.drow.on{background:var(--card2);background:color-mix(in srgb, var(--accent-muted) 22%, var(--card2));
+      border-color:var(--accent);border-color:color-mix(in srgb, var(--accent) 40%, var(--line))}
 .drow.head{cursor:default;color:var(--dim);font-size:11px;font-weight:600;text-transform:uppercase;
       letter-spacing:.5px;padding-top:4px;padding-bottom:6px;border-bottom:1px solid var(--line);border-radius:0}
 .drow .nm{min-width:0}

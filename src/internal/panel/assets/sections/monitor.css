@@ -31,12 +31,12 @@
 /* Графики за час: SVG тянется по ширине, подписи — HTML поверх. */
 .mon-chart{display:flex;flex-direction:column}
 .mon-plot{position:relative;height:170px;margin-top:4px}
-.mon-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;display:block}
+.mon-plot svg{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;overflow:visible;display:block}
 .mon-plot .grid{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
 .mon-plot .ln{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .mon-plot .ln.rx,.mon-plot .ln.one{stroke:var(--accent)}
 .mon-plot .ln.tx{stroke:var(--text);opacity:.7;stroke-dasharray:5 4}
-.mon-plot .ar{fill:color-mix(in srgb, var(--accent) 16%, transparent);stroke:none}
+.mon-plot .ar{fill:none;fill:color-mix(in srgb, var(--accent) 16%, transparent);stroke:none}
 .mon-plot .ax{position:absolute;font:11px var(--mono);color:var(--dim);pointer-events:none;white-space:nowrap}
 .mon-plot .ax.top{top:-2px;left:0} .mon-plot .ax.mid{top:calc(50% - 8px);left:0}
 .mon-plot .ax.l{bottom:-18px;left:0} .mon-plot .ax.r{bottom:-18px;right:0}
@@ -44,7 +44,7 @@
 .mon-plot .tip{position:absolute;top:6px;padding:6px 9px;border-radius:8px;background:var(--card2);border:1px solid var(--line);
   font-size:12px;line-height:1.45;pointer-events:none;white-space:nowrap;box-shadow:0 8px 22px -10px rgba(0,0,0,.5);z-index:2}
 .mon-plot .tip b{font-family:var(--mono)}
-.mon-plot .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0}
+.mon-plot .empty{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;padding:0}
 .mon-chart{padding-bottom:30px}
 .mon-legend{display:flex;gap:16px;font-size:12px;color:var(--dim);margin:-4px 0 6px}
 .mon-legend i{display:inline-block;width:20px;height:0;border-top:2px solid var(--accent);margin-right:6px;vertical-align:middle}

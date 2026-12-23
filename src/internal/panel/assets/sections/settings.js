@@ -55,7 +55,7 @@ function renderEgress(d){
   $('egressOffBtn').disabled = !!(job && job.running);
 }
 
-$('egressApplyBtn').addEventListener('click', async () => {
+must('egressApplyBtn').addEventListener('click', async () => {
   const btn = $('egressApplyBtn');
   btn.disabled = true;
   const {ok, data} = await api('/api/egress/apply', {link: $('egressLink').value, mode: $('egressMode').value});
@@ -65,7 +65,7 @@ $('egressApplyBtn').addEventListener('click', async () => {
   showMsg($('egressMsg'), '', '');
   loadEgress();
 });
-$('egressConfirmBtn').addEventListener('click', async () => {
+must('egressConfirmBtn').addEventListener('click', async () => {
   const btn = $('egressConfirmBtn');
   btn.disabled = true;
   const {ok, data} = await api('/api/egress/confirm', {token: EGRESS_TOKEN});
@@ -73,14 +73,14 @@ $('egressConfirmBtn').addEventListener('click', async () => {
   if (!ok || data.error){ showMsg($('egressMsg2'), data.error || t('err_internal'), 'err'); return; }
   loadEgress();
 });
-$('egressOffBtn').addEventListener('click', async () => {
+must('egressOffBtn').addEventListener('click', async () => {
   const yes = await appConfirm(t('egress_off_confirm'), t('egress_off'));
   if (!yes) return;
   const {ok, data} = await api('/api/egress/off', {});
   if (!ok || data.error){ showMsg($('egressMsg2'), data.error || t('err_internal'), 'err'); return; }
   loadEgress();
 });
-$('egressModeOn').addEventListener('change', async () => {
+must('egressModeOn').addEventListener('change', async () => {
   const {ok, data} = await api('/api/egress/mode', {mode: $('egressModeOn').value});
   if (!ok || data.error) showMsg($('egressMsg2'), data.error || t('err_internal'), 'err');
   loadEgress();
@@ -90,7 +90,7 @@ $('egressModeOn').addEventListener('change', async () => {
    у браузера администратора доступа нет, да и CORS чужого домена со страницы
    не пройдёт. Скачивать и подменять себя панель не станет — файл занят
    работающей службой (docs/UPDATE_SPEC.md). */
-$('updateCheckBtn').addEventListener('click', async () => {
+must('updateCheckBtn').addEventListener('click', async () => {
   const btn = $('updateCheckBtn');
   btn.disabled = true;
   showMsg($('updateMsg'), t('update_checking'), 'ok');
@@ -129,7 +129,7 @@ $('updateCheckBtn').addEventListener('click', async () => {
    после перезапуска ждёт, пока панель ответит новой версией, и
    перезагружается — вход не слетает, сессия переезжает в новую копию. */
 let UPDATE_TO = '';
-$('updateInstallBtn').addEventListener('click', async () => {
+must('updateInstallBtn').addEventListener('click', async () => {
   const yes = await appConfirm(t('update_confirm').replace('{v}', UPDATE_TO), t('update_confirm_yes'));
   if (!yes) return;
   const btn = $('updateInstallBtn');
@@ -220,7 +220,7 @@ async function loadUpdateAll(follow){
   if (running) UA_TIMER = setTimeout(() => loadUpdateAll(true), 2000);
   else if (follow && data.target && data.servers.every(s => s.stage !== 'error')) toast(fill('ua_finished', {v: data.target}));
 }
-$('updateAllBtn').addEventListener('click', async () => {
+must('updateAllBtn').addEventListener('click', async () => {
   const yes = await appConfirm(fill('ua_confirm', {v: UPDATE_TO}), t('update_confirm_yes'));
   if (!yes) return;
   const {ok, data} = await api('/api/update/all', {});
@@ -228,7 +228,7 @@ $('updateAllBtn').addEventListener('click', async () => {
   loadUpdateAll(true);
 });
 
-$('autostartCheck').addEventListener('change', async e => {
+must('autostartCheck').addEventListener('change', async e => {
   showMsg($('autostartMsg'), '', '');
   const want = e.target.checked;
   e.target.disabled = true;
@@ -253,7 +253,7 @@ function jobHost(role){
   if (role === 'secondary') return $('meshSecView');
   return $('meshRoleCard');
 }
-$('meshJobClose').addEventListener('click', () => {
+must('meshJobClose').addEventListener('click', () => {
   JOB_HIDDEN = $('meshJobLog').dataset.started || '';
   $('meshJob').hidden = true;
 });
@@ -298,7 +298,7 @@ function renderDnCard(m){
   st.appendChild(el('span', 'badge ' + (m.meshd && m.meshd.active ? 'ok' : 'warn'), svcText(m.meshd) + (m.version ? ' · meshd ' + meshdLabel(m) : '')));
   $('srvDnName').textContent = m.name || m.sshHost || '—';
 }
-$('meshMakeMainBtn').addEventListener('click', async () => {
+must('meshMakeMainBtn').addEventListener('click', async () => {
   const btn = $('meshMakeMainBtn');
   btn.disabled = true;
   const {ok, data} = await api('/api/mesh/role', {role: 'main', name: $('meshName').value.trim()});
@@ -320,19 +320,19 @@ function renderMeshSecondary(){
 }
 // «Перейти»: своя служба сети (адрес в сети прежний) и вход в сеть серверов
 // того сервера, к которому был проброс, — по уже разрешённому там ключу.
-$('secToMainBtn').addEventListener('click', async () => {
+must('secToMainBtn').addEventListener('click', async () => {
   const yes = await appConfirm(t('srv_legacy_confirm'), t('srv_legacy_go'));
   if (!yes) return;
   const {ok, data} = await api('/api/mesh/servers/migrate', {});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   loadMesh();
 });
-$('udpRelayBtn').addEventListener('click', async () => {
+must('udpRelayBtn').addEventListener('click', async () => {
   const {ok, data} = await api('/api/udprelay/install', {});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   loadMesh();
 });
-$('meshReinstallBtn').addEventListener('click', async () => {
+must('meshReinstallBtn').addEventListener('click', async () => {
   const {ok, status, data} = await api('/api/mesh/reinstall', {});
   // status 0 — связь оборвалась (панель открыта через сеть устройств, а
   // meshd перезапускается): работа на сервере идёт дальше, опрос покажет.
@@ -349,8 +349,8 @@ async function meshOff(){
   if (!ok){ toast(data.error || t('err_internal'), 'err'); }
   loadMesh();
 }
-$('meshOffBtn').addEventListener('click', meshOff);
-$('secOffBtn').addEventListener('click', meshOff);
+must('meshOffBtn').addEventListener('click', meshOff);
+must('secOffBtn').addEventListener('click', meshOff);
 /* ---------- настройки: ёмкость сервера ---------- */
 // Та же формула, что MaxStartupsFor в capacity.go: 4 соединения на
 // устройство, полный отказ — вдвое выше, не ниже умолчаний sshd.
@@ -370,9 +370,9 @@ async function loadCapacity(){
   $('capEffective').textContent = data.effective ? 'MaxStartups ' + data.effective : '—';
   capPreview();
 }
-$('capRange').addEventListener('input', e => { $('capNum').value = e.target.value; capPreview(); });
-$('capNum').addEventListener('input', e => { $('capRange').value = e.target.value; capPreview(); });
-$('capSaveBtn').addEventListener('click', async () => {
+must('capRange').addEventListener('input', e => { $('capNum').value = e.target.value; capPreview(); });
+must('capNum').addEventListener('input', e => { $('capRange').value = e.target.value; capPreview(); });
+must('capSaveBtn').addEventListener('click', async () => {
   const n = capPreview();
   const btn = $('capSaveBtn');
   btn.disabled = true;
@@ -403,17 +403,17 @@ function renderMeshService(m){
 }
 
 /* ---------- учётная запись панели: пароль, выход ---------- */
-$('showPassFormBtn').addEventListener('click', () => {
+must('showPassFormBtn').addEventListener('click', () => {
   $('passForm').hidden = false;
   $('showPassFormBtn').hidden = true;
   $('curPass2').focus();
 });
-$('cancelPassBtn').addEventListener('click', () => {
+must('cancelPassBtn').addEventListener('click', () => {
   $('passForm').hidden = true;
   $('showPassFormBtn').hidden = false;
   showMsg($('accountMsg'), '', '');
 });
-$('accountChangeBtn').addEventListener('click', () => doChangePassword(
+must('accountChangeBtn').addEventListener('click', () => doChangePassword(
   'curPass2','newPass21','newPass22', $('accountMsg'), $('accountChangeBtn'),
   () => {
     $('passForm').hidden = true;
@@ -421,7 +421,7 @@ $('accountChangeBtn').addEventListener('click', () => doChangePassword(
     showMsg($('accountMsg'), t('password_changed'), 'ok');
   }));
 
-$('logoutBtn').addEventListener('click', async () => {
+must('logoutBtn').addEventListener('click', async () => {
   await api('/api/logout', {});
   loadSession();
 });
@@ -471,7 +471,7 @@ async function loadNetDevs(){
   // Пока кто-то обновляется — смотреть чаще.
   if (devs.some(d => d.updSt && d.state !== 'ok')) ND_TIMER = setTimeout(loadNetDevs, 5000);
 }
-$('netDevAllBtn').addEventListener('click', async () => {
+must('netDevAllBtn').addEventListener('click', async () => {
   const {ok, data} = await api('/api/update/devices', {});
   if (!ok){ toast(data.error || t('err_internal'), 'err'); return; }
   toast(fill('nu_sent', {n: data.sent}));

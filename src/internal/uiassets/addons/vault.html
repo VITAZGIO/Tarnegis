@@ -29,7 +29,7 @@
   .key{font-family:var(--mono);word-break:break-all;background:var(--card2);padding:8px;border-radius:8px}
   ol{margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.6}
   #dlg[hidden]{display:none}
-  #dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:40px 14px}
+  #dlg{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:40px 14px}
   #dlg .card{width:100%;max-width:460px;display:flex;flex-direction:column;gap:8px}
   .nv{display:flex;flex-direction:column;gap:6px;text-align:left}
   .nv label{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
@@ -81,6 +81,7 @@
   <div class="hint" id="dNote2"></div>
 </div></div>
 
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 /* Пароли. Всё хранится зашифрованным (главный пароль → ключ); пароли

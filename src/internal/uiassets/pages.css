@@ -40,7 +40,7 @@ a{color:var(--accent)}
 button.q{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;padding:0;flex:none;
   border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--dim);
   font-size:11px;line-height:1;cursor:pointer;vertical-align:middle}
-button.q::after{content:"";position:absolute;inset:-8px}
+button.q::after{content:"";position:absolute;top:-8px;right:-8px;bottom:-8px;left:-8px}
 button.q:hover,button.q[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 .tip{display:block;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;
   padding:10px 12px;font-size:12.5px;font-weight:400;color:var(--dim);line-height:1.5;overflow-wrap:anywhere;
@@ -62,7 +62,7 @@ button.q:hover,button.q[aria-expanded=true]{border-color:var(--accent);color:var
 
 /* ТЗ 69: вход поверх страницы, когда сеанс панели закончился (loginForm в
    pages.js), и ошибка загрузки вместо пустой страницы (loadError). */
-.loginOver{position:fixed;inset:0;z-index:300;background:var(--bg);display:grid;place-items:center;padding:16px}
+.loginOver{position:fixed;top:0;right:0;bottom:0;left:0;z-index:300;background:var(--bg);display:grid;place-items:center;padding:16px}
 .loginOver form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px}
 .loginOver input{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:var(--text);font:inherit}
 .loginOver .err{color:var(--err)}
@@ -72,7 +72,7 @@ button.q:hover,button.q[aria-expanded=true]{border-color:var(--accent);color:var
 
 /* ТЗ 69: вопрос «да/нет» внутри окна (askConfirm в pages.js) — не выходит
    за края окна: ширина и высота ограничены им, длинный текст прокручивается. */
-.askOver{position:fixed;inset:0;z-index:250;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.askOver{position:fixed;top:0;right:0;bottom:0;left:0;z-index:250;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .askOver .card{width:100%;max-width:420px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .askText{white-space:pre-line;overflow-wrap:anywhere;font-size:13.5px;line-height:1.45;margin-bottom:14px}
 .askBtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}

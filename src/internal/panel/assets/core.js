@@ -3,6 +3,10 @@
 // Разделы лежат в sections/<имя>.js и не зовут друг друга: каркас сообщает
 // события (emitPanel), разделы на них подписываются (onPanel).
 const $ = id => document.getElementById(id);
+// must — для кнопок при загрузке страницы: нет такого элемента — запись в
+// консоль и пустышка, а не исключение, которое оборвало бы весь скрипт и
+// оставило без обработчиков все кнопки ниже.
+const must = id => $(id) || (console.error('no element #' + id), document.createElement('div'));
 
 /* ---------- события каркаса ---------- */
 // lang — сменили язык (перерисовать тексты, собранные кодом);
@@ -13,7 +17,10 @@ const $ = id => document.getElementById(id);
 // пересчитать; start — вход выполнен, данные грузятся; refresh — раз в 15 с.
 const PANEL_HOOKS = {};
 function onPanel(ev, fn){ (PANEL_HOOKS[ev] = PANEL_HOOKS[ev] || []).push(fn); }
-function emitPanel(ev, ...args){ (PANEL_HOOKS[ev] || []).forEach(fn => fn(...args)); }
+// Ошибка в одном разделе не мешает остальным: пишем её и идём дальше.
+function emitPanel(ev, ...args){
+  (PANEL_HOOKS[ev] || []).forEach(fn => { try { fn(...args); } catch (e) { console.error(ev, e); } });
+}
 // api — запрос к панели. Связь с панелью может идти через сеть устройств
 // этого же сервера: пока meshd перезапускается (кнопка «Обновить meshd»),
 // соединение рвётся или повисает без ответа. Поэтому — ограничение по
@@ -48,8 +55,8 @@ function closeConfirm(result){
   confirmResolve = null;
   if (r) r(result);
 }
-$('confirmOkBtn').addEventListener('click', () => closeConfirm(true));
-$('confirmCancelBtn').addEventListener('click', () => closeConfirm(false));
+must('confirmOkBtn').addEventListener('click', () => closeConfirm(true));
+must('confirmCancelBtn').addEventListener('click', () => closeConfirm(false));
 
 /* ---------- язык интерфейса ---------- */
 let LANG = localStorage.getItem('panelLang') || 'ru';
@@ -71,7 +78,7 @@ function applyI18N(){
     if (MESH){ $('netChips').dataset.sig = ''; renderMesh(); }
   }
 }
-$('lang').addEventListener('change', e => {
+must('lang').addEventListener('change', e => {
   LANG = e.target.value;
   localStorage.setItem('panelLang', LANG);
   applyI18N();
@@ -213,6 +220,8 @@ function showTab(name){
   localStorage.setItem('panelTab', name);
   if (SUB[name]) showSub(name, SUB[name]); else writeHash();
   TABS.forEach(v => { $('tab'+v).hidden = (v !== name); });
+  // Класс вместо :has() в стилях — его нет в старом WebView.
+  document.body.classList.toggle('tab-devices', name === 'Devices');
   document.querySelectorAll('.side button').forEach(b => {
     b.classList.toggle('on', b.dataset.tab === name);
   });
@@ -372,7 +381,7 @@ async function copyText(text){
 }
 
 /* ---------- вход, пароль, выход ---------- */
-$('loginBtn').addEventListener('click', async () => {
+must('loginBtn').addEventListener('click', async () => {
   showMsg($('loginMsg'), '', '');
   const username = $('loginUser').value.trim();
   const password = $('loginPass').value;
@@ -383,7 +392,7 @@ $('loginBtn').addEventListener('click', async () => {
   $('loginPass').value = '';
   loadSession();
 });
-['loginUser','loginPass'].forEach(id => $(id).addEventListener('keydown', e => {
+['loginUser','loginPass'].forEach(id => must(id).addEventListener('keydown', e => {
   if (e.key === 'Enter') $('loginBtn').click();
 }));
 
@@ -400,7 +409,7 @@ async function doChangePassword(curId, p1Id, p2Id, msgEl, btn, onDone){
   onDone();
 }
 
-$('changeBtn').addEventListener('click', () => doChangePassword(
+must('changeBtn').addEventListener('click', () => doChangePassword(
   'curPass','newPass1','newPass2', $('changeMsg'), $('changeBtn'), loadSession));
 
 /* ---------- подсказки «?» ---------- */

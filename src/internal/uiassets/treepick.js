@@ -11,7 +11,7 @@
    → — раскрыть, ← — свернуть, Enter — выбрать, Esc — закрыть. */
 (function(){
   const css = `
-  .tpk{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;z-index:30}
+  .tpk{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;z-index:30}
   .tpk .card{width:100%;max-width:560px;height:min(640px,calc(100vh - 24px));display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
   .tpk .hd{display:flex;align-items:center;gap:8px}
   .tpk .hd b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

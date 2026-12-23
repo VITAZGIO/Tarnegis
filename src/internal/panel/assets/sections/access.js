@@ -64,18 +64,18 @@ function renderAccess(){
   $('accLinks').hidden = !links.length;
   $('accLinks').textContent = links.length ? fill('acc_links', {list: links.join('; ')}) : '';
 }
-$('accAddGroupBtn').addEventListener('click', () => {
+must('accAddGroupBtn').addEventListener('click', () => {
   const g = $('accNewGroup').value.trim();
   if (!g || ACCESS.groups.includes(g)) return;
   ACCESS.groups.push(g);
   $('accNewGroup').value = '';
   renderAccess();
 });
-$('accAddRuleBtn').addEventListener('click', () => {
+must('accAddRuleBtn').addEventListener('click', () => {
   ACCESS.rules.push({from:'*', to:'*', ports:''});
   renderAccess();
 });
-$('accSaveBtn').addEventListener('click', async () => {
+must('accSaveBtn').addEventListener('click', async () => {
   showMsg($('accessMsg'), '', '');
   const {ok, data} = await api('/api/access', ACCESS);
   if (!ok){ showMsg($('accessMsg'), errText(data.error, data), 'err'); return; }
@@ -233,18 +233,18 @@ function jrText(){
     return ts + '  ' + jrLine(x) + (!x.marker && many && x.e.net ? '  [' + evNet(x.e.net) + ']' : '');
   }).join('\n');
 }
-$('journal').addEventListener('scroll', () => { $('jrLast').hidden = jrAtEnd($('journal')); });
-$('jrLast').addEventListener('click', () => {
+must('journal').addEventListener('scroll', () => { $('jrLast').hidden = jrAtEnd($('journal')); });
+must('jrLast').addEventListener('click', () => {
   const box = $('journal');
   box.scrollTop = box.scrollHeight;
   $('jrLast').hidden = true;
 });
-$('jrCopy').addEventListener('click', async () => {
+must('jrCopy').addEventListener('click', async () => {
   const txt = jrText();
   if (!txt){ toast(t('jr_nothing'), 'err'); return; }
   toast(await copyText(txt) ? t('copied') : t('copy_failed'), 'ok');
 });
-$('jrSave').addEventListener('click', () => {
+must('jrSave').addEventListener('click', () => {
   const txt = jrText();
   if (!txt){ toast(t('jr_nothing'), 'err'); return; }
   const p = n => String(n).padStart(2, '0'), d = new Date();
@@ -255,7 +255,7 @@ $('jrSave').addEventListener('click', () => {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 });
-$('jrFilter').addEventListener('click', e => {
+must('jrFilter').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   JR.filter = b.dataset.f;
@@ -582,9 +582,9 @@ async function runCheck(){
   v.className = 'verdict ' + (data.allowed ? 'y' : 'n');
   v.textContent = text;
 }
-['ckFrom', 'ckTo', 'ckPort'].forEach(id => $(id).addEventListener('change', runCheck));
-$('accAdvBtn').addEventListener('click', () => { showSub('Access', 'adv'); scrollTo(0, 0); });
-$('accNetsBtn').addEventListener('click', () => { showSub('Mesh', 'nets'); showTab('Mesh'); });
+['ckFrom', 'ckTo', 'ckPort'].forEach(id => must(id).addEventListener('change', runCheck));
+must('accAdvBtn').addEventListener('click', () => { showSub('Access', 'adv'); scrollTo(0, 0); });
+must('accNetsBtn').addEventListener('click', () => { showSub('Mesh', 'nets'); showTab('Mesh'); });
 // evText16 — записи журнала об одобрении, заморозке и цепочке; '' — не наши.
 function evText16(e, d){
   switch (e.type){

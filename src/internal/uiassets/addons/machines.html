@@ -49,7 +49,7 @@
   h3{margin:6px 0 0;font-size:14px;display:flex;gap:8px;align-items:center}
   .ck{display:flex;gap:10px;align-items:center;font-size:13.5px}
   #dlg[hidden]{display:none}
-  #dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:30px 14px;overflow:auto}
+  #dlg{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:30px 14px;overflow:auto}
   #dlg .card{width:100%;max-width:460px;display:flex;flex-direction:column;gap:8px}
   .f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .f label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
@@ -100,6 +100,7 @@
   <div class="hint" id="dNote"></div>
 </div></div>
 
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 /* Машины: показания своих серверов и ПК + по желанию включить/выключить.

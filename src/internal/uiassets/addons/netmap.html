@@ -21,7 +21,7 @@
     color:var(--text);font:600 16px/1 "Segoe UI",sans-serif;cursor:pointer;opacity:.85}
   .map-zoom button:hover{opacity:1;border-color:var(--accent)}
   @media (max-width:560px){ .map-wrap svg{height:330px} }
-  .map-grid{stroke:color-mix(in srgb, var(--line) 70%, transparent);stroke-width:1}
+  .map-grid{stroke:var(--line);stroke:color-mix(in srgb, var(--line) 70%, transparent);stroke-width:1}
   .edge{fill:none;stroke-width:1.6;stroke-linecap:round}
   /* --dp — на сколько сдвигается пунктир за круг: ровно целое число его периодов
      (сумма штриха и промежутка), иначе в конце круга линия «дёргается». */
@@ -88,6 +88,7 @@
   </div>
   <div class="legend" id="legend"></div>
 </div>
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 /* Карта сети: только просмотр. Данные — /api/netmap (сеть устройств этого

@@ -35,6 +35,11 @@ jobs:
           unzip -q /tmp/chromium.zip -d /tmp/chromium79
           /tmp/chromium79/chrome-linux/chrome --version
 
+      - name: xterm-legacy.js собран из нынешнего xterm.js
+        run: |
+          node --expose-internals src/tools/downlevel/downlevel.js src/internal/uiassets/vendor/xterm.js src/internal/uiassets/vendor/xterm-legacy.js
+          git diff --exit-code --stat
+
       - name: Нажать кнопки
         working-directory: src
         run: |

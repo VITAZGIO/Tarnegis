@@ -76,6 +76,7 @@
     <div class="acts"><button class="btn primary" id="save"></button><span class="hint" id="note"></span></div>
   </div>
 </div>
+<script src="../compat.js"></script>
 <script src="../pages.js"></script>
 <script>
 /* Блокировка рекламы и слежки — плагин. Блокирует слой VPN (на телефоне и
@@ -178,7 +179,7 @@ async function save(doc, lists){
   const r = await api('/api/config', doc).catch(e => ({error: String(e)}));
   if(r && r.error){ $('note').className = 'hint err'; $('note').textContent = r.error; return; }
   // Списки скачиваются по ссылкам заново и сразу применяются.
-  if(lists && !(SRV && SRV.using && !SRV.off) && (doc.adBlockEnabled ?? CFG.adBlockEnabled) && (doc.adBlockSources || '').trim()){
+  if(lists && !(SRV && SRV.using && !SRV.off) && (doc.adBlockEnabled == null ? CFG.adBlockEnabled : doc.adBlockEnabled) && (doc.adBlockSources || '').trim()){
     $('note').textContent = L('Скачиваю списки…', 'Downloading lists…');
     const u = await api('/api/adblock/update', {sources: doc.adBlockSources}).catch(e => ({error: String(e)}));
     $('note').className = 'hint ' + (u.error ? 'err' : 'ok');

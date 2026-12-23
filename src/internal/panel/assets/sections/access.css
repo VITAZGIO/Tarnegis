@@ -51,7 +51,7 @@
      color:var(--dim);font:inherit;font-weight:700;cursor:pointer}
 .cell:hover{border-color:var(--accent)}
 .cell.y{background:color-mix(in srgb, var(--ok) 20%, var(--card2));
-     border-color:color-mix(in srgb, var(--ok) 50%, var(--line));color:var(--ok)}
+     border-color:var(--ok);border-color:color-mix(in srgb, var(--ok) 50%, var(--line));color:var(--ok)}
 .cell.part{color:var(--warn)}
 .cell.lock{cursor:not-allowed;border-style:dashed;opacity:.8}
 .smb .cell.self{display:flex;align-items:center;justify-content:center;border:0;background:none;cursor:default}
@@ -78,9 +78,9 @@
 /* Страничка: заголовок по центру, абзацы с красной строки, узкая — первая
    фраза («Кто к кому может подключаться…») ложится примерно в полторы строки. */
 .acc-page{width:min(100%,calc(48ch + 64px));padding:22px 26px 22px 38px;position:relative;
-     background:color-mix(in srgb, var(--card) 92%, var(--accent) 8%)}
+     background:var(--card);background:color-mix(in srgb, var(--card) 92%, var(--accent) 8%)}
 .acc-page::before{content:"";position:absolute;top:0;bottom:0;left:24px;width:1px;
-     background:color-mix(in srgb, var(--err) 45%, transparent)}
+     background:var(--err);background:color-mix(in srgb, var(--err) 45%, transparent)}
 .acc-page h1{text-align:center;font-size:17px;margin:0 0 12px}
 .acc-page-text{font-size:14px;line-height:1.6;max-width:48ch}
 .acc-page-text p{margin:0 0 .35em;text-indent:1.6em;text-align:justify;hyphens:auto}
