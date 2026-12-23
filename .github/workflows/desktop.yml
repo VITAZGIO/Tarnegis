@@ -12,6 +12,8 @@ on:
     branches: ["claude/**"]
     paths:
       - "src/**"
+      # Книга вшита в программу копией: без сверки расхождение видно только в релизе.
+      - "docs/book*/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
