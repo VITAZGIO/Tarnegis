@@ -588,6 +588,7 @@ class TunnelService : VpnService(), Callbacks {
                     // Человек успел нажать — его выбор уже применяется.
                     if (humanSeq != seq) return@Thread
                     tunnel.setModes(true, mesh)
+                    reshape(split = false)
                 }
                 null
             } catch (e: Exception) {
@@ -757,12 +758,16 @@ class TunnelService : VpnService(), Callbacks {
             }
             bypassOn = bypass
             meshOn = mesh
+            Settings(this).rememberRun(bypass, mesh)
             if (running) {
                 // В потоке: выключение сети устройств ждёт, пока её клиент
                 // закроет соединения.
                 Thread {
                     val refused = try {
-                        synchronized(modesLock) { tunnel.setModes(bypass, mesh) }
+                        synchronized(modesLock) {
+                            tunnel.setModes(bypass, mesh)
+                            reshape(split = !bypass)
+                        }
                         null
                     } catch (e: Exception) {
                         e.message ?: getString(R.string.err_no_server_link)
@@ -774,9 +779,19 @@ class TunnelService : VpnService(), Callbacks {
             // Выключенный туннель — поднимаем с выбранными режимами, как и
             // обычное включение (в том числе возврат из слива).
         } else if (intent?.action == ACTION_START) {
-            // Большая кнопка и запуск системой (always-on) включают всё.
+            // Большая кнопка включает всё.
             bypassOn = true
             meshOn = true
+            bypassAutoOff = false
+            Settings(this).rememberRun(bypass = true, mesh = true)
+        } else if (state == "stopped" || state == "error") {
+            // Запуск системой (always-on, перезапуск службы): кнопки — как были
+            // в прошлый раз, а не всё сразу. Иначе устройство, где нужна только
+            // сеть устройств, после перезагрузки уводило весь интернет в VPN.
+            val s = Settings(this)
+            // Сеть устройств с тех пор убрали — остаётся только обход.
+            bypassOn = s.runBypass || !s.meshConfigured()
+            meshOn = s.runMesh
             bypassAutoOff = false
         }
         // Кнопкой (большой, плиткой, режимами) — человек; остальное (always-on
@@ -917,28 +932,22 @@ class TunnelService : VpnService(), Callbacks {
                 // останется висеть без туннеля.
                 if (stopping) { tunnel.stop(); return@Thread }
 
-                // Сначала спрашиваем сервер, умеет ли он IPv6, и только потом
-                // создаём интерфейс. Объявить телефону шестую версию и не суметь
-                // её обслужить — худшее из возможного: приложения дружно уходят
-                // туда, и не работает вообще ничего. Ровно это и случилось на
-                // первой живой проверке.
-                val hasIPv6 = tunnel.serverHasIPv6()
-                onLog(
-                    if (hasIPv6) getString(R.string.log_ipv6_yes)
-                    else getString(R.string.log_ipv6_no)
-                )
-
-                if (stopping) { tunnel.stop(); return@Thread }
-                val iface = buildInterface(settings, hasIPv6)
+                // Обход погас сам из-за сервера — маршруты всё равно полные: он
+                // вернётся вместе с сервером, и человек его не выключал.
+                val split = !bypassOn && !bypassAutoOff
+                val iface = buildInterface(settings, split)
                 if (stopping) {
                     try { iface.close() } catch (e: Exception) {}
                     tunnel.stop()
                     return@Thread
                 }
-                fd = iface
                 // detachFd, а не getFd: дальше дескриптором распоряжается Go и
                 // закрывает его сам. Иначе его закрыли бы дважды.
                 tunnel.startStack(iface.detachFd().toLong(), MTU.toLong())
+                splitNow = split
+                fd = iface
+                // Кнопку могли нажать, пока интерфейс собирался.
+                synchronized(modesLock) { reshape(split = !bypassOn && !bypassAutoOff) }
 
                 // Сеть серверов (ТЗ 33): список мог прийти, пока служба ещё
                 // поднималась, а ошибка разбора тогда терялась. Повторить —
@@ -1073,42 +1082,60 @@ class TunnelService : VpnService(), Callbacks {
         startTunnel()
     }
 
+    /** Интерфейс собран только под сеть устройств (см. buildInterface). */
+    @Volatile private var splitNow = false
+
+    /**
+     * Обход включили или выключили на ходу — пересобрать интерфейс: маршруты и
+     * DNS у VpnService задаются только при establish(). Система сама заменяет
+     * старый интерфейс новым; ядро, связь с сервером и сеть устройств при этом
+     * не трогаются. Соединения приложений при смене обхода рвутся и так
+     * (core.Transition). Звать под modesLock и не из главного потока.
+     */
+    private fun reshape(split: Boolean) {
+        if (fd == null || stopping || draining || split == splitNow) return
+        try {
+            val iface = buildInterface(Settings(this), split)
+            tunnel.restartStack(iface.detachFd().toLong(), MTU.toLong())
+            splitNow = split
+            fd = iface
+        } catch (e: Exception) {
+            if (stopping) return
+            // Без стека интерфейс — дыра: пакеты уходят в никуда. Лучше
+            // честная ошибка, чем молча пропавший интернет.
+            val why = e.message ?: getString(R.string.err_start_failed)
+            ticker.post { stopTunnel("error", why) }
+        }
+    }
+
     /**
      * Собирает виртуальный интерфейс.
      *
-     * Ключевых мест два. Первое — маршруты: локальные сети в туннель не
+     * split — обход выключен, нужна только сеть устройств: в интерфейс идут
+     * лишь её адреса. Интернет, локальная сеть и DNS остаются у обычной сети
+     * телефона и от нас не зависят.
+     *
+     * Иначе в туннель идёт всё, и ключевых мест два. Первое — маршруты: локальные сети в туннель не
      * заводятся вовсе, поэтому домашние сервисы остаются доступными без единой
      * проверки в коде. Второе — отбор приложений: за него отвечает сама
      * система, и это надёжнее любых наших правил.
      */
-    private fun buildInterface(settings: Settings, withIPv6: Boolean): ParcelFileDescriptor {
+    private fun buildInterface(settings: Settings, split: Boolean): ParcelFileDescriptor {
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(MTU)
             // Адрес самого интерфейса. Из того же диапазона, что и подставные
             // адреса, — настоящих сайтов там нет.
             .addAddress("198.18.0.1", 15)
-            // DNS-сервер — отдельный адрес, не адрес самого интерфейса:
-            // пакет на собственный адрес система может обработать сама и в
-            // туннель не отдать. Тогда имена не разрешаются вообще.
-            .addDnsServer(Mobile.dnsAddr())
 
-        // Весь трафик — в туннель. Дальше из него вычитается локальная сеть.
-        builder.addRoute("0.0.0.0", 0)
-
-        // IPv6 объявляем ровно тогда, когда сервер умеет его обслужить.
-        //
-        // Если не объявлять, Android сам блокирует шестую версию и приложения
-        // выбирают четвёртую — она через туннель работает. Если объявить, не
-        // умея, получается наоборот: приложения уходят в IPv6 и упираются в
-        // «open failed» на каждом соединении.
-        if (withIPv6) {
-            builder.addAddress("fd00:c0de:7075::1", 64)
-            builder.addRoute("::", 0)
-        }
-
-        if (!settings.localViaTunnel) {
-            excludeLocalNetworks(builder)
+        if (split) {
+            builder.addRoute("198.18.0.0", 15)
+            // DNS не объявляем — система спрашивает резолвер обычной сети.
+            // IPv6 без адреса и маршрутов Android заблокировал бы целиком —
+            // разрешаем ему идти мимо.
+            builder.allowFamily(android.system.OsConstants.AF_INET6)
+        } else {
+            addFullRoutes(builder, settings)
         }
         addHomeNetworks(builder)
 
@@ -1123,6 +1150,35 @@ class TunnelService : VpnService(), Callbacks {
 
         return builder.establish()
             ?: throw IllegalStateException(getString(R.string.err_no_interface))
+    }
+
+    /** Обход включён: весь трафик и DNS — в туннель. */
+    private fun addFullRoutes(builder: Builder, settings: Settings) {
+        // DNS-сервер — отдельный адрес, не адрес самого интерфейса: пакет на
+        // собственный адрес система может обработать сама и в туннель не
+        // отдать. Тогда имена не разрешаются вообще.
+        builder.addDnsServer(Mobile.dnsAddr())
+
+        // Весь трафик — в туннель. Дальше из него вычитается локальная сеть.
+        builder.addRoute("0.0.0.0", 0)
+
+        // IPv6 объявляем ровно тогда, когда сервер умеет его обслужить —
+        // поэтому сначала спрашиваем сервер.
+        //
+        // Если не объявлять, Android сам блокирует шестую версию и приложения
+        // выбирают четвёртую — она через туннель работает. Если объявить, не
+        // умея, получается наоборот: приложения уходят в IPv6 и упираются в
+        // «open failed» на каждом соединении.
+        val hasIPv6 = tunnel.serverHasIPv6()
+        onLog(getString(if (hasIPv6) R.string.log_ipv6_yes else R.string.log_ipv6_no))
+        if (hasIPv6) {
+            builder.addAddress("fd00:c0de:7075::1", 64)
+            builder.addRoute("::", 0)
+        }
+
+        if (!settings.localViaTunnel) {
+            excludeLocalNetworks(builder)
+        }
     }
 
     /**
@@ -1196,7 +1252,13 @@ class TunnelService : VpnService(), Callbacks {
         val apps = settings.filterApps
         when (settings.filterMode) {
             "only" -> {
-                if (apps.isEmpty()) return
+                if (apps.isEmpty()) {
+                    // Никого не выбрали — но себя в туннель нельзя и тут: свой
+                    // же запрос имени (resolveLocal) вернулся бы к нам по кругу,
+                    // и имена не разрешались бы ни у кого.
+                    excludeSelf(builder)
+                    return
+                }
                 for (pkg in apps) {
                     try {
                         builder.addAllowedApplication(pkg)
@@ -1354,6 +1416,7 @@ class TunnelService : VpnService(), Callbacks {
                 synchronized(profilesLock) { tunnel.setUDPRelay(settings.udpRelayEnabled) }
                 try { tunnel.setModes(bypassOn, meshOn) } catch (_: Exception) { bypassOn = false }
                 tunnel.resume()
+                synchronized(modesLock) { reshape(split = !bypassOn && !bypassAutoOff) }
                 ticker.post(poll)
             } catch (e: Exception) {
                 // Сервер за это время пропал. Поднимать всё заново прямо

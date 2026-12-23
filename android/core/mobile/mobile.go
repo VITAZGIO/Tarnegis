@@ -643,6 +643,7 @@ func (t *Tunnel) StartStack(tunFD int, mtu int) error {
 	t.mu.Unlock()
 
 	if tun == nil {
+		os.NewFile(uintptr(tunFD), "tun").Close()
 		return fmt.Errorf("сначала нужно поднять туннель")
 	}
 	if mtu <= 0 {
@@ -654,7 +655,13 @@ func (t *Tunnel) StartStack(tunFD int, mtu int) error {
 		return err
 	}
 
-	stackStats := &core.Stats{}
+	// Стек пересобирают и на ходу (RestartStack) — счётчики сеанса те же.
+	t.mu.Lock()
+	stackStats := t.stack
+	t.mu.Unlock()
+	if stackStats == nil {
+		stackStats = &core.Stats{}
+	}
 
 	dns := &core.DNS{
 		Pool: pool,
@@ -721,9 +728,30 @@ func (t *Tunnel) StartStack(tunFD int, mtu int) error {
 	}
 
 	t.mu.Lock()
+	if t.core != tun {
+		// Пока стек поднимался, туннель выключили: Stop его уже не увидит.
+		t.mu.Unlock()
+		eng.Close()
+		return fmt.Errorf("туннель выключен")
+	}
 	t.engine, t.stack, t.pool = eng, stackStats, pool
 	t.mu.Unlock()
 	return nil
+}
+
+// RestartStack переносит стек на новый дескриптор VpnService: маршруты и DNS
+// интерфейса Android задаёт только при создании, а с обходом и без него они
+// разные (без обхода — одни адреса сети устройств). Связь с сервером и сеть
+// устройств живут в ядре и не прерываются. Старый дескриптор закрывается здесь.
+func (t *Tunnel) RestartStack(tunFD int, mtu int) error {
+	t.mu.Lock()
+	eng := t.engine
+	t.engine = nil
+	t.mu.Unlock()
+	if eng != nil {
+		eng.Close()
+	}
+	return t.StartStack(tunFD, mtu)
 }
 
 // forwardEvents перекладывает события ядра на экран приложения.
