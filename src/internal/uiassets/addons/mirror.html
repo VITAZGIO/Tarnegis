@@ -386,8 +386,8 @@ function draw(r){
     if(!free.length) continue;
     const c = document.createElement('div');
     c.className = 'card found';
-    c.innerHTML = `<div class="fold">${icon('dns')}<div class="tx"><b>${esc(L('Найден сервер', 'Server found'))}: ${esc(f.host || f.peer)}</b>
-      <div class="hint">${esc(L('Подключить папку? Выбери, где её хранить на этом устройстве.', 'Connect a folder? Choose where to keep it on this device.'))}</div></div></div>`;
+    c.innerHTML = `<div class="fold">${icon('dns')}<div class="tx"><b>${esc(f.offer ? L('Тебе предлагают папку', 'A folder is offered to you') : L('Найден сервер', 'Server found'))}: ${esc(f.host || f.peer)}</b>
+      <div class="hint">${esc((f.offer ? L('Это устройство из другой сети. ', 'This device is in another network. ') : '') + L('Подключить папку? Выбери, где её хранить на этом устройстве.', 'Connect a folder? Choose where to keep it on this device.'))}</div></div></div>`;
     for(const x of free){
       const row = document.createElement('div');
       row.className = 'bar';
@@ -715,6 +715,18 @@ function drawAccess(){
   drawDevCard();
 }
 
+// linkNote — устройство другой сети: этот сервер папок звонит ему сам.
+function linkNote(d){
+  if(!d.other || !d.folders) return '';
+  const [t, bad] = !d.online ? [L('Не в сети. Папка появится у него, когда устройство выйдет на связь.', 'Offline. The folder appears there once the device is online.'), false]
+    : d.link === 'ok' ? [L('Связь есть. Папку на том устройстве подключают во вкладке «Папки».', 'Connected. The folder is joined on that device, on its «Folders» tab.'), false]
+    : d.link === 'old' ? [L('На том устройстве старая версия программы, папку оно не увидит. Обнови её там.', 'That device runs an old version and will not see the folder. Update it there.'), true]
+    : d.link === 'fail' ? [L('Не дозвониться. Проверь, что там добавлен плагин «Зеркальные папки», а отсюда туда есть доступ.', 'Cannot connect. Check that the «Mirror folders» plugin is added there and that this device has access to it.'), true]
+    : d.link === 'sees' ? [L('Устройство видит этот сервер папок само.', 'The device sees this folder server by itself.'), false]
+    : [L('Соединяюсь…', 'Connecting…'), false];
+  return `<div class="msg${bad ? ' err' : ''}" style="margin:6px 0">${esc(t)}</div>`;
+}
+
 function drawDevCard(force){
   const box = $('accCard');
   // Человек вписывает подпапку — не перерисовывать под рукой (раз в 5 с).
@@ -728,7 +740,7 @@ function drawDevCard(force){
   box.innerHTML = `<div class="card"><div class="bar"><button class="btn back" type="button">${icon('arrow_back')}${esc(L('Назад', 'Back'))}</button>
       <b>${esc(d.name)}</b>${d.ip ? ' <span class="hint">' + esc(d.ip) + '</span>' : ''}<span class="sp"></span>
       <button class="btn" data-all="1">${esc(L('Все', 'All'))}</button><button class="btn" data-all="0">${esc(L('Ни одной', 'None'))}</button></div>
-    <div class="hint" style="margin:6px 0">${esc(hint)}</div>
+    <div class="hint" style="margin:6px 0">${esc(hint)}</div>${linkNote(d)}
     <div class="rows"></div><div class="msg err" data-e>${esc(ACC_ERR)}</div></div>`;
   box.querySelector('.back').onclick = () => { SEL = null; ACC_ERR = ''; drawAccess(); };
   const rows = box.querySelector('.rows'), err = box.querySelector('[data-e]');
