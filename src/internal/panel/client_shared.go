@@ -68,6 +68,23 @@ func (n *ServerNet) netOnlyAccounts(local []Client) []Client {
 	return out
 }
 
+// knownUsers — хеш пользователя (userHash) → его имя: по нему узнаём владельца
+// устройства в картине другого сервера. Учётные записи этого сервера и те
+// записи сети серверов, которым вход сюда не разрешён: устройство такой записи
+// на связи с другим сервером, но чьё оно — известно. Хеша здесь нет — владелец
+// неизвестен. Сама берёт n.mu (netOnlyAccounts): звать до блокировки.
+func (n *ServerNet) knownUsers() map[string]string {
+	var local []Client
+	if n.srv != nil {
+		local = n.srv.clients.List()
+	}
+	users := map[string]string{}
+	for _, c := range append(local, n.netOnlyAccounts(local)...) {
+		users[userHash(c.Username)] = c.Username
+	}
+	return users
+}
+
 // recOfClient — запись для сети из клиента этого сервера.
 func recOfClient(c Client, selfName string) acctRec {
 	origin := c.Origin

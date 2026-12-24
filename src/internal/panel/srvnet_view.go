@@ -651,12 +651,7 @@ type viewSrc struct {
 // mergeInto складывает живые картины серверов сети с картиной этого
 // сервера в st (после fillMain).
 func (n *ServerNet) mergeInto(st *MeshState) {
-	users := map[string]string{}
-	if n.srv != nil {
-		for _, c := range n.srv.clients.List() {
-			users[userHash(c.Username)] = c.Username
-		}
-	}
+	users := n.knownUsers() // до n.mu.Lock()
 	for _, d := range st.Networks {
 		for _, x := range d.Devices {
 			if x.User != "" {

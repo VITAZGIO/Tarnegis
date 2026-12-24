@@ -228,12 +228,7 @@ func (n *ServerNet) pushRemote(ctx context.Context) {
 	if !ok {
 		return
 	}
-	users := map[string]string{}
-	if n.srv != nil {
-		for _, c := range n.srv.clients.List() {
-			users[userHash(c.Username)] = c.Username
-		}
-	}
+	users := n.knownUsers() // до n.mu.Lock()
 	// Сети этого сервера: в каждую из них — все серверы сети серверов, даже
 	// если на том сервере ещё нет ни одного устройства (иначе до нового
 	// сервера с устройств не дойти: замкнутый круг).
