@@ -40,7 +40,7 @@ func init() {
 	addons.Register("mirror", func() addons.Module { return &module{} })
 	addons.RegisterRoutes("mirror",
 		addons.Route{Path: "/api/mirror", Methods: "GET, POST",
-			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого). POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"auto\",\"on\":true|false} (давать все раздаваемые папки новым устройствам своей сети; состояние — access.auto) | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>». GET ?only=progress — только ход подключённых: {subs:[{id,state,progress}]} (для частого опроса во время синхронизации).",
+			Desc: "Зеркальные папки: раздаваемые (serve, у каждой devices — кому видна), подключённые (subs) со статусом, найденные серверы (found), доступ (access: устройства сети, сколько папок у каждого; link — связь с устройством другой сети: ok, old, fail, sees). У found offer — сервер из другой сети предлагает папку сам. POST {\"op\":\"serve\",\"path\",\"name\"} | {\"op\":\"unserve\",\"id\"} | {\"op\":\"grant\",\"device\":\"<id устройства>\",\"id\":\"hub:<id>|*\",\"on\":true|false} | {\"op\":\"auto\",\"on\":true|false} (давать все раздаваемые папки новым устройствам своей сети; состояние — access.auto) | {\"op\":\"level\",\"device\",\"id\":\"hub:<id>\",\"level\":\"rw|ro\",\"write\":[\"подпапка\",…]} (только чтение с записываемыми подпапками; у раздаваемой — levels {id устройства: {ro, write}} и readOnly — сколько устройств только читают) | {\"op\":\"ignore\",\"id\",\"list\":[…]} | {\"op\":\"join\",\"peer\",\"host\",\"folder\",\"name\",\"path\",\"mode\":\"both|recv|send\",\"existing\":\"|server|merge\"} (папка не пустая и existing пуст — ответ {error, nonEmpty:{files,bytes,sample,zip}}) | {\"op\":\"snap_cfg\",\"id\":\"hub:<id>\",\"daily\",\"every\":1|3|7,\"time\":\"03:00\",\"keep\":3} | {\"op\":\"snap_root\",\"dir\":\"<папка>|\"} (папка снимков устройства: <папка>/<имя папки>/<дата>.zip; пусто — папка по умолчанию <папка программы>/backups; снимки переезжают) | {\"op\":\"snap_now\",\"id\"} | {\"op\":\"snap_restore\",\"id\",\"snap\":\"<файл>\"} | {\"op\":\"snap_save\",\"id\",\"snap\"} (копия в «Загрузки») | {\"op\":\"leave\",\"id\"} | {\"op\":\"mode\",\"id\",\"mode\"} | {\"op\":\"sync\",\"id\"} | {\"op\":\"resolve\",\"id\",\"path\",\"keep\":\"orig|copy|both\"} | {\"op\":\"restore\",\"id\",\"blob\"}. id раздаваемой — «hub:<id>». GET ?only=progress — только ход подключённых: {subs:[{id,state,progress}]} (для частого опроса во время синхронизации).",
 			H:    handleAPI},
 		addons.Route{Path: "/api/mirror/dirs", Methods: "GET",
 			Desc: "Дерево раздаваемой папки по индексу сервера ?id=hub:<id>[&p=<папка>][&q=<поиск>]: {items:[{name,path,dir,count,size}],more,dirs:[…]} — дети папки p (поиск q — по всей папке), папки первыми.",
@@ -103,6 +103,9 @@ type found struct {
 	Host    string      `json:"host"`
 	PeerID  string      `json:"peerId,omitempty"`
 	Folders []FolderRef `json:"folders"`
+	// Offer — сервер папки из сети, которую мы не видим: звонит сюда сам
+	// (reverse.go).
+	Offer bool `json:"offer,omitempty"`
 }
 
 type module struct {
@@ -121,6 +124,14 @@ type module struct {
 	seen  time.Time // когда искали серверы
 
 	finding atomic.Bool // поиск серверов уже идёт — второй не запускать
+
+	// Папки между сетями (reverse.go), под mu: rev — серверы папок, которые
+	// звонят сюда; out — устройства, которым звоним мы.
+	rev     map[string]*revHub
+	out     map[string]*revOut
+	revKick chan struct{}
+	offered map[string]bool    // о каких предложенных папках уже сказали
+	peersFn func() []mesh.Peer // свой список (тесты); nil — peersNow
 }
 
 type runner struct {
@@ -197,15 +208,7 @@ func (m *module) Start() error {
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.subs = map[string]*runner{}
 
-	m.ln = &meshListener{ch: make(chan net.Conn), done: make(chan struct{})}
-	m.srv = &http.Server{Handler: h.Handler(who), ReadHeaderTimeout: 20 * time.Second,
-		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-			if cc, ok := c.(callerConn); ok {
-				return context.WithValue(ctx, callerKey{}, cc.from)
-			}
-			return ctx
-		}}
-	go m.srv.Serve(m.ln)
+	m.listen()
 	mesh.Serve(Port, func(c net.Conn, from mesh.Caller) {
 		select {
 		case m.ln.ch <- callerConn{c, from}:
@@ -219,14 +222,33 @@ func (m *module) Start() error {
 	for _, s := range subs {
 		m.startSub(s)
 	}
-	m.wg.Add(2)
+	m.wg.Add(3)
 	go m.hubLoop()
 	go m.findLoop()
+	go m.revLoop()
 
 	curMu.Lock()
 	cur = m
 	curMu.Unlock()
 	return nil
+}
+
+// listen — сервер протокола. Соединения приходят из сети устройств (Port) и
+// встречные, которые открыли мы сами (reverse.go).
+func (m *module) listen() {
+	m.revKick = make(chan struct{}, 1)
+	m.ln = &meshListener{ch: make(chan net.Conn), done: make(chan struct{})}
+	mux := http.NewServeMux()
+	mux.Handle("/", m.hub.Handler(who))
+	mux.HandleFunc(revPath, m.handleReverse)
+	m.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 20 * time.Second,
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			if cc, ok := c.(callerConn); ok {
+				return context.WithValue(ctx, callerKey{}, cc.from)
+			}
+			return ctx
+		}}
+	go m.srv.Serve(m.ln)
 }
 
 func (m *module) Stop() {
@@ -241,6 +263,10 @@ func (m *module) Stop() {
 	for _, r := range m.subs {
 		r.cancel()
 	}
+	for _, h := range m.rev {
+		go h.close()
+	}
+	m.rev = nil
 	m.mu.Unlock()
 	m.srv.Close()
 	m.ln.Close()
@@ -306,13 +332,24 @@ type netDevice struct {
 	// списке есть и чужие; Other — из другой сети.
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
+	// Link — связь с устройством другой сети, которому даны папки: ok, old,
+	// fail или sees (reverse.go); пусто — ещё звоним или звонить незачем.
+	Link string `json:"link,omitempty"`
 }
 
 // devices — все устройства сети с id (и не в сети): своё пространство
 // первым (ТЗ 66), в нём сначала серверы, потом остальные, внутри — по
 // имени; дальше другие пространства по имени.
 func (m *module) devices() []netDevice {
-	return listDevices(devnet.Status().Peers, m.acl)
+	list := listDevices(m.peers(), m.acl)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range list {
+		if o := m.out[list[i].ID]; o != nil {
+			list[i].Link = o.state
+		}
+	}
+	return list
 }
 
 func listDevices(peers []mesh.Peer, acl *Access) []netDevice {
@@ -418,6 +455,7 @@ func (m *module) grant(device, folder string, on bool) error {
 		}
 		ids = []string{folder}
 	}
+	defer m.revWake()
 	defer m.hub.Changed() // ждущие опросы перепроверят доступ сразу
 	for _, f := range ids {
 		if err := m.acl.Set(f, device, name, on); err != nil {
@@ -449,7 +487,7 @@ func (m *module) find() {
 	var mu sync.Mutex
 	var out []found
 	var wg sync.WaitGroup
-	for _, p := range devnet.Status().Peers {
+	for _, p := range m.peers() {
 		if p.Self || !p.Online || !p.IP.IsValid() {
 			continue
 		}
@@ -467,11 +505,53 @@ func (m *module) find() {
 			mu.Unlock()
 		}(p)
 	}
+	for _, h := range m.revHubs() {
+		wg.Add(1)
+		go func(h *revHub) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(m.ctx, 6*time.Second)
+			defer cancel()
+			fs, err := h.remote.Folders(ctx)
+			if err != nil || len(fs) == 0 {
+				return
+			}
+			for i := range fs {
+				fs[i].Name = cleanName(fs[i].Name)
+			}
+			m.mu.Lock()
+			f := found{Peer: h.ip, Host: h.name, PeerID: h.id, Folders: fs, Offer: true}
+			m.mu.Unlock()
+			mu.Lock()
+			out = append(out, f)
+			mu.Unlock()
+		}(h)
+	}
 	wg.Wait()
 	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
 	m.mu.Lock()
 	m.found, m.seen = out, time.Now()
+	var subs []Sub
+	for _, r := range m.subs {
+		subs = append(subs, r.Sub)
+	}
+	var news []string
+	for _, f := range out {
+		for _, x := range f.Folders {
+			key := f.PeerID + "/" + x.ID
+			if !f.Offer || m.offered[key] || isJoined(subs, f, x.ID) {
+				continue
+			}
+			if m.offered == nil {
+				m.offered = map[string]bool{}
+			}
+			m.offered[key] = true
+			news = append(news, fmt.Sprintf("Устройство «%s» из другой сети предлагает папку «%s» — подключить можно в «Зеркальных папках»", f.Host, x.Name))
+		}
+	}
 	m.mu.Unlock()
+	for _, t := range news {
+		notify("offer", t)
+	}
 }
 
 // remoteFor — клиент сервера по адресу в сети устройств.
@@ -557,11 +637,18 @@ func (r *runner) follow(peers []mesh.Peer) string {
 // peersNow — устройства сети (переменная — для тестов).
 var peersNow = func() []mesh.Peer { return devnet.Status().Peers }
 
+func (m *module) peers() []mesh.Peer {
+	if m != nil && m.peersFn != nil {
+		return m.peersFn()
+	}
+	return peersNow()
+}
+
 func (m *module) startSub(s Sub) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := &runner{Sub: s, m: m, kick: make(chan struct{}, 1), cancel: cancel}
 	r.rep = &Replica{Folder: s.Folder, Path: s.Path, Mode: s.Mode, Device: selfName(),
-		State: filepath.Join(dataDir(), "sub-"+s.ID+".json"), R: remoteFor(peerAddr(s, peersNow())), OnEvent: notify}
+		State: filepath.Join(dataDir(), "sub-"+s.ID+".json"), R: m.remote(s, peerAddr(s, m.peers())), OnEvent: notify}
 	m.mu.Lock()
 	m.subs[s.ID] = r
 	m.mu.Unlock()
@@ -580,7 +667,8 @@ func (r *runner) loop(ctx context.Context) {
 	wait := time.Duration(0)
 	lastFull := time.Now()
 	for ctx.Err() == nil {
-		r.rep.R = remoteFor(r.follow(peersNow()))
+		addr := r.follow(r.m.peers())
+		r.rep.R = r.m.remote(r.Sub, addr)
 		full := time.Since(lastFull) > 6*time.Hour
 		did, err := r.rep.Sync(ctx, wait, full)
 		if full && err == nil {
@@ -677,7 +765,7 @@ func (m *module) join(s Sub, existing string) (*NonEmpty, string, error) {
 	if err := m.overlaps(abs); err != nil {
 		return nil, "", err
 	}
-	if p, ok := locate(s, peersNow()); ok && s.PeerID == "" {
+	if p, ok := locate(s, m.peers()); ok && s.PeerID == "" {
 		s.PeerID = p.ID // старая страница id не шлёт — берём из сети
 	}
 	m.mu.Lock()
@@ -894,8 +982,8 @@ func (m *module) state() map[string]any {
 	}
 	stale := time.Since(m.seen) > 15*time.Second
 	m.mu.Unlock()
-	if stale && m.finding.CompareAndSwap(false, true) {
-		go func() { defer m.finding.Store(false); m.find() }()
+	if stale {
+		m.findSoon()
 	}
 	sort.Slice(subs, func(i, j int) bool { return subs[i].Name < subs[j].Name })
 	devs := m.devices()

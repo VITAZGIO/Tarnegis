@@ -288,6 +288,11 @@ func (r *Replica) Sync(ctx context.Context, wait time.Duration, full bool) (bool
 	if err == nil {
 		ig = NewIgnore(rep.Ignore)
 		for p, f := range rep.Files {
+			// Путь прислало другое устройство (может быть, и чужой сети):
+			// выйти за пределы папки он не должен.
+			if c, ok := cleanRel(p); !ok || c != p {
+				continue
+			}
 			r.st.Remote[p] = remFile{Ver: f.Ver, Hash: f.Hash, Size: f.Size, Del: f.Deleted}
 		}
 		if rep.Seq > r.st.Cursor {

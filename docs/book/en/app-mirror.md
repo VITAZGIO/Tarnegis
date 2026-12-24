@@ -56,6 +56,30 @@ Folders on the rented server («Plugins» → «Mirrored folders») work the sam
 in the panel under the folders, «Who sees the folders» → «Folders…» at a
 device.
 
+### A folder for a device in another network
+
+A folder can also be given to a device in another device network, even if that
+device does not see your network. It is enough that the folder server sees the
+device.
+
+1. On the folder server, «Access» tab: devices of other networks are at the
+   bottom, under the name of their network. Tick the folder for the device. By
+   default it may read and change files; «Read only» can be set instead.
+2. On that device the «Folders» tab shows «A folder is offered to you» with
+   the name of your device. Choose where to keep it there and press «Connect».
+   Nothing is downloaded before that.
+3. After that it is an ordinary folder: changes go both ways, conflicts, trash
+   and versions work.
+
+The folder server opens the connection, so no rules in the panel are needed.
+The other device learns only the name of the folder server and the folders
+ticked for it. The server does not appear in its device list, and no other
+ports are opened to it.
+
+Both devices need a program version with this feature and the plugin. The
+device card on the «Access» tab says whether they are connected. A rented
+server (folders in the panel) does not call devices of other networks itself.
+
 ### Read only
 
 A ticked folder in the device card has a choice: **«Read and write»**

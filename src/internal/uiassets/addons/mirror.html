@@ -38,15 +38,17 @@
   .msg{font-size:13px}
   .msg.err{color:var(--err)} .msg.ok{color:var(--ok)}
   .found{border-color:var(--accent)}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  @media (max-width:640px){ .two{grid-template-columns:1fr} }
+  /* Длинный путь без пробелов переносится, а не вылезает за карточку. */
+  .cname{overflow-wrap:anywhere;word-break:break-word}
+  .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  @media (max-width:640px){ .two{grid-template-columns:minmax(0,1fr)} }
   .two pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 var(--mono);margin:0;max-height:320px;overflow:auto;
            background:var(--card2);border-radius:8px;padding:8px}
   .two h4{margin:0 0 4px;font-size:13px;font-weight:500;display:flex;gap:8px;align-items:center;min-width:0;overflow-wrap:anywhere}
   /* Буква варианта: А/Б/В (A/B/C) — одна и та же в заголовке и на кнопке. */
   .lt{display:inline-grid;place-items:center;flex:none;min-width:22px;height:22px;border-radius:6px;background:var(--accent-muted);color:#fff;font-weight:700;font-size:12.5px}
   .abc .btn{display:inline-flex;align-items:center;gap:8px}
-  .vrow{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 2px;font-size:13px}
+  .vrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:6px 2px;font-size:13px}
   .vrow .d{color:var(--dim);font-size:12px;white-space:nowrap}
   .warn{border-color:var(--warn)}
   /* «Доступ к папкам» (ТЗ 18): список устройств слева, карточка справа; на
@@ -384,8 +386,8 @@ function draw(r){
     if(!free.length) continue;
     const c = document.createElement('div');
     c.className = 'card found';
-    c.innerHTML = `<div class="fold">${icon('dns')}<div class="tx"><b>${esc(L('Найден сервер', 'Server found'))}: ${esc(f.host || f.peer)}</b>
-      <div class="hint">${esc(L('Подключить папку? Выбери, где её хранить на этом устройстве.', 'Connect a folder? Choose where to keep it on this device.'))}</div></div></div>`;
+    c.innerHTML = `<div class="fold">${icon('dns')}<div class="tx"><b>${esc(f.offer ? L('Тебе предлагают папку', 'A folder is offered to you') : L('Найден сервер', 'Server found'))}: ${esc(f.host || f.peer)}</b>
+      <div class="hint">${esc((f.offer ? L('Это устройство из другой сети. ', 'This device is in another network. ') : '') + L('Подключить папку? Выбери, где её хранить на этом устройстве.', 'Connect a folder? Choose where to keep it on this device.'))}</div></div></div>`;
     for(const x of free){
       const row = document.createElement('div');
       row.className = 'bar';
@@ -713,6 +715,18 @@ function drawAccess(){
   drawDevCard();
 }
 
+// linkNote — устройство другой сети: этот сервер папок звонит ему сам.
+function linkNote(d){
+  if(!d.other || !d.folders) return '';
+  const [t, bad] = !d.online ? [L('Не в сети. Папка появится у него, когда устройство выйдет на связь.', 'Offline. The folder appears there once the device is online.'), false]
+    : d.link === 'ok' ? [L('Связь есть. Папку на том устройстве подключают во вкладке «Папки».', 'Connected. The folder is joined on that device, on its «Folders» tab.'), false]
+    : d.link === 'old' ? [L('На том устройстве старая версия программы, папку оно не увидит. Обнови её там.', 'That device runs an old version and will not see the folder. Update it there.'), true]
+    : d.link === 'fail' ? [L('Не дозвониться. Проверь, что там добавлен плагин «Зеркальные папки», а отсюда туда есть доступ.', 'Cannot connect. Check that the «Mirror folders» plugin is added there and that this device has access to it.'), true]
+    : d.link === 'sees' ? [L('Устройство видит этот сервер папок само.', 'The device sees this folder server by itself.'), false]
+    : [L('Соединяюсь…', 'Connecting…'), false];
+  return `<div class="msg${bad ? ' err' : ''}" style="margin:6px 0">${esc(t)}</div>`;
+}
+
 function drawDevCard(force){
   const box = $('accCard');
   // Человек вписывает подпапку — не перерисовывать под рукой (раз в 5 с).
@@ -726,7 +740,7 @@ function drawDevCard(force){
   box.innerHTML = `<div class="card"><div class="bar"><button class="btn back" type="button">${icon('arrow_back')}${esc(L('Назад', 'Back'))}</button>
       <b>${esc(d.name)}</b>${d.ip ? ' <span class="hint">' + esc(d.ip) + '</span>' : ''}<span class="sp"></span>
       <button class="btn" data-all="1">${esc(L('Все', 'All'))}</button><button class="btn" data-all="0">${esc(L('Ни одной', 'None'))}</button></div>
-    <div class="hint" style="margin:6px 0">${esc(hint)}</div>
+    <div class="hint" style="margin:6px 0">${esc(hint)}</div>${linkNote(d)}
     <div class="rows"></div><div class="msg err" data-e>${esc(ACC_ERR)}</div></div>`;
   box.querySelector('.back').onclick = () => { SEL = null; ACC_ERR = ''; drawAccess(); };
   const rows = box.querySelector('.rows'), err = box.querySelector('[data-e]');
@@ -800,7 +814,7 @@ async function drawConflicts(){
     // Выбор буквами: А — основная, Б — пришедшая копия, В — обе (в en — A/B/C).
     const [A, B, C] = [L('А', 'A'), L('Б', 'B'), L('В', 'C')];
     const line = (dev, t, n, dflt) => [dev || dflt, t ? when(t) : '', n != null ? size(n) : ''].filter(Boolean).join(' · ');
-    card.innerHTML = `<div><b>${esc(c.orig)}</b> · ${esc(name)}</div>
+    card.innerHTML = `<div class="cname"><b>${esc(c.orig)}</b> · ${esc(name)}</div>
       <div class="hint">${esc(L('Файл изменили на двух устройствах. Сохранены обе версии — выбери, что оставить.', 'The file was changed on two devices. Both versions are kept — pick what to keep.'))}</div>
       <div class="two"><div><h4><span class="lt">${A}</span> ${esc(line(c.origBy, c.origTime, c.origSize, L('основная версия', 'main version')))}</h4><pre>…</pre></div>
         <div><h4><span class="lt">${B}</span> ${esc(line(c.device, c.time, c.size, L('копия', 'copy')))}</h4><pre>…</pre></div></div>
