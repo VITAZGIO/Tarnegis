@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -239,6 +240,7 @@ func (n *ServerNet) pushRemote(ctx context.Context) {
 		}
 	}
 	nets := map[string][]meshsvc.RemotePeer{}
+	lost := map[string]string{} // чьи — неизвестно: id устройства → что сказать
 	n.mu.Lock()
 	if n.f.Net != "" {
 		now := n.now().Unix()
@@ -277,16 +279,31 @@ func (n *ServerNet) pushRemote(ctx context.Context) {
 					if d.Pending || d.Frozen || d.IP == "" || d.Host == "" {
 						continue
 					}
+					if users[d.UH] == "" {
+						lost[nw.ID+"/"+d.ID] = fmt.Sprintf("%s (%s) на сервере %s", d.Host, d.IP, r.Name)
+					}
 					nets[nw.ID] = append(nets[nw.ID], meshsvc.RemotePeer{IP: d.IP, Host: d.Host, Name: d.Display,
 						User: users[d.UH], Platform: d.Platform, OS: d.OS, Srv: id, SrvName: r.Name, Online: d.Online})
 				}
 			}
 		}
 	}
+	// Один раз на устройство: нашёлся владелец и пропал снова — ещё раз.
+	var say []string
+	for id, text := range lost {
+		if _, ok := n.lost[id]; !ok {
+			say = append(say, text)
+		}
+	}
+	n.lost = lost
 	data, _ := json.Marshal(nets)
 	sig := string(data)
 	same := sig == n.lastRemote && time.Since(n.remoteAt) < 5*time.Minute
 	n.mu.Unlock()
+	sort.Strings(say)
+	for _, text := range say {
+		n.mesh.logf("сеть серверов: чьё устройство %s, неизвестно — учётной записи нет ни здесь, ни в сети серверов; его сеть не определить", text)
+	}
 	if same {
 		return
 	}

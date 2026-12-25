@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -277,5 +278,71 @@ func TestMeshdУзнаётТолькоИзвестногоВладельца(t *
 	settle(a, b)
 	if p := remotePeer(t, fb, "chuzhoy"); p.User != "" {
 		t.Fatalf("неизвестному устройству назначен владелец %q", p.User)
+	}
+}
+
+// О владельце, которого не нашли, панель пишет в журнал — один раз (ТЗ 76).
+func TestНеизвестныйВладелецВЖурнале(t *testing.T) {
+	a, b, _ := farOwner(t)
+	logged := catchLog(b)
+	onlineDev(a, "chuzhoy", "tun_nobody", "198.19.0.4")
+	b.mesh.admin = newFakeRelay(b.adm)
+	settle(a, b)
+	settle(a, b)
+	if n := logged("chuzhoy"); n != 1 {
+		t.Fatalf("о неизвестном владельце сказано %d раз, нужен один", n)
+	}
+	if n := logged("telefon"); n != 0 {
+		t.Fatalf("известный владелец попал в журнал: %d", n)
+	}
+}
+
+// meshd не принял правила: в журнале один раз, следующая сверка отдаёт снова.
+func TestПравилаДоступаПовторяются(t *testing.T) {
+	a, b, _ := farOwner(t)
+	logged := catchLog(b)
+	good := b.mesh.admin
+	b.mesh.admin = noPolicy{good}
+	settle(a, b)
+	settle(a, b)
+	if n := logged("не принял правила"); n != 1 {
+		t.Fatalf("про отказ сказано %d раз", n)
+	}
+	b.mesh.admin = good
+	b.adm.mu.Lock()
+	b.adm.policy = meshsvc.Policy{}
+	b.adm.mu.Unlock()
+	b.n.reconcile(context.Background())
+	b.adm.mu.Lock()
+	got := b.adm.policy.Users
+	b.adm.mu.Unlock()
+	if got == nil || logged("meshd принял правила") != 1 {
+		t.Fatalf("правила не отданы снова: %+v", got)
+	}
+}
+
+type noPolicy struct{ meshAdmin }
+
+func (noPolicy) SetPolicy(context.Context, meshsvc.Policy) error { return errors.New("отказ") }
+
+// catchLog — журнал панели nd: сколько строк содержат текст.
+func catchLog(nd *netNode) func(string) int {
+	var mu sync.Mutex
+	var lines []string
+	nd.mesh.logFn = func(f string, args ...any) {
+		mu.Lock()
+		lines = append(lines, fmt.Sprintf(f, args...))
+		mu.Unlock()
+	}
+	return func(text string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, l := range lines {
+			if strings.Contains(l, text) {
+				n++
+			}
+		}
+		return n
 	}
 }

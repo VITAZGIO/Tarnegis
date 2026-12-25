@@ -149,7 +149,7 @@ func (s *Server) nodeStatusWithAccess(ctx context.Context) NodeStatus {
 	}
 	st.Access = nodeAccess(nets, st.State)
 	if s.settings != nil && s.clients != nil {
-		a, clients := s.settings.Get().Access, s.clients.List()
+		a, clients := s.settings.Get().Access, s.allAccounts()
 		spaceNodeAccess(st.Access, a, clients)
 		st.Spaces = nodeSpaces(a, clients, nets, st.State)
 	}

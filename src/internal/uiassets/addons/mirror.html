@@ -695,7 +695,7 @@ function drawAccess(){
       group = g;
       const h = document.createElement('div');
       h.className = 'grp';
-      h.textContent = d.other ? L('Сеть', 'Network') + ' «' + (d.space || L('другая', 'other')) + '»'
+      h.textContent = d.other ? (d.space ? L('Сеть', 'Network') + ' «' + d.space + '»' : L('Сеть не определена', 'Unknown network'))
         : g === 'srv' ? L('Серверы', 'Servers') : L('Устройства', 'Devices');
       box.appendChild(h);
     }
