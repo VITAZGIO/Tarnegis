@@ -2,6 +2,7 @@ package routing
 
 import (
 	"net"
+	"net/netip"
 	"strings"
 )
 
@@ -32,9 +33,33 @@ var localSuffixes = []string{
 // Именно поэтому исключается 100.64.0.0/10, а не 100.0.0.0/8: первая половина
 // сотой сети — обычные публичные адреса (там, например, часть AWS), и выпускать
 // их мимо туннеля было бы утечкой.
-var cgnat = &net.IPNet{
-	IP:   net.IPv4(100, 64, 0, 0),
-	Mask: net.CIDRMask(10, 32),
+const cgnat = "100.64.0.0/10"
+
+// LocalNets — диапазоны локальных сетей: одни и те же у решения по
+// соединению (IsLocalHost) и у маршрутов VPN (core.PlanVPN, ТЗ 78). Петлевых
+// адресов тут нет: им маршрут не нужен.
+var LocalNets = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix(cgnat),
+	netip.MustParsePrefix("fc00::/7"),
+	netip.MustParsePrefix("fe80::/10"),
+}
+
+func inLocalNets(ip net.IP) bool {
+	a, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range LocalNets {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsLocalHost отвечает, находится ли цель заведомо в локальной сети.
@@ -55,9 +80,8 @@ func IsLocalHost(host string) bool {
 	}
 
 	if ip := net.ParseIP(h); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() ||
-			ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-			ip.IsUnspecified() || cgnat.Contains(ip)
+		return ip.IsLoopback() || ip.IsLinkLocalMulticast() ||
+			ip.IsUnspecified() || inLocalNets(ip)
 	}
 
 	if !strings.Contains(h, ".") {

@@ -48,6 +48,9 @@ type DNS struct {
 	// разрешает; не задан — отказ. nil — таких имён нет (всё подставными).
 	Remote        func(name string) bool
 	RemoteResolve LocalResolve
+	// Shadow — имя из Remote всё же отдать подставным адресом: по настоящему
+	// программа пошла бы мимо адаптера (vpnlayer.shadowed). nil — не бывает.
+	Shadow func(name string, ips []net.IP) bool
 
 	// MeshReal — для имени, которое иначе получило бы подставной адрес:
 	// адреса сети устройств (198.19.x.y), которыми оно разрешается на самом
@@ -218,6 +221,9 @@ func (d *DNS) resolve(name string) (ips []net.IP, fake bool, err error) {
 			return nil, false, errors.New("нет резолвера через сервер")
 		}
 		ips, err = d.RemoteResolve(name)
+		if err == nil && d.Shadow != nil && d.Pool != nil && d.Shadow(name, ips) {
+			return []net.IP{d.Pool.Get(name)}, true, nil
+		}
 		return ips, false, err
 	}
 	if d.MeshReal != nil {

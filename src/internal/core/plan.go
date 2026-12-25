@@ -2,6 +2,7 @@ package core
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 
 	"sshtunnel/internal/mesh"
@@ -29,6 +30,7 @@ var (
 	// маршрутом по умолчанию: так наши маршруты всегда точнее маршрута по
 	// умолчанию настоящей сети, и метрики сравнивать не приходится. Своя
 	// локальная подсеть (роутер, принтер) остаётся ещё точнее и идёт мимо.
+	// Остальные локальные сети из половинок вырезает internetRoutes (ТЗ 78).
 	InternetRoutes4 = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/1"),
 		netip.MustParsePrefix("128.0.0.0/1"),
@@ -82,6 +84,73 @@ type PlanOptions struct {
 	ShareWanted bool // галочка «раздавать VPN на точку доступа»
 	// Home — включённые домашние сети других устройств (Rules.Home).
 	Home []HomeNet
+	// LocalViaTunnel — «локальную сеть тоже через сервер»: тогда в адаптер
+	// идёт и она. Иначе локальные сети туда не заводятся вовсе (ТЗ 78):
+	// соединение и так пошло бы напрямую, но открывала бы его наша служба.
+	LocalViaTunnel bool
+	// Tunneled — адреса и сети из «всегда через сервер»: локальным из них
+	// нужен точный маршрут в адаптер.
+	Tunneled []netip.Prefix
+	// Own — сети карт этого устройства. Маршрут точно в такую сеть не
+	// ставим: он спорил бы с маршрутом самой карты.
+	Own []netip.Prefix
+}
+
+// internetRoutes — весь интернет половинками halves, но без локальных сетей:
+// вместо половинки — куски вокруг них. Адрес не из локальных сетей попадает
+// в маршруты всегда, иначе это была бы утечка.
+func internetRoutes(halves []netip.Prefix, o PlanOptions) []netip.Prefix {
+	if o.LocalViaTunnel {
+		return halves
+	}
+	var out []netip.Prefix
+	var walk func(p netip.Prefix)
+	walk = func(p netip.Prefix) {
+		cut := false
+		for _, l := range routing.LocalNets {
+			if l.Bits() <= p.Bits() && l.Contains(p.Addr()) {
+				return // целиком локальная
+			}
+			cut = cut || p.Overlaps(l)
+		}
+		if !cut {
+			out = append(out, p)
+			return
+		}
+		lo, hi := splitPrefix(p)
+		walk(lo)
+		walk(hi)
+	}
+	for _, p := range halves {
+		walk(p)
+	}
+	v4 := halves[0].Addr().Is4()
+	for _, t := range o.Tunneled {
+		if t.Addr().Is4() != v4 {
+			continue
+		}
+		for _, l := range routing.LocalNets {
+			r := t
+			if !l.Overlaps(t) {
+				continue
+			} else if t.Bits() < l.Bits() {
+				r = l // запись шире локальной сети: из неё — только эта сеть
+			}
+			if !slices.Contains(o.Own, r) && !slices.Contains(out, r) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// splitPrefix делит сеть пополам.
+func splitPrefix(p netip.Prefix) (lo, hi netip.Prefix) {
+	n := p.Bits()
+	b := p.Addr().AsSlice()
+	b[n/8] |= 0x80 >> (n % 8)
+	up, _ := netip.AddrFromSlice(b)
+	return netip.PrefixFrom(p.Addr(), n+1), netip.PrefixFrom(up, n+1)
 }
 
 // PlanVPN — план для режима m. Одна функция и для включения с нуля, и для
@@ -100,9 +169,9 @@ func PlanVPN(m Modes, o PlanOptions) VPNPlan {
 	if !m.Bypass {
 		return p
 	}
-	p.Routes = append(p.Routes, InternetRoutes4...)
+	p.Routes = append(p.Routes, internetRoutes(InternetRoutes4, o)...)
 	if o.IPv6 {
-		p.Routes = append(p.Routes, InternetRoutes6...)
+		p.Routes = append(p.Routes, internetRoutes(InternetRoutes6, o)...)
 	}
 	p.DNSAll = true
 	// Имена .mesh при DNSAll и так идут к нам; отдельное правило всё равно

@@ -38,8 +38,6 @@ var (
 	adapterPrefix4 = core.AdapterPrefix4
 	adapterPrefix6 = core.AdapterPrefix6
 	dnsAddr        = core.DNSAddr
-	routes4        = core.InternetRoutes4
-	routes6        = core.InternetRoutes6
 )
 
 const (

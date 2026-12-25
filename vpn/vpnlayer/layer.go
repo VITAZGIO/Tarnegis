@@ -68,6 +68,8 @@ type Layer struct {
 	// home — маршруты домашних сетей других устройств, которые сейчас стоят
 	// в адаптере (ТЗ 68, см. home.go). Под mu.
 	home map[netip.Prefix]bool
+	// routeErr — о какой ошибке маршрутов уже сказано (syncLocked). Под mu.
+	routeErr string
 }
 
 // ApplyConfig принимает общие настройки программы (реализует app.ConfigLayer):
@@ -83,6 +85,7 @@ func (l *Layer) ApplyConfig(cfg config.Config) {
 	if t := l.current.Load(); t != nil {
 		t.SetDNSMode(l.fakeIP, l.realIP)
 	}
+	l.syncLocked()
 }
 
 // PrepareSelfCheck пускает проверочное соединение самопроверки мимо адаптера
@@ -164,7 +167,7 @@ func (l *Layer) Apply(tun *tunnel.Tunnel, p config.Profile, m core2.Modes, h cor
 	if err := l.sys.apply(plan); err != nil {
 		return err
 	}
-	l.syncHomeLocked(plan.HomeRoutes)
+	l.syncHomeLocked(plan)
 	// Правила могли смениться: снять маршруты мимо адаптера, которым они
 	// больше не позволяют.
 	l.fast.setOn(plan.FastDirect)
@@ -217,7 +220,7 @@ func (l *Layer) bringUp() error {
 	// упирался в «TUNSETIFF: device or resource busy» (ТЗ 48).
 	err = upOwned(dev, l.startStack,
 		// Адреса адаптера; маршруты и DNS режима ставит apply по плану ядра.
-		func() error { return l.sys.configure(false) },
+		func() error { return l.sys.configure() },
 		func() {
 			if l.engine != nil {
 				l.engine.Close()
@@ -263,7 +266,7 @@ func (l *Layer) watchHotspot(stop chan struct{}) {
 			l.sys.syncShare()
 			// Домашние сети (ТЗ 68) меняются без смены режима: включили
 			// сеть, роутер объявил или убрал её, устройство пришло домой.
-			l.syncHomeLocked(l.planLocked().HomeRoutes)
+			l.syncLocked()
 		}
 		l.mu.Unlock()
 		if changed {
@@ -382,6 +385,17 @@ func (l *Layer) startStack(dev core.Device) error {
 				l.fast.viaServer(name, ips)
 			}
 			return ips, err
+		},
+		// Имя из «всегда через сервер», которое ведёт в локальную сеть
+		// (внутренний сайт у сервера): локальных сетей в адаптере нет (ТЗ
+		// 78), и по настоящему адресу программа пошла бы искать его у себя.
+		Shadow: func(name string, ips []net.IP) bool {
+			t := l.current.Load()
+			if t == nil {
+				return false
+			}
+			r := t.Rules()
+			return shadowed(r, name, ips)
 		},
 		// С галочкой «Подставные адреса» имя, которое на самом деле ведёт
 		// в сеть устройств (публичное имя с адресом 198.19.x.y), получает

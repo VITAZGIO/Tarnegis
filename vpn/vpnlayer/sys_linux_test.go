@@ -15,6 +15,7 @@ import (
 	"github.com/vishvananda/netlink"
 
 	"sshtunnel/android/core"
+	core2 "sshtunnel/internal/core"
 	"sshtunnel/internal/events"
 )
 
@@ -107,7 +108,7 @@ func runNetnsChild(t *testing.T) {
 		t.Fatalf("стек: %v", err)
 	}
 	defer eng.Close()
-	if err := s.configureRoutes(true); err != nil {
+	if err := s.configureRoutes(core2.PlanVPN(core2.Modes{Bypass: true}, core2.PlanOptions{IPv6: s.hasV6(), Tunneled: []netip.Prefix{netip.MustParsePrefix("10.77.0.0/16")}}).Routes); err != nil {
 		t.Fatalf("маршруты: %v", err)
 	}
 
@@ -141,6 +142,31 @@ func runNetnsChild(t *testing.T) {
 	case got := <-rec.got:
 		t.Fatalf("защищённый сокет попал в TUN: %q", got)
 	case <-time.After(700 * time.Millisecond):
+	}
+
+	// ТЗ 78: соседняя локальная сеть идёт настоящей картой, а локальная из
+	// «всегда через сервер» — в TUN.
+	dev2 := func(ip string) int {
+		t.Helper()
+		r, err := netlink.RouteGet(net.ParseIP(ip))
+		if err != nil || len(r) == 0 {
+			t.Fatalf("маршрут до %s: %v", ip, err)
+		}
+		return r[0].LinkIndex
+	}
+	for ip, tun := range map[string]bool{"192.168.2.5": false, "10.200.0.1": false, "100.64.0.1": false,
+		"10.77.0.5": true, "11.0.0.1": true, "172.32.0.1": true, "8.8.8.8": true} {
+		if got := dev2(ip) == s.ours; got != tun {
+			t.Errorf("%s: в TUN = %v, нужно %v", ip, got, tun)
+		}
+	}
+	// Включили «локальную сеть тоже через сервер» на живом адаптере.
+	s.full = true
+	if err := s.syncRoutes(core2.PlanVPN(core2.Modes{Bypass: true}, core2.PlanOptions{IPv6: s.hasV6(), LocalViaTunnel: true}).Routes); err != nil {
+		t.Fatal(err)
+	}
+	if dev2("192.168.2.5") != s.ours || dev2("8.8.8.8") != s.ours || dev2("10.99.0.7") == s.ours {
+		t.Error("после переключения: соседняя сеть и интернет — в TUN, своя подсеть — мимо")
 	}
 
 	s.close()
