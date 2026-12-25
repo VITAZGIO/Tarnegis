@@ -3,6 +3,7 @@ package routing
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -289,6 +290,29 @@ func SplitEntries(s string) []string {
 	for _, v := range f {
 		if v = strings.TrimSpace(v); v != "" {
 			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Prefixes — адреса и сети списка (без имён): по ним VPN ставит маршруты.
+func (d *DirectList) Prefixes() []netip.Prefix {
+	if d == nil {
+		return nil
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var out []netip.Prefix
+	for _, ip := range d.ips {
+		if a, ok := netip.AddrFromSlice(ip); ok {
+			a = a.Unmap()
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	for _, n := range d.nets {
+		a, ok := netip.AddrFromSlice(n.IP)
+		if ones, bits := n.Mask.Size(); ok && a.Unmap().BitLen() == bits {
+			out = append(out, netip.PrefixFrom(a.Unmap(), ones).Masked())
 		}
 	}
 	return out

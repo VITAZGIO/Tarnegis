@@ -51,6 +51,9 @@ type sys struct {
 	pins  map[netip.Addr]*directPin
 	pinOn bool
 
+	// routes — маршруты плана, которые сейчас ведут в адаптер (setRoutes).
+	routes map[netip.Prefix]bool
+
 	dev   *device
 	guard *wfp.Guard
 	v6    bool // у адаптера есть IPv6 — маршруты ::/1 ставить есть куда
@@ -199,11 +202,10 @@ func (s *sys) open() (core.Device, error) {
 }
 
 // configure назначает адаптеру адреса и наименьшую метрику — так Windows
-// считает его главной сетью. full — весь трафик (обход блокировок включён):
-// маршруты всего интернета, DNS системы через нас и запрет DNS мимо адаптера.
-// Иначе — только сеть устройств: её адреса (198.19.x.y) и наш DNS лежат в
-// подсети самого адаптера, а имена .mesh отдаёт правило NRPT.
-func (s *sys) configure(full bool) error {
+// считает его главной сетью. Готово для одной сети устройств: её адреса
+// (198.19.x.y) и наш DNS лежат в подсети самого адаптера, а имена .mesh отдаёт
+// правило NRPT. Весь трафик заводит apply по плану ядра.
+func (s *sys) configure() error {
 	luid := s.dev.luid
 	families := []struct {
 		family winipcfg.AddressFamily
@@ -234,17 +236,17 @@ func (s *sys) configure(full bool) error {
 	if err := setMeshDNSRule(); err != nil {
 		s.bus.Warnf("Имена .mesh могут не разрешаться (правило DNS не встало: %v) — устройства доступны по адресам 198.19.x.y", err)
 	}
-	if full {
-		return s.setFull(true)
-	}
 	return nil
 }
 
 // setFull переключает режим на живом адаптере: соединения к устройствам сети
 // при этом не рвутся — их адреса в подсети самого адаптера.
-func (s *sys) setFull(full bool) error {
-	if s.dev == nil || s.full == full {
+func (s *sys) setFull(full bool, routes []netip.Prefix) error {
+	if s.dev == nil {
 		return nil
+	}
+	if s.full == full {
+		return s.syncRoutes(routes)
 	}
 	luid := s.dev.luid
 	if !full {
@@ -256,29 +258,13 @@ func (s *sys) setFull(full bool) error {
 		s.guard = nil
 		s.unpinServers()
 		_ = luid.FlushDNS(windows.AF_INET)
-		for _, r := range routes4 {
-			_ = luid.DeleteRoute(r, netip.IPv4Unspecified())
-		}
-		if s.v6 {
-			for _, r := range routes6 {
-				_ = luid.DeleteRoute(r, netip.IPv6Unspecified())
-			}
-		}
+		_ = s.setRoutes(nil)
 		s.full = false
 		return nil
 	}
 
-	for _, r := range routes4 {
-		if err := addRoute(luid, r, netip.IPv4Unspecified()); err != nil {
-			return fmt.Errorf("IPv4, маршрут %s: %w", r, err)
-		}
-	}
-	if s.v6 {
-		for _, r := range routes6 {
-			if err := addRoute(luid, r, netip.IPv6Unspecified()); err != nil {
-				return fmt.Errorf("IPv6, маршрут %s: %w", r, err)
-			}
-		}
+	if err := s.setRoutes(routes); err != nil {
+		return err
 	}
 	if err := luid.SetDNS(windows.AF_INET, []netip.Addr{dnsAddr}, nil); err != nil {
 		return fmt.Errorf("DNS адаптера: %w", err)
@@ -362,6 +348,7 @@ func (s *sys) close() {
 	removeMeshDNSRule()
 	s.setDirectPins(false)
 	s.full = false
+	s.routes = nil
 	s.mu.Lock()
 	s.dev, s.ours = nil, 0
 	s.mu.Unlock()
@@ -541,12 +528,49 @@ func (s *sys) beforeClose() { s.unshare() }
 func (s *sys) hasV6() bool     { return s.v6 }
 func (s *sys) wantShare() bool { return s.shareWanted }
 
+// syncRoutes — маршруты плана на живом адаптере, если весь трафик уже в нём.
+func (s *sys) syncRoutes(routes []netip.Prefix) error {
+	if s.dev == nil || !s.full {
+		return nil
+	}
+	return s.setRoutes(routes)
+}
+
+// setRoutes приводит маршруты в адаптер к want: сначала новые, потом лишние —
+// так в промежутке ничего не уходит мимо.
+func (s *sys) setRoutes(want []netip.Prefix) error {
+	add, del := routeDiff(s.routes, want)
+	if s.routes == nil {
+		s.routes = map[netip.Prefix]bool{}
+	}
+	next := func(r netip.Prefix) netip.Addr {
+		if r.Addr().Is4() {
+			return netip.IPv4Unspecified()
+		}
+		return netip.IPv6Unspecified()
+	}
+	for _, r := range add {
+		if err := addRoute(s.dev.luid, r, next(r)); err != nil {
+			return fmt.Errorf("маршрут %s: %w", r, err)
+		}
+		s.routes[r] = true
+	}
+	for _, r := range del {
+		_ = s.dev.luid.DeleteRoute(r, next(r))
+		delete(s.routes, r)
+	}
+	return nil
+}
+
+// ownTable — своя таблица маршрутов бывает только на Linux.
+func (s *sys) ownTable() bool { return false }
+
 // apply приводит адаптер к плану ядра целиком. Повторный вызов с тем же
 // планом заново ставит то, что зависит от настоящей сети: маршрут к серверу,
 // маршруты прямых соединений, раздачу на точку доступа — после смены сети это
 // и нужно.
 func (s *sys) apply(p core2.VPNPlan) error {
-	if err := s.setFull(p.DNSAll); err != nil {
+	if err := s.setFull(p.DNSAll, p.Routes); err != nil {
 		return err
 	}
 	if p.PinServer {

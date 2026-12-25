@@ -372,6 +372,10 @@ func compute(st mesh.Status, c *mesh.Client) ([]Offer, []core.HomeNet) {
 	return offers, nets
 }
 
+// OwnNets — сети карт этого устройства (см. localNets): VPN не ставит
+// маршрутов поверх них (ТЗ 78).
+func OwnNets() []netip.Prefix { return localNets() }
+
 // localNets — сети карт этого устройства (IPv4), кроме своего адаптера VPN,
 // loopback и адресов без DHCP.
 func localNets() []netip.Prefix {

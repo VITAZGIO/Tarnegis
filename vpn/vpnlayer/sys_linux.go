@@ -54,6 +54,9 @@ type sys struct {
 	// main, как на устройстве).
 	egressTable int
 
+	// routes — маршруты плана, которые сейчас ведут в TUN (setRoutes).
+	routes map[netip.Prefix]bool
+
 	// Настоящая сеть для маршрутов к прямым адресам и серверу (pins_linux.go):
 	// номер карты и роутер.
 	idx4, idx6 int
@@ -213,28 +216,46 @@ func (s *sys) open() (core.Device, error) {
 	return dev, nil
 }
 
-// configure прописывает маршруты в TUN и направляет туда DNS системы. full —
-// весь трафик (обход блокировок включён); иначе — только сеть устройств.
-func (s *sys) configure(full bool) error {
-	if err := s.configureRoutes(full); err != nil {
+// configure готовит TUN и DNS системы для одной сети устройств; весь трафик
+// заводит apply по плану ядра.
+func (s *sys) configure() error {
+	if err := s.configureRoutes(nil); err != nil {
 		return err
 	}
-	return s.configureDNS(full)
+	return s.configureDNS(false)
 }
 
 // setFull переключает режим на живом интерфейсе: соединения к устройствам
 // сети при этом не рвутся — их адреса в подсети самого интерфейса.
-func (s *sys) setFull(full bool) error {
-	if s.link == nil || s.full == full {
+func (s *sys) setFull(full bool, routes []netip.Prefix) error {
+	if s.link == nil {
 		return nil
 	}
-	if err := s.setInternetRoutes(full); err != nil {
+	if !full {
+		routes = nil
+	}
+	if err := s.setRoutes(routes); err != nil {
 		return err
 	}
+	if s.full == full {
+		return nil
+	}
+	s.full = full
 	return s.configureDNS(full)
 }
 
-func (s *sys) configureRoutes(full bool) error {
+// syncRoutes — маршруты плана на живом адаптере, если весь трафик уже в нём.
+func (s *sys) syncRoutes(routes []netip.Prefix) error {
+	if s.link == nil || !s.full {
+		return nil
+	}
+	return s.setRoutes(routes)
+}
+
+// ownTable — маршруты в своей таблице, а не в main (egress_linux.go).
+func (s *sys) ownTable() bool { return s.egressTable != 0 }
+
+func (s *sys) configureRoutes(routes []netip.Prefix) error {
 	link := s.link
 	// IPv6 может быть выключен в системе целиком — тогда без него, но IPv4
 	// обязателен.
@@ -246,37 +267,34 @@ func (s *sys) configureRoutes(full bool) error {
 	// Адреса сети устройств (198.19.x.y) и наш DNS лежат в подсети самого
 	// интерфейса — маршрут до них ядро поставило вместе с адресом. Маршруты
 	// всего интернета — только при включённом обходе блокировок.
-	if full {
-		return s.setInternetRoutes(true)
-	}
-	return nil
+	return s.setRoutes(routes)
 }
 
-func (s *sys) setInternetRoutes(on bool) error {
-	link := s.link
+// setRoutes приводит маршруты в TUN к want: сначала новые, потом лишние —
+// так в промежутке ничего не уходит мимо.
+func (s *sys) setRoutes(want []netip.Prefix) error {
+	add, del := routeDiff(s.routes, want)
+	if s.routes == nil {
+		s.routes = map[netip.Prefix]bool{}
+	}
 	route := func(r netip.Prefix) *netlink.Route {
-		return &netlink.Route{LinkIndex: link.Attrs().Index, Dst: prefixNet(r), Table: s.egressTable}
+		return &netlink.Route{LinkIndex: s.link.Attrs().Index, Dst: prefixNet(r), Table: s.egressTable}
 	}
-	if !on {
-		for _, r := range append(append([]netip.Prefix{}, routes4...), routes6...) {
-			_ = netlink.RouteDel(route(r))
-		}
-		s.full = false
-		return nil
-	}
-	for _, r := range routes4 {
-		if err := netlink.RouteReplace(route(r)); err != nil {
-			return fmt.Errorf("маршрут %s: %w", r, err)
-		}
-	}
-	if s.v6 {
-		for _, r := range routes6 {
-			if err := netlink.RouteReplace(route(r)); err != nil {
-				s.bus.Warnf("маршрут %s не встал: %v", r, err)
+	for _, r := range add {
+		// Не RouteReplace: он заменил бы такой же маршрут чужой карты. Есть
+		// чужой — он и остаётся (раньше он был точнее наших половинок).
+		if err := netlink.RouteAdd(route(r)); err != nil && !errors.Is(err, syscall.EEXIST) {
+			if r.Addr().Is4() {
+				return fmt.Errorf("маршрут %s: %w", r, err)
 			}
+			s.bus.Warnf("маршрут %s не встал: %v", r, err)
 		}
+		s.routes[r] = true
 	}
-	s.full = true
+	for _, r := range del {
+		_ = netlink.RouteDel(route(r))
+		delete(s.routes, r)
+	}
 	return nil
 }
 
@@ -349,6 +367,7 @@ func (s *sys) close() {
 	s.dnsVia = ""
 	s.mu.Lock()
 	s.ours, s.link = 0, nil
+	s.routes, s.full = nil, false
 	s.mu.Unlock()
 }
 
@@ -524,7 +543,7 @@ func (s *sys) wantShare() bool { return false }
 // apply приводит интерфейс к плану ядра целиком. Повторный вызов заново
 // ставит маршруты к серверу и прямым адресам — после смены сети это и нужно.
 func (s *sys) apply(p core2.VPNPlan) error {
-	if err := s.setFull(p.DNSAll); err != nil {
+	if err := s.setFull(p.DNSAll, p.Routes); err != nil {
 		return err
 	}
 	if p.PinServer {

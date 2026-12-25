@@ -102,11 +102,11 @@ func TestPlanVPN(t *testing.T) {
 	if len(p.Routes) != 0 || p.DNSAll || p.PinServer || p.Share || len(p.DNSDomains) != 1 {
 		t.Errorf("«только сеть устройств»: %+v", p)
 	}
-	p = PlanVPN(Modes{Bypass: true}, PlanOptions{IPv6: false, ShareWanted: true})
+	p = PlanVPN(Modes{Bypass: true}, PlanOptions{IPv6: false, ShareWanted: true, LocalViaTunnel: true})
 	if len(p.Routes) != 2 || !p.DNSAll || !p.PinServer || !p.PinDirect || !p.Share {
 		t.Errorf("«Обход» без IPv6: %+v", p)
 	}
-	p = PlanVPN(Modes{Bypass: true, Mesh: true}, PlanOptions{IPv6: true})
+	p = PlanVPN(Modes{Bypass: true, Mesh: true}, PlanOptions{IPv6: true, LocalViaTunnel: true})
 	if len(p.Routes) != 4 || p.Share {
 		t.Errorf("«Обход + сеть» с IPv6: %+v", p)
 	}
