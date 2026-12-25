@@ -31,6 +31,15 @@ jobs:
         working-directory: vpn
         run: ./build.sh
 
+      # Тест маршрутов нужен root и /dev/net/tun; в build.sh он без них
+      # пропускается. Сеть машины не трогает: работает в своём netns.
+      - name: Маршруты Linux
+        working-directory: vpn
+        run: |
+          go test -c -o "$RUNNER_TEMP/vpnlayer.test" ./vpnlayer
+          sudo "$RUNNER_TEMP/vpnlayer.test" -test.run '^TestLinuxRoutingInNetns$' -test.v | tee "$RUNNER_TEMP/routes.log"
+          grep -q -- '--- PASS: TestLinuxRoutingInNetns' "$RUNNER_TEMP/routes.log"
+
       - name: Выложить
         uses: actions/upload-artifact@v4
         with:
