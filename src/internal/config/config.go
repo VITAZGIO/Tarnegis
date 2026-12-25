@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Profile — один сервер: всё, что относится именно к нему, а не к программе
@@ -756,17 +758,68 @@ func Path() string { return filepath.Join(Dir(), "config.json") }
 // файлом, а не в config.json: настройки переносят между устройствами
 // (экспорт, перенос всех настроек), а id у каждого устройства должен быть свой.
 func DeviceID() string {
-	path := filepath.Join(Dir(), "device_id")
-	if b, err := os.ReadFile(path); err == nil {
-		if id := strings.TrimSpace(string(b)); len(id) >= 16 {
-			return id
+	return deviceIDIn(Dir())
+}
+
+// unreadID — id на этот запуск, когда файл есть, но не читается.
+var unreadID struct {
+	sync.Mutex
+	id string
+}
+
+func deviceIDIn(dir string) string {
+	path := filepath.Join(dir, "device_id")
+	var err error
+	for try := 0; try < 5; try++ {
+		if try > 0 {
+			time.Sleep(50 * time.Millisecond)
+		}
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			if id := strings.TrimSpace(string(b)); len(id) >= 16 {
+				return id
+			}
+			break
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			break
 		}
 	}
 	var raw [16]byte
 	rand.Read(raw[:])
 	id := base64.RawURLEncoding.EncodeToString(raw[:])
-	if err := os.MkdirAll(Dir(), 0o700); err == nil {
-		os.WriteFile(path, []byte(id+"\n"), 0o600)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		// Файл есть, но сейчас не читается (занят, нет прав): поверх не
+		// пишем — новый id сделал бы из устройства второе (ТЗ 76).
+		unreadID.Lock()
+		defer unreadID.Unlock()
+		if unreadID.id == "" {
+			unreadID.id = id
+		}
+		return unreadID.id
+	}
+	if os.MkdirAll(dir, 0o700) != nil {
+		return id
+	}
+	// Через временный файл: питание пропало посреди записи — останется либо
+	// прежнее, либо новое, но не пустой файл.
+	f, err := os.CreateTemp(dir, "device_id-*")
+	if err != nil {
+		return id
+	}
+	tmp := f.Name()
+	_, err = f.WriteString(id + "\n")
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
 	}
 	return id
 }

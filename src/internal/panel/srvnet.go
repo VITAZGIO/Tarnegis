@@ -179,7 +179,12 @@ type ServerNet struct {
 	// lastRemote/remoteAt — что последним отдали meshd о других серверах
 	// (srvnet_relay.go).
 	lastRemote string
-	remoteAt   time.Time
+	// lost — устройства других серверов, владельца которых панель не знает
+	// (ТЗ 76): о каждом в журнал один раз. policyErr и accessErr — о чём уже
+	// сказали про правила доступа (noteOnce). Под mu.
+	lost                 map[string]string
+	policyErr, accessErr string
+	remoteAt             time.Time
 
 	reconMu  sync.Mutex
 	lastKeys string

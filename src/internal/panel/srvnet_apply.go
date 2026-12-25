@@ -246,9 +246,35 @@ func (n *ServerNet) applyAccounts(items map[string]srvItem) {
 			n.note(kAcct+c.Username, false, recOfClient(c, name))
 		}
 	}
-	if err := n.srv.pushPolicy(context.Background()); err != nil {
-		_ = err // meshd не отвечает — примет при следующей сверке
+	n.policyPushed(n.srv.pushPolicy(context.Background()))
+}
+
+// policyPushed — чем кончилась отдача правил meshd. Не принял — следующая
+// сверка отдаст снова (applyAccounts делает это каждый раз), а до тех пор
+// этот сервер показывает прежние сети: в журнале это должно быть видно.
+func (n *ServerNet) policyPushed(err error) {
+	text := ""
+	if err != nil {
+		text = err.Error()
 	}
+	if n.noteOnce(&n.policyErr, text) {
+		if err != nil {
+			n.mesh.logf("права доступа: meshd не принял правила: %v — повторю при следующей сверке, пока сети устройств у него прежние", err)
+		} else {
+			n.mesh.logf("права доступа: meshd принял правила")
+		}
+	}
+}
+
+// noteOnce запоминает в *was, о чём сказано, и отвечает, новое ли это.
+func (n *ServerNet) noteOnce(was *string, text string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if *was == text {
+		return false
+	}
+	*was = text
+	return true
 }
 
 // applyAccess — правила доступа из сети.
@@ -271,9 +297,13 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 	want.keepSpaceIDs(cur)
 	want.keepNets(cur)
 	want.keepGrid(cur)
-	if want.clean() != nil {
+	if err := want.clean(); err != nil {
+		if n.noteOnce(&n.accessErr, err.Error()) {
+			n.mesh.logf("права доступа: правила из сети серверов не подходят этому серверу: %v — остались прежние", err)
+		}
 		return
 	}
+	n.noteOnce(&n.accessErr, "")
 	if accessEqual(cur, want) {
 		return
 	}
@@ -282,7 +312,7 @@ func (n *ServerNet) applyAccess(ctx context.Context, items map[string]srvItem) {
 		return
 	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	n.srv.pushPolicy(cctx)
+	n.policyPushed(n.srv.pushPolicy(cctx))
 	cancel()
 }
 

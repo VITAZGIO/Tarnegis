@@ -166,8 +166,9 @@ const (
 	// устройств: policy.main (чьи прежние общие данные хоста плагинов), а
 	// просить «обновить сеть» может любое устройство с учётной записью
 	// (ТЗ 72); "14" — доступ по парам: policy.deny/allow/hide/grid,
-	// peers[].closed и gate (ТЗ 73).
-	version = "14"
+	// peers[].closed и gate (ТЗ 73); "15" — peers[].unknown: чьё
+	// устройство, сервер не знает (ТЗ 76).
+	version = "15"
 	// spacesProto — с этой версии протокола (hello.v) клиент понимает
 	// метки space/other/in в списке (ТЗ 65, 66). Старому клиенту устройств
 	// других пространств не шлём вовсе. oneWayProto — ещё и oneway в p2p
@@ -430,6 +431,11 @@ type peer struct {
 	Space  string `json:"space,omitempty"`
 	Other  bool   `json:"other,omitempty"`
 	In     bool   `json:"in,omitempty"`
+	// Unknown — этот сервер не знает, чьё устройство (оно на связи с другим,
+	// а учётной записи здесь не нашлось): Space и Other — догадка, и она
+	// слабее слова сервера, который владельца знает (ТЗ 76). Клиент старше
+	// 1.26 поля не читает: для него всё как раньше.
+	Unknown bool `json:"unknown,omitempty"`
 	// Lan — домашние сети, к которым устройство даёт доступ (ТЗ 68):
 	// только своему пространству и пока оно на связи.
 	Lan []string `json:"lan,omitempty"`
@@ -4889,6 +4895,7 @@ func (s *server) remotePeersLocked(n *network, nid string, me *device, taken map
 		}
 		if marks {
 			p.Space, p.Other = s.policy.spaceName(user), s.policy.crossSpace(me.User, user)
+			p.Unknown = user == ""
 		}
 		p.Closed, p.Gate = !s.policy.reach(me.User, user), !r.Server && s.policy.gated(me.User, user)
 		if r.SrvName != "" {

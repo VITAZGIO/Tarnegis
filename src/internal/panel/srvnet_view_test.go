@@ -190,6 +190,21 @@ func TestОднаКартинаНаОбоихСерверах(t *testing.T) {
 	}
 }
 
+// Владелец устройства известен панели и там, где его учётной записи нет входа;
+// запись, которой нет и в сети серверов, остаётся неизвестной.
+func TestОднаКартинаВладелецБезВходаНаСервер(t *testing.T) {
+	a, b, user := farOwner(t)
+	onlineDev(a, "chuzhoy", "tun_nobody", "198.19.0.4")
+	settle(a, b)
+	nets := b.mesh.State(context.Background()).Networks
+	if d := findDev(t, nets, "telefon"); d.User != user {
+		t.Fatalf("владелец телефона в картине B: %q, нужен %q", d.User, user)
+	}
+	if d := findDev(t, nets, "chuzhoy"); d.User != "" {
+		t.Fatalf("неизвестному устройству назначен владелец %q", d.User)
+	}
+}
+
 func TestСерверБезСвязиСерыйСПоследнейКартиной(t *testing.T) {
 	tn, de, lon := twoServers(t)
 	tn.setDown("lon.example", true)

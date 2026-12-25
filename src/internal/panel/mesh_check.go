@@ -89,7 +89,7 @@ func (m *MeshManager) checkMerged(ctx context.Context, netID, from, to string, p
 	if !ok1 || !ok2 {
 		return meshsvc.CheckResult{}, false
 	}
-	p := buildPolicy(m.settings.Get().Access, m.net.srv.clients.List())
+	p := buildPolicy(m.settings.Get().Access, m.net.srv.allAccounts())
 	return policyCheck(p, f, t, port), true
 }
 

@@ -168,10 +168,19 @@ func (s *Server) pushPolicy(ctx context.Context) error {
 	if s.mesh.settings.Get().Mesh.Role != MeshRoleMain && !s.mesh.sys.UnitState(meshdUnit).Active {
 		return nil
 	}
-	clients := s.clients.List()
-	clients = append(clients, s.mesh.net.netOnlyAccounts(clients)...)
-	p := buildPolicy(s.settings.Get().Access, clients)
+	p := buildPolicy(s.settings.Get().Access, s.allAccounts())
 	return s.mesh.admin.SetPolicy(ctx, p)
+}
+
+// allAccounts — учётные записи этого сервера и те записи сети серверов,
+// которым вход сюда не разрешён: чьё устройство и в какой оно сети, надо
+// знать про все (ТЗ 76).
+func (s *Server) allAccounts() []Client {
+	clients := s.clients.List()
+	if s.mesh == nil || s.mesh.net == nil {
+		return clients
+	}
+	return append(clients, s.mesh.net.netOnlyAccounts(clients)...)
 }
 
 // SyncAccess — при старте панели: meshd мог поставиться или обновиться без

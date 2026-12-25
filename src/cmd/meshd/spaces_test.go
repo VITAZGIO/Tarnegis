@@ -313,3 +313,45 @@ func TestОбновитьСетьИзЛюбойСети(t *testing.T) {
 		}
 	}
 }
+
+// ТЗ 76: устройство другого сервера без известного владельца помечено, а
+// Space и Other прежние — старому клиенту. Известный владелец — без метки.
+func TestПространстваНеизвестныйВладелец(t *testing.T) {
+	r := newSpaceRig(t, spacePolicy())
+	r.hello("tun_a1", "pc", spacesProto)
+	nid := netID("k")
+	r.s.mu.Lock()
+	r.s.relayW = &relayWaiter{}
+	r.s.mu.Unlock()
+	r.s.setRemote(remoteOf(nid,
+		remotePeer{IP: "198.19.7.1", Host: "lost", Srv: "x", SrvName: "X", Online: true},
+		remotePeer{IP: "198.19.7.2", Host: "known", User: "tun_b1", Srv: "x", SrvName: "X", Online: true},
+		remotePeer{IP: "198.18.0.9", Host: "srv", Server: true, Srv: "x", SrvName: "X", Online: true}))
+	r.s.mu.Lock()
+	n := r.s.nets[nid]
+	list := r.s.peersLocked(n, n.Devices["pc"])
+	r.s.mu.Unlock()
+	seen := 0
+	for _, p := range list {
+		switch p.Host {
+		case "lost":
+			seen++
+			if !p.Unknown || p.Space != "А" {
+				t.Errorf("без владельца: %+v", p)
+			}
+		case "known":
+			seen++
+			if p.Unknown || p.Space != "Б" || !p.Other {
+				t.Errorf("с владельцем: %+v", p)
+			}
+		case "srv":
+			seen++
+			if p.Unknown {
+				t.Errorf("сервер помечен неизвестным: %+v", p)
+			}
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("в списке не все: %+v", list)
+	}
+}

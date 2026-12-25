@@ -499,6 +499,9 @@ type wirePeer struct {
 	Space string `json:"space,omitempty"`
 	Other bool   `json:"other,omitempty"`
 	In    bool   `json:"in,omitempty"`
+	// Unknown — сервер не знает владельца устройства: его Space, Other,
+	// Closed и Gate — догадка (ТЗ 76, см. rebuildLocked).
+	Unknown bool `json:"unknown,omitempty"`
 	// Closed — как в Peer; Gate — соединяться только через сервер: доступ
 	// между устройствами неполный, а прямой путь правил не проверяет (ТЗ 73).
 	Closed bool `json:"closed,omitempty"`
@@ -1428,6 +1431,10 @@ func (c *Client) rebuildLocked() {
 		// Пространство (ТЗ 65) — метки от серверов, с которыми связь есть
 		// сейчас (cur), и от тех, чей список остался с прошлой связи (old).
 		cur, old labels
+		// guess — метки серверов, которые не знают, чьё устройство (ТЗ 76):
+		// только когда не знает никто.
+		guess, guessGate bool
+		guessClosed      bool
 	}
 	defer c.updateStateLocked()
 	got := false
@@ -1456,7 +1463,7 @@ func (c *Client) rebuildLocked() {
 				continue
 			}
 			live := l.ctrl != nil && wp.Online
-			if wp.Gate {
+			if wp.Gate && !wp.Unknown {
 				gated[wp.IP] = true
 			}
 			if wp.In {
@@ -1511,18 +1518,26 @@ func (c *Client) rebuildLocked() {
 			// мог устареть (устройство с тех пор перенесли в другую сеть).
 			// Строгость «чужое, если сказал хоть один» — только среди
 			// серверов на связи; старые метки — пока живых о нём нет.
-			lb := &e.old
-			if l.ctrl != nil {
-				lb = &e.cur
-			}
-			lb.set = true
-			lb.closed = lb.closed || wp.Closed
-			if wp.Other {
-				lb.other, lb.space = true, wp.Space
+			// Сервер, который не знает владельца, меток не ставит (ТЗ 76):
+			// раньше его «Базовая сеть» перебивала остальных.
+			if wp.Unknown {
+				e.guess = true
+				e.guessGate = e.guessGate || wp.Gate
+				e.guessClosed = e.guessClosed || wp.Closed
 			} else {
-				lb.own = true
-				if lb.space == "" && !lb.other {
-					lb.space = wp.Space
+				lb := &e.old
+				if l.ctrl != nil {
+					lb = &e.cur
+				}
+				lb.set = true
+				lb.closed = lb.closed || wp.Closed
+				if wp.Other {
+					lb.other, lb.space = true, wp.Space
+				} else {
+					lb.own = true
+					if lb.space == "" && !lb.other {
+						lb.space = wp.Space
+					}
 				}
 			}
 			for _, o := range wp.On {
@@ -1559,6 +1574,13 @@ func (c *Client) rebuildLocked() {
 		lb := e.cur
 		if !lb.set {
 			lb = e.old
+		}
+		if !lb.set && e.guess {
+			// Чьё устройство, не знает ни один сервер: чужое, имени сети нет.
+			lb = labels{other: true, closed: e.guessClosed}
+			if e.guessGate {
+				gated[ip] = true
+			}
 		}
 		p.Space, p.Other, p.Closed = lb.space, lb.other, lb.closed
 		if lb.other && lb.own {

@@ -321,7 +321,7 @@ function flashCopied(el){
 // (ТЗ 66): d.other и d.space из списка устройств. Своё — пусто. Имя
 // пространства задаёт хозяин сети, поэтому оно экранируется.
 const spaceBadge = d => d && d.other
-  ? `<span class="spc" title="${esc(L('Другая сеть', 'Another network') + (d.space ? ': ' + d.space : ''))}">${esc(d.space || L('другая', 'other'))}</span>`
+  ? `<span class="spc" title="${esc(L('Другая сеть', 'Another network') + (d.space ? ': ' + d.space : ''))}">${esc(d.space || L('сеть не определена', 'unknown network'))}</span>`
   : '';
 // spaceTag — то же для текста без разметки (пункт выпадающего списка).
-const spaceTag = d => d && d.other ? ' · ' + (d.space || L('другая сеть', 'another network')) : '';
+const spaceTag = d => d && d.other ? ' · ' + (d.space || L('сеть не определена', 'unknown network')) : '';

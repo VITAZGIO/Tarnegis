@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -209,5 +210,139 @@ func TestПослеПерезапускаMeshdСписокСразу(t *testing.
 	fde.mu.Unlock()
 	if after != same+1 {
 		t.Fatalf("после перезапуска meshd список не отдан: %d → %d", same, after)
+	}
+}
+
+// farOwner — у учётной записи user вход только на A, её телефон на связи с A.
+// На B записи нет, но в сети серверов она есть.
+func farOwner(t *testing.T) (a, b *netNode, user string) {
+	t.Helper()
+	tn := newTestNet()
+	a = tn.node(t, "a.example", "A")
+	b = tn.node(t, "b.example", "B")
+	user = a.client(t, "Телефон").Username
+	b.join(t, a.invite(t))
+	settle(a, b)
+	if err := a.srv.setDeviceScope(context.Background(), user, []string{a.n.SelfID()}, true); err != nil {
+		t.Fatal(err)
+	}
+	onlineDev(a, "telefon", user, "198.19.0.3")
+	settle(a, b)
+	if _, ok := b.hasUser(user); ok {
+		t.Fatal("учётная запись осталась на сервере, где ей нельзя")
+	}
+	return a, b, user
+}
+
+// onlineDev — устройство учётной записи user на связи с сервером nd.
+func onlineDev(nd *netNode, dev, user, ip string) {
+	nd.adm.addDevice("N", dev, user, false)
+	nd.adm.withDev("N", dev, func(d *meshsvc.Device) {
+		d.Online, d.FirstSeen, d.LastSeen, d.Host, d.IP = true, 10, 20, dev, ip
+	})
+}
+
+// remotePeer — устройство host в списке, который панель отдала своему meshd.
+func remotePeer(t *testing.T, f *fakeRelay, host string) meshsvc.RemotePeer {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.remote["N"] {
+		if p.Host == host {
+			return p
+		}
+	}
+	t.Fatalf("устройства %s нет у meshd: %+v", host, f.remote["N"])
+	return meshsvc.RemotePeer{}
+}
+
+// Учётной записи разрешён вход только на A — meshd B всё равно знает, чьё это
+// устройство. Без владельца он показывал его в «Базовой сети» как чужое.
+func TestMeshdУзнаётВладельцаБезВходаНаСервер(t *testing.T) {
+	a, b, user := farOwner(t)
+	fb := newFakeRelay(b.adm)
+	b.mesh.admin = fb
+	settle(a, b)
+	if p := remotePeer(t, fb, "telefon"); p.User != user || p.Srv != a.n.SelfID() {
+		t.Fatalf("владелец телефона у meshd B: %q, нужен %q (%+v)", p.User, user, p)
+	}
+}
+
+// Владельца нет ни среди своих записей, ни в сети серверов — он остаётся
+// неизвестным, никого другого панель не подставляет.
+func TestMeshdУзнаётТолькоИзвестногоВладельца(t *testing.T) {
+	a, b, _ := farOwner(t)
+	onlineDev(a, "chuzhoy", "tun_nobody", "198.19.0.4")
+	fb := newFakeRelay(b.adm)
+	b.mesh.admin = fb
+	settle(a, b)
+	if p := remotePeer(t, fb, "chuzhoy"); p.User != "" {
+		t.Fatalf("неизвестному устройству назначен владелец %q", p.User)
+	}
+}
+
+// О владельце, которого не нашли, панель пишет в журнал — один раз (ТЗ 76).
+func TestНеизвестныйВладелецВЖурнале(t *testing.T) {
+	a, b, _ := farOwner(t)
+	logged := catchLog(b)
+	onlineDev(a, "chuzhoy", "tun_nobody", "198.19.0.4")
+	b.mesh.admin = newFakeRelay(b.adm)
+	settle(a, b)
+	settle(a, b)
+	if n := logged("chuzhoy"); n != 1 {
+		t.Fatalf("о неизвестном владельце сказано %d раз, нужен один", n)
+	}
+	if n := logged("telefon"); n != 0 {
+		t.Fatalf("известный владелец попал в журнал: %d", n)
+	}
+}
+
+// meshd не принял правила: в журнале один раз, следующая сверка отдаёт снова.
+func TestПравилаДоступаПовторяются(t *testing.T) {
+	a, b, _ := farOwner(t)
+	logged := catchLog(b)
+	good := b.mesh.admin
+	b.mesh.admin = noPolicy{good}
+	settle(a, b)
+	settle(a, b)
+	if n := logged("не принял правила"); n != 1 {
+		t.Fatalf("про отказ сказано %d раз", n)
+	}
+	b.mesh.admin = good
+	b.adm.mu.Lock()
+	b.adm.policy = meshsvc.Policy{}
+	b.adm.mu.Unlock()
+	b.n.reconcile(context.Background())
+	b.adm.mu.Lock()
+	got := b.adm.policy.Users
+	b.adm.mu.Unlock()
+	if got == nil || logged("meshd принял правила") != 1 {
+		t.Fatalf("правила не отданы снова: %+v", got)
+	}
+}
+
+type noPolicy struct{ meshAdmin }
+
+func (noPolicy) SetPolicy(context.Context, meshsvc.Policy) error { return errors.New("отказ") }
+
+// catchLog — журнал панели nd: сколько строк содержат текст.
+func catchLog(nd *netNode) func(string) int {
+	var mu sync.Mutex
+	var lines []string
+	nd.mesh.logFn = func(f string, args ...any) {
+		mu.Lock()
+		lines = append(lines, fmt.Sprintf(f, args...))
+		mu.Unlock()
+	}
+	return func(text string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, l := range lines {
+			if strings.Contains(l, text) {
+				n++
+			}
+		}
+		return n
 	}
 }
