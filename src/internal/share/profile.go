@@ -68,6 +68,9 @@ type Doc struct {
 	// FromPanel — сервер выдан панелью устройству с этой учётной записью
 	// (ТЗ 48, только в полной выгрузке настроек вместе с Bundle.Device).
 	FromPanel string `json:"fromPanel,omitempty"`
+	// PanelKey — «адрес:порт» этого сервера у панели, когда адрес поправлен
+	// у себя. Пусто — совпадает с Host и SSHPort.
+	PanelKey string `json:"panelKey,omitempty"`
 }
 
 // UDPRelay — галочка UDP при импорте одного сервера. Поля нет в двух

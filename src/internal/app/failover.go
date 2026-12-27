@@ -237,6 +237,7 @@ func (a *App) tunnelConfig(cfg config.Config, p config.Profile) (_ tunnel.Config
 	// этого, например, сеть устройств поднималась с выключенными входящими,
 	// хотя галочка стояла: RDP к устройству получал отказ (ТЗ 55).
 	p = cfg.Resolve(p)
+	pinPanelAddrs(cfg)
 	socksAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(p.SocksPort))
 	httpAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(p.HTTPPort))
 	a.mu.Lock()
