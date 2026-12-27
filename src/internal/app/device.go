@@ -176,6 +176,7 @@ func (a *App) fetchDevice(ctx context.Context, cfg config.Config) (invite.Profil
 			}
 		}
 	}
+	pinPanelAddrs(cfg)
 	signer, err := invite.LoadKey(cfg.Device.KeyPath)
 	if err != nil {
 		return invite.Profile{}, false, errors.New("нет ключа устройства: " + err.Error())
@@ -200,6 +201,14 @@ func (a *App) fetchDevice(ctx context.Context, cfg config.Config) (invite.Profil
 		last = err
 	}
 	return invite.Profile{}, tried > 0 && gone == tried, last
+}
+
+// pinPanelAddrs — по вписанному руками адресу сервера из панели ждём ключ,
+// который дала панель, а не верим первому ответившему.
+func pinPanelAddrs(cfg config.Config) {
+	for _, s := range cfg.PanelAddrs() {
+		hostkey.Pin(config.KnownHostsPath(), s.Host, s.Port, s.HostKey)
+	}
 }
 
 // DeviceGone — устройство удалено в панели (последняя сверка): его

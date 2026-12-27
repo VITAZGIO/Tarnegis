@@ -459,11 +459,16 @@ object AndroidApi : mobile.API {
     private fun applyProfile(p: Settings.Profile, o: JSONObject) {
         if (o.has("name")) p.name = o.optString("name")
         if (o.has("flag")) p.flag = o.optString("flag")
-        // Сервер из панели (ТЗ 48): адрес, порт, вход и сеть устройств задаёт
-        // панель и блок устройства, а не форма.
+        // Сервер из панели (ТЗ 48): вход и сеть устройств задаёт панель и блок
+        // устройства, а не форма. Адрес и порт можно поправить (сервер сменил
+        // IP); пустой адрес — снова как у панели (panelKey — «адрес:порт»).
         val panel = p.fromPanel.isNotBlank()
-        if (!panel && o.has("host")) p.host = o.optString("host").trim()
-        if (!panel && o.optInt("sshPort") > 0) p.sshPort = o.optInt("sshPort")
+        if (o.has("host")) p.host = o.optString("host").trim()
+        if (o.optInt("sshPort") > 0) p.sshPort = o.optInt("sshPort")
+        if (panel && p.host.isBlank() && p.panelKey.contains(':')) {
+            p.host = p.panelKey.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
+            p.sshPort = p.panelKey.substringAfterLast(':').toIntOrNull() ?: 22
+        }
         if (!panel && o.has("user")) p.user = o.optString("user").trim()
         if (o.optInt("poolSize") > 0) p.poolSize = o.optInt("poolSize")
         if (o.has("filterMode")) p.filterMode = o.optString("filterMode", "all").ifBlank { "all" }

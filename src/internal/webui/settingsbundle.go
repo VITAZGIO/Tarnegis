@@ -57,6 +57,9 @@ func (s *Server) handleSettingsExport(w http.ResponseWriter, r *http.Request) {
 			ExitVia:   exportExitRefs(cfg, p),
 			FromPanel: p.FromPanel,
 		}
+		if p.FromPanel != "" && p.PanelKey != config.ServerKey(p) {
+			doc.PanelKey = p.PanelKey
+		}
 		// Нечитаемый ключ не повод оборвать всю выгрузку: остальные серверы
 		// перенести всё равно полезно, а про этот интерфейс скажет отдельно.
 		if data, err := os.ReadFile(p.KeyPath); err == nil {
@@ -139,7 +142,10 @@ func (s *Server) handleSettingsImport(w http.ResponseWriter, r *http.Request) {
 		p.Panel, p.ClientID, p.DeviceName = doc.Panel, doc.ClientID, doc.DeviceName
 		importMeshKey(&p, doc.MeshKey)
 		if b.Device != nil && doc.FromPanel == b.Device.ID {
-			p.FromPanel, p.PanelKey = doc.FromPanel, config.ServerKey(p)
+			p.FromPanel, p.PanelKey = doc.FromPanel, doc.PanelKey
+			if p.PanelKey == "" {
+				p.PanelKey = config.ServerKey(p)
+			}
 		}
 		if doc.KeyIncluded && strings.TrimSpace(doc.KeyContents) != "" {
 			path, err := saveImportedKey(p.ID, doc.KeyContents)

@@ -7,8 +7,11 @@ package config
 // устройств, «только этот сервер», «Выход через». Они одни на устройство,
 // а не на каждый сервер (раньше их приходилось повторять в каждом профиле).
 //
-// Профили серверов из панели помечены FromPanel: адрес, порт, пользователь
-// и ключ берутся из устройства и правке не поддаются. Удалить такой профиль
+// Профили серверов из панели помечены FromPanel: пользователь и ключ
+// берутся из устройства и правке не поддаются. Адрес и порт — от панели, но
+// их можно поправить у себя: сервер сменил IP, а узнать новый от панели
+// можно только через сам этот сервер. Правка живёт, пока панель не пришлёт
+// новый адрес; пустой адрес возвращает адрес панели (syncDevice). Удалить такой профиль
 // можно (ТЗ 51): ключ сервера запоминается в Device.Removed, и сверка с
 // панелью его не возвращает; вернуть — «Показать скрытые» или новое
 // приглашение. Серверы, добавленные руками, живут как раньше и этого кода
@@ -204,6 +207,21 @@ func (c *Config) applyDevice(dp DeviceProfile) DeviceResult {
 	nowMesh := d.Mesh && !d.Frozen
 	res.MeshOff = wasMesh && !nowMesh
 	res.MeshBack = !wasMesh && nowMesh && d.Rev >= 0 && len(oldNames) > 0
+
+	// Панель прислала адрес, который у себя уже вписали руками, — это тот же
+	// сервер: профиль остаётся (и активным тоже), второй не заводится.
+	for i := range c.Profiles {
+		p := &c.Profiles[i]
+		if k := ServerKey(*p); p.FromPanel == d.ID && !seen[panelKey(*p)] && seen[k] {
+			if !slices.ContainsFunc(c.Profiles, func(q Profile) bool { return q.FromPanel == d.ID && q.ID != p.ID && panelKey(q) == k }) {
+				if h := slices.Index(d.Hidden, p.PanelKey); h >= 0 {
+					d.Hidden = slices.Clone(d.Hidden)
+					d.Hidden[h] = k
+				}
+				p.PanelKey = k
+			}
+		}
+	}
 
 	// Убранные панелью — удалить (их адрес и вход не наши, править нечего).
 	activeGone := ""
@@ -466,7 +484,8 @@ func (c *Config) SyncDevice() {
 // панель: адрес, порт, пользователь, ключ, скрытость и действующую сеть
 // устройств. Так все, кто читает профиль как есть (туннель, сеть устройств,
 // мост телефона), видят одно и то же. Зовётся из normalize — правка профиля
-// из панели руками (POST /api/config) этих полей не меняет.
+// из панели руками (POST /api/config) этих полей не меняет. Кроме адреса и
+// порта: вписанные руками остаются, пустые — снова из панели.
 func (c *Config) syncDevice() {
 	d := c.Device
 	if d == nil {
@@ -518,7 +537,12 @@ func (c *Config) syncDevice() {
 			p.PanelKey = ServerKey(*p)
 		}
 		if s, ok := byKey[p.PanelKey]; ok {
-			p.Host, p.SSHPort = s.Host, s.Port
+			if p.Host = strings.TrimSpace(p.Host); p.Host == "" {
+				p.Host, p.SSHPort = s.Host, s.Port
+			}
+			if p.SSHPort <= 0 {
+				p.SSHPort = s.Port
+			}
 		}
 		p.User, p.KeyPath = d.ID, d.KeyPath
 		p.Hidden = slices.Contains(d.Hidden, p.PanelKey)
@@ -538,6 +562,28 @@ func (c *Config) syncDevice() {
 		}
 		p.ExitVia, p.ExitT, p.ExitBy = via, n.ExitT, n.ExitBy
 	}
+}
+
+// PanelAddrs — серверы из панели, чей адрес поправлен у себя: адрес новый, а
+// ключ сервера — тот, что дала панель. Его и надо ждать по новому адресу:
+// сервер переехал, ключ у него прежний, а чужой сервер так не пройдёт.
+func (c Config) PanelAddrs() []DeviceServer {
+	if c.Device == nil {
+		return nil
+	}
+	var out []DeviceServer
+	for _, p := range c.Profiles {
+		if p.FromPanel != c.Device.ID || p.Host == "" {
+			continue
+		}
+		for _, s := range c.Device.Servers {
+			if s.Key() == panelKey(p) && ServerKey(p) != s.Key() {
+				s.Host, s.Port = p.Host, p.SSHPort
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 // DeviceForExport — устройство для выгрузки всех настроек: без пути к

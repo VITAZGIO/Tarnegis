@@ -65,6 +65,10 @@ func DeviceFetch(deviceJSON, profilesJSON, knownHosts string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("нет ключа устройства: %v", err)
 	}
+	// Адрес вписан руками — ждём по нему ключ, который дала панель.
+	for _, s := range (config.Config{Device: &d, Profiles: list}).PanelAddrs() {
+		hostkey.Pin(knownHosts, s.Host, s.Port, s.HostKey)
+	}
 	var targets []invite.Target
 	for _, p := range list {
 		if p.FromPanel != d.ID || p.Host == "" {

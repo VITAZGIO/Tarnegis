@@ -177,12 +177,13 @@ func TestDeviceОдинБлокНаВсеСерверы(t *testing.T) {
 	if !a.MeshOnlyThis || !b.MeshOnlyThis || !slices.Equal(a.ExitVia, []string{b.ID}) || len(b.ExitVia) != 0 {
 		t.Fatalf("a=%+v b=%+v", a, b)
 	}
-	// Правка профиля руками (форма настроек) адрес и вход не меняет.
-	a.Host, a.User, a.KeyPath = "evil.example", "root", "/tmp/x"
+	// Правка профиля руками (форма настроек) вход не меняет; адрес —
+	// можно (TestDeviceСвойАдресСервераИзПанели).
+	a.Host, a.User, a.KeyPath = "203.0.113.7", "root", "/tmp/x"
 	c.SetProfile(a)
 	c.normalize()
 	a, _ = c.ProfileByID(a.ID)
-	if a.Host != "203.0.113.1" || a.User != "tun_1" || a.KeyPath != "/k/device_tun_1" {
+	if a.Host != "203.0.113.7" || a.User != "tun_1" || a.KeyPath != "/k/device_tun_1" {
 		t.Fatalf("%+v", a)
 	}
 }
@@ -485,5 +486,49 @@ func TestDeviceФлагСервераИзПанелиГлавнее(t *testing.T
 		if p.Flag != want {
 			t.Fatalf("%s: флаг %q, ждал %q", p.Name, p.Flag, want)
 		}
+	}
+}
+
+// Адрес сервера из панели можно поправить у себя: он держится, пока панель не
+// пришлёт свой, а второй такой же сервер при этом не появляется.
+func TestDeviceСвойАдресСервераИзПанели(t *testing.T) {
+	c := joined(t)
+	i := slices.IndexFunc(c.Profiles, func(p Profile) bool { return p.Host == "203.0.113.1" })
+	id := c.Profiles[i].ID
+	c.ActiveProfile = id
+	c.Profiles[i].Host, c.Profiles[i].User = " 203.0.113.9 ", "root"
+	c.normalize()
+	get := func() Profile { p, _ := c.ProfileByID(id); return p }
+	if p := get(); p.Host != "203.0.113.9" || p.User != "tun_1" || len(panelProfiles(c)) != 2 {
+		t.Fatalf("адрес не удержался или поменялся вход: %+v", p)
+	}
+	if a := c.PanelAddrs(); len(a) != 1 || a[0].Host != "203.0.113.9" || a[0].HostKey != "ssh-ed25519 AAAA" {
+		t.Fatalf("%+v", a)
+	}
+	// Панель прислала профиль, где адрес ещё старый, — свой остаётся.
+	old := []DeviceServer{devSrv("А", "203.0.113.1"), devSrv("Б", "203.0.113.2")}
+	c.ApplyDevice(DeviceProfile{ID: "tun_1", MeshKey: testNetKey, Rev: 6, Mesh: true, Servers: old})
+	if get().Host != "203.0.113.9" {
+		t.Fatalf("%+v", get())
+	}
+	// Пустое поле — снова адрес панели.
+	c.Profiles[i].Host = ""
+	c.normalize()
+	if p := get(); p.Host != "203.0.113.1" || p.SSHPort != 22 || len(c.PanelAddrs()) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	// Панель узнала новый адрес — тот же профиль, активный, без копии.
+	c.Profiles[i].Host = "203.0.113.9"
+	c.normalize()
+	res := c.ApplyDevice(DeviceProfile{ID: "tun_1", MeshKey: testNetKey, Rev: 7, Mesh: true,
+		Servers: []DeviceServer{devSrv("А", "203.0.113.9"), devSrv("Б", "203.0.113.2")}})
+	if len(res.Added) != 0 || len(res.Removed) != 0 || c.ActiveProfile != id || len(panelProfiles(c)) != 2 || len(c.PanelAddrs()) != 0 {
+		t.Fatalf("%+v %+v", res, c.Profiles)
+	}
+	// Панель сменила адрес ещё раз — действует её.
+	c.ApplyDevice(DeviceProfile{ID: "tun_1", MeshKey: testNetKey, Rev: 8, Mesh: true,
+		Servers: []DeviceServer{devSrv("А", "203.0.113.20"), devSrv("Б", "203.0.113.2")}})
+	if _, ok := c.ProfileByKey("203.0.113.20:22"); !ok || len(panelProfiles(c)) != 2 {
+		t.Fatalf("%+v", c.Profiles)
 	}
 }

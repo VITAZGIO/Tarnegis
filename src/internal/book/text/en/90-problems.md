@@ -51,6 +51,13 @@ help: on Windows DNS is asked by the system, not by the program.
 The local network goes directly by default. If "local network through the
 tunnel" is on — turn it off.
 
+## The server got a new IP
+
+Open the pencil next to the server, type the new address and save. This also
+works for a server "from the panel": the program checks that the same server
+answers at the new address, and once the panel sends its own address, uses that.
+To bring back the address from the panel, clear the field and save.
+
 ## "The VPN service is not working"
 
 A banner on the main screen: the VPN version's service is in Windows but does
