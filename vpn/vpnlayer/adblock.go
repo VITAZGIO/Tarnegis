@@ -42,7 +42,7 @@ func (l *Layer) SetAdBlock(cfg config.Config) {
 
 // UpdateAdBlockLists скачивает списки и сохраняет их (реализует app.AdBlocker).
 func (l *Layer) UpdateAdBlockLists(sources string) (int, error) {
-	n, err := core.UpdateBlockListFile(routing.SplitEntries(sources), adBlockFile())
+	n, err := core.UpdateBlockListFile(routing.SplitEntries(sources), adBlockFile(), nil)
 	if err == nil {
 		l.bus.Infof("Блокировка рекламы: загружено имён — %d", n)
 	}

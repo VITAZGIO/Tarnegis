@@ -1,9 +1,15 @@
 package core
 
 import (
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -109,7 +115,7 @@ func TestСписокAdGuardНеЗакрываетЗоны(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := filepath.Join(dir, "adblock.list")
-	n, err := UpdateBlockListFile([]string{src}, cache)
+	n, err := UpdateBlockListFile([]string{src}, cache, nil)
 	if err != nil || n != 2 {
 		t.Fatalf("имён %d, ошибка %v; ожидалось 2", n, err)
 	}
@@ -129,4 +135,70 @@ func TestСписокAdGuardНеЗакрываетЗоны(t *testing.T) {
 	// Файл, сохранённый прежней версией, исправляется при чтении.
 	check(NewBlockList([]string{"!", "mobile", "app", "link", "site", "shop",
 		"||ads.example.app^", "@@||ok.ads.example.app^", "tracker.example.net"}, nil))
+}
+
+// Один список из двух не скачался: полный список не должен стать урезанным.
+func TestНеудачноеСкачиваниеНеПортитСписок(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			io.WriteString(w, "new.example.com\n")
+		case "/cut": // обрыв на середине
+			w.Header().Set("Content-Length", "1000")
+			io.WriteString(w, "part.example.com\n")
+		default:
+			http.Error(w, "нет", http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "adblock.list")
+	const old = "a.example.com\nb.example.com"
+	if err := os.WriteFile(cache, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"/none", "/cut"} {
+		if n, err := UpdateBlockListFile([]string{srv.URL + "/ok", srv.URL + bad}, cache, nil); err == nil {
+			t.Fatalf("%s: ошибки нет, имён %d", bad, n)
+		}
+		if got, _ := os.ReadFile(cache); string(got) != old {
+			t.Fatalf("%s: прежний список изменился: %q", bad, got)
+		}
+	}
+	if n, err := UpdateBlockListFile([]string{srv.URL + "/ok"}, cache, nil); err != nil || n != 1 {
+		t.Fatalf("имён %d, ошибка %v", n, err)
+	}
+	if got, _ := os.ReadFile(cache); string(got) != "new.example.com" {
+		t.Fatalf("новый список не записан: %q", got)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+		t.Fatalf("остался временный файл: %v", left)
+	}
+}
+
+func TestСпискиКачаютсяЧерезТуннель(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, "ads.example.com\n")
+	}))
+	defer srv.Close()
+	real := strings.TrimPrefix(srv.URL, "http://")
+	cache := filepath.Join(t.TempDir(), "adblock.list")
+
+	// Имя существует только «за туннелем»: без dial оно не скачалось бы.
+	var asked atomic.Value
+	tunnel := func(network, addr string) (net.Conn, error) {
+		asked.Store(addr)
+		return net.Dial(network, real)
+	}
+	if n, err := UpdateBlockListFile([]string{"http://lists.invalid/x"}, cache, tunnel); err != nil || n != 1 {
+		t.Fatalf("имён %d, ошибка %v", n, err)
+	}
+	if asked.Load() != "lists.invalid:80" {
+		t.Fatalf("через туннель спросили %v", asked.Load())
+	}
+	// Туннель не соединил — обычной сетью.
+	broken := func(string, string) (net.Conn, error) { return nil, errors.New("нет связи") }
+	if n, err := UpdateBlockListFile([]string{srv.URL}, cache, broken); err != nil || n != 1 {
+		t.Fatalf("запасной путь: имён %d, ошибка %v", n, err)
+	}
 }

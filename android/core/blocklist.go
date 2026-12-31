@@ -8,8 +8,10 @@ package core
 // список: никаких встроенных источников в коде нет.
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -118,23 +120,55 @@ func ParseBlockListText(r io.Reader) ([]string, error) { return adlist.Parse(r) 
 // blockListHTTPClient — короткий срок нарочно: список может быть большим, а
 // вешать обновление по кнопке на минуты незачем — лучше явно сказать, что не
 // получилось, чем заставлять ждать.
-var blockListHTTPClient = &http.Client{Timeout: 30 * time.Second}
+const blockListTimeout = 30 * time.Second
+
+var blockListHTTPClient = &http.Client{Timeout: blockListTimeout}
+
+// blockListUpdateMu — обновления по одному: два нажатия подряд не делят канал
+// и не пишут файл наперегонки.
+var blockListUpdateMu sync.Mutex
+
+// BlockListDial — чем соединяться со списками (на телефоне — через туннель).
+type BlockListDial func(network, addr string) (net.Conn, error)
+
+// fetchVia скачивает список через dial, а не вышло — обычной сетью. dial nil —
+// сразу обычной сетью.
+func fetchVia(dial BlockListDial, source string) ([]string, error) {
+	if dial != nil && isURL(source) {
+		tr := &http.Transport{
+			DialContext:       func(_ context.Context, network, addr string) (net.Conn, error) { return dial(network, addr) },
+			DisableKeepAlives: true,
+		}
+		if list, err := fetchURL(&http.Client{Timeout: blockListTimeout, Transport: tr}, source); err == nil {
+			return list, nil
+		}
+	}
+	return FetchBlockListSource(source)
+}
+
+func isURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
+}
+
+func fetchURL(client *http.Client, source string) ([]string, error) {
+	resp, err := client.Get(source)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("сервер ответил %s", resp.Status)
+	}
+	return ParseBlockListText(resp.Body)
+}
 
 // FetchBlockListSource берёт список по ссылке (http/https) или из локального
 // файла (обычный путь или с префиксом "file://") и возвращает разобранные
 // имена.
 func FetchBlockListSource(source string) ([]string, error) {
 	source = strings.TrimSpace(source)
-	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		resp, err := blockListHTTPClient.Get(source)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("сервер ответил %s", resp.Status)
-		}
-		return ParseBlockListText(resp.Body)
+	if isURL(source) {
+		return fetchURL(blockListHTTPClient, source)
 	}
 
 	path := strings.TrimPrefix(source, "file://")
@@ -148,24 +182,37 @@ func FetchBlockListSource(source string) ([]string, error) {
 
 // UpdateBlockListFile загружает все списки из sources, объединяет их без
 // повторов и сохраняет в cachePath — чтобы дальше блокировка работала и без
-// сети. Возвращает число блокируемых имён (без исключений). Недоступный список пропускается; ошибка — только
-// если не загрузился ни один или файл не записался. Общая для телефона и ПК.
-func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
+// сети. Возвращает число блокируемых имён (без исключений). Не загрузился хотя
+// бы один — ошибка, а прежний файл остаётся как был: иначе обрыв связи молча
+// оставлял бы от списка часть. Общая для телефона и ПК; dial — см. fetchVia.
+func UpdateBlockListFile(sources []string, cachePath string, dial BlockListDial) (int, error) {
 	if len(sources) == 0 {
 		return 0, fmt.Errorf("не указан ни один список")
 	}
+	blockListUpdateMu.Lock()
+	defer blockListUpdateMu.Unlock()
+
+	lists := make([][]string, len(sources))
+	errs := make([]error, len(sources))
+	var wg sync.WaitGroup
+	for i, src := range sources {
+		wg.Add(1)
+		go func(i int, src string) {
+			defer wg.Done()
+			lists[i], errs[i] = fetchVia(dial, src)
+		}(i, strings.TrimSpace(src))
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return 0, fmt.Errorf("список не скачался, прежние списки не изменены. %s: %w", sources[i], err)
+		}
+	}
+
 	seen := make(map[string]struct{})
 	var names []string
 	blocked := 0
-	var lastErr error
-	fetchedAny := false
-	for _, src := range sources {
-		list, err := FetchBlockListSource(src)
-		if err != nil {
-			lastErr = fmt.Errorf("%s: %w", src, err)
-			continue
-		}
-		fetchedAny = true
+	for _, list := range lists {
 		for _, n := range list {
 			if _, dup := seen[n]; dup {
 				continue
@@ -177,10 +224,14 @@ func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
 			}
 		}
 	}
-	if !fetchedAny {
-		return 0, lastErr
+	// Через соседний файл: обрыв на середине записи не портит прежний.
+	tmp := cachePath + ".tmp"
+	err := os.WriteFile(tmp, []byte(strings.Join(names, "\n")), 0o600)
+	if err == nil {
+		err = os.Rename(tmp, cachePath)
 	}
-	if err := os.WriteFile(cachePath, []byte(strings.Join(names, "\n")), 0o600); err != nil {
+	if err != nil {
+		os.Remove(tmp)
 		return 0, fmt.Errorf("не удалось сохранить список: %w", err)
 	}
 	return blocked, nil
