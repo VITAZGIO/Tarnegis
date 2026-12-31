@@ -161,7 +161,7 @@ object AndroidApi : mobile.API {
                     o.optString("deviceType"), o.optString("password"))
             }
             "/api/adblock/update" -> {
-                val r = mobile.Mobile.updateBlockLists(obj(body).optString("sources"), s.adBlockListFile.absolutePath)
+                val r = TunnelService.updateBlockLists(s, obj(body).optString("sources"))
                 TunnelService.adBlockChanged(s)
                 pushState()
                 r

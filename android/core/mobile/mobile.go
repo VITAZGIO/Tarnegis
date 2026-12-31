@@ -1304,6 +1304,9 @@ func splitNonEmpty(text string) []string {
 	return out
 }
 
+// AdStatsJSON — статистика плагина «Блокировка рекламы» (см. core.AdStatsJSON).
+func AdStatsJSON() string { return core.AdStatsJSON() }
+
 // UpdateBlockLists загружает списки блокировки рекламы и слежки по адресам
 // или путям из sourcesText (через запятую или с новой строки, вперемешку
 // http(s)-ссылки и локальные файлы), сохраняет объединённый и очищенный от
@@ -1314,13 +1317,27 @@ func splitNonEmpty(text string) []string {
 // Вызывается только по явному нажатию кнопки в настройках, никогда сама по
 // себе: список не должен меняться без ведома человека, а обновление по
 // расписанию — это ещё и сетевой запрос, который на телефоне не бесплатен.
-// AdStatsJSON — статистика плагина «Блокировка рекламы» (см. core.AdStatsJSON).
-func AdStatsJSON() string { return core.AdStatsJSON() }
-
 func UpdateBlockLists(sourcesText string, cachePath string) string {
-	n, err := core.UpdateBlockListFile(routing.SplitEntries(sourcesText), cachePath)
+	return updateBlockLists(sourcesText, cachePath, nil)
+}
+
+// UpdateBlockLists — то же, но через поднятый туннель. Само приложение
+// исключено из VPN, и без этого списки качались бы сетью провайдера, где
+// GitHub еле идёт. Не вышло через туннель — обычной сетью.
+func (t *Tunnel) UpdateBlockLists(sourcesText string, cachePath string) string {
+	t.mu.Lock()
+	tun := t.core
+	t.mu.Unlock()
+	if tun == nil {
+		return updateBlockLists(sourcesText, cachePath, nil)
+	}
+	return updateBlockLists(sourcesText, cachePath, tun.Dial)
+}
+
+func updateBlockLists(sourcesText string, cachePath string, dial core.BlockListDial) string {
+	n, err := core.UpdateBlockListFile(routing.SplitEntries(sourcesText), cachePath, dial)
 	if err != nil {
-		return fmt.Sprintf(`{"error":%q}`, err.Error())
+		return jsonErr(err.Error())
 	}
 	return fmt.Sprintf(`{"count":%d}`, n)
 }

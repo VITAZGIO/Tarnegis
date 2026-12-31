@@ -134,6 +134,12 @@ class TunnelService : VpnService(), Callbacks {
             }
         }
 
+        /** Скачать списки рекламы: при включённом VPN — через него. */
+        fun updateBlockLists(s: Settings, sources: String): String {
+            val path = s.adBlockListFile.absolutePath
+            return current?.tunnel?.updateBlockLists(sources, path) ?: Mobile.updateBlockLists(sources, path)
+        }
+
         /** Сеть устройств одной строкой (mobile.MeshSummary). */
         @Volatile var meshSummary: String = """{"state":"off"}"""
         @Volatile var statsJson: String = "{}"
