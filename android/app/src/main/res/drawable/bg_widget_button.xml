@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Кнопка виджета в списке виджетов; тот же цвет, что GLASS в ButtonsArt.kt. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#C70A0E18" />
+    <corners android:radius="16dp" />
+</shape>

@@ -79,7 +79,7 @@ class ButtonsArt(private val ctx: Context) {
         }
 
         fun background() {
-            paint.color = BG
+            paint.color = GLASS
             c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 20f, 20f, paint)
         }
 
@@ -220,7 +220,7 @@ class ButtonsArt(private val ctx: Context) {
                     val px = x0 + i * step + x
                     val py = h - 3 - j
                     // Углы кнопки скруглены: за край не рисуем.
-                    if (px !in 0 until w || py !in 0 until h || bmp.getPixel(px, py) != BG) continue
+                    if (px !in 0 until w || py !in 0 until h || Color.alpha(bmp.getPixel(px, py)) == 0) continue
                     bmp.setPixel(px, py, if (j == bh - 1) (if (today) BAR_TODAY_TOP else BAR_TOP) else if (today) BAR_TODAY else BAR)
                 }
             }
@@ -310,6 +310,8 @@ class ButtonsArt(private val ctx: Context) {
             "clipboard" to R.drawable.bw_clipboard,
         )
 
+        /** Фон кнопки: слегка просвечивает обои (непрозрачность 78%). */
+        private val GLASS = 0xC70A0E18.toInt()
         private val BG = 0xFF0E1320.toInt()
         private val WHITE = 0xFFFFFFFF.toInt()
         private val TEXT = 0xFFC9D3EA.toInt()
@@ -321,10 +323,10 @@ class ButtonsArt(private val ctx: Context) {
         private val TEAL_DARK = 0xFF2F95A5.toInt()
         private val SERVER = 0xFF98A5C4.toInt()
         private val EDGE = 0xFF0B0F1A.toInt()
-        private val BAR = 0xFF152C3A.toInt()
-        private val BAR_TOP = 0xFF1F4350.toInt()
-        private val BAR_TODAY = 0xFF1B4450.toInt()
-        private val BAR_TODAY_TOP = 0xFF2B6472.toInt()
+        private val BAR = 0xD8152C3A.toInt()
+        private val BAR_TOP = 0xD81F4350.toInt()
+        private val BAR_TODAY = 0xD81B4450.toInt()
+        private val BAR_TODAY_TOP = 0xD82B6472.toInt()
         private val FLAG_WHITE = 0xFFF2F4F8.toInt()
         private val FLAG_RED = 0xFFD8343F.toInt()
         private val FLAG_BLUE = 0xFF2B4FA8.toInt()
