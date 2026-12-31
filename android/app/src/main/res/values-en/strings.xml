@@ -161,4 +161,8 @@
     <string name="buttons_ping">Latency</string>
     <string name="buttons_traffic">Traffic today</string>
     <string name="buttons_save">Done</string>
+    <string name="launcher_ask_title">Give the buttons to “%1$s”?</string>
+    <string name="launcher_ask_text">It will see whether the VPN is on, the latency, server flags and how much data went through, and will be able to turn the VPN on and off and open plugins. It will not see server addresses, keys or passwords.\n\nTo take access back: Tarnegis → Settings.\n\n%1$s</string>
+    <string name="launcher_ask_yes">Allow</string>
+    <string name="launcher_ask_no">No</string>
 </resources>

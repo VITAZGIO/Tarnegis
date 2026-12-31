@@ -114,3 +114,11 @@ a button there. You can have several widgets, each with its own set.
 **A double tap** on VPN, traffic or a plugin opens the main screen of the app.
 Holding belongs to the home screen: that is how a widget is moved, and the
 settings button where you change the grid is there too.
+
+### The same buttons in your own launcher
+
+A launcher that works with Tarnegis can show these buttons itself. It asks for
+access, and a "Give the buttons to this app?" question appears on the screen.
+Until you tap "Allow" it sees nothing. Server addresses, keys and passwords stay
+hidden from it even then. To take access back: "Settings", the "Tarnegis buttons
+are allowed for" list below.

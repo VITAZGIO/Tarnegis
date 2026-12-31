@@ -163,4 +163,8 @@
     <string name="buttons_ping">Задержка</string>
     <string name="buttons_traffic">Трафик за сегодня</string>
     <string name="buttons_save">Готово</string>
+    <string name="launcher_ask_title">Дать кнопки приложению «%1$s»?</string>
+    <string name="launcher_ask_text">Оно увидит, включён ли VPN, задержку, флаги серверов и сколько трафика прошло, и сможет включать и выключать VPN и открывать плагины. Адреса серверов, ключи и пароли не увидит.\n\nЗабрать доступ: Tarnegis → Настройки.\n\n%1$s</string>
+    <string name="launcher_ask_yes">Разрешить</string>
+    <string name="launcher_ask_no">Нет</string>
 </resources>

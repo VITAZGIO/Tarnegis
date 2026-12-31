@@ -314,6 +314,14 @@ class MainActivity : AppCompatActivity(), AndroidApi.Screen {
             } catch (_: Exception) {}
         }
 
+        /** Чужие рабочие столы, которым разрешены кнопки (LauncherLink.kt).
+         * Разрешить можно только в окне на экране, отсюда - посмотреть и забрать. */
+        @JavascriptInterface
+        fun launchers(): String = LauncherAccess.json(this@MainActivity)
+
+        @JavascriptInterface
+        fun forgetLauncher(pkg: String) = LauncherAccess.forget(this@MainActivity, pkg)
+
         /** «Связь с телефоном»: дан ли «Доступ к уведомлениям», открыть его. */
         @JavascriptInterface
         fun notifAccess(): Boolean = PhoneNotifs.allowed(this@MainActivity)

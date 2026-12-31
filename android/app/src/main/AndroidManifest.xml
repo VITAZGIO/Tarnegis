@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Окно «Разрешить этому приложению?»: прятать чужие окна поверх него. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!--
         Начиная с Android 14 у постоянной службы обязан быть объявлен тип.
@@ -287,6 +289,29 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Кнопки для своего рабочего стола (LauncherLink.kt). Открыты всем, но
+             отвечают только приложению, которое человек разрешил в окне. -->
+        <provider
+            android:name=".LauncherProvider"
+            android:authorities="${applicationId}.launcher"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+        <activity
+            android:name=".LauncherAccessActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="io.github.vitazgio.sshtunnel.LAUNCHER_ACCESS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".LauncherDoActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Общий буфер (ТЗ 5): «Поделиться → Tarnegis», плитка в шторке и
