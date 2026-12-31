@@ -115,15 +115,24 @@ class ButtonsSetupActivity : AppCompatActivity() {
         body.addView(numbers(R.string.buttons_cols, ButtonsGrid.MAX_COLS, cols) { cols = it; draw() })
         body.addView(label(R.string.buttons_place_hint, 14f))
         val gap = dp(3)
-        val side = (resources.displayMetrics.widthPixels - dp(32)) / cols - gap * 2
+        val side = (resources.displayMetrics.widthPixels - dp(48)) / cols - gap * 2
         val high = minOf(side * 96 / 108, dp(110))
+        // Кнопки просвечивают, на тёмном экране их края не видны: подкладываем
+        // цветную панель вместо обоев.
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF5B7FB5.toInt(), 0xFF7A6AA8.toInt())).apply { cornerRadius = dp(16).toFloat() }
+        }
         for (r in 0 until rows) {
             val line = LinearLayout(this)
             for (c in 0 until cols) line.addView(place(r, c, side, high), LinearLayout.LayoutParams(side, high).apply {
                 setMargins(gap, gap, gap, gap)
             })
-            body.addView(line)
+            panel.addView(line)
         }
+        body.addView(panel)
         body.addView(label(R.string.buttons_tap_hint, 14f))
         body.addView(Button(this).apply {
             setText(R.string.buttons_save)
@@ -139,7 +148,7 @@ class ButtonsSetupActivity : AppCompatActivity() {
         if (kind.isEmpty() || d == null) {
             img.background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), color(R.attr.c_line), dp(4).toFloat(), dp(3).toFloat())
+                setStroke(dp(1), android.graphics.Color.WHITE, dp(4).toFloat(), dp(3).toFloat())
             }
         } else {
             val b: Bitmap = art.render(kind, w, h, d)
