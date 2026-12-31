@@ -1128,6 +1128,11 @@ class TunnelService : VpnService(), Callbacks {
             // адреса, — настоящих сайтов там нет.
             .addAddress("198.18.0.1", 15)
 
+        // Без этого Android 10+ считает любой VPN лимитной сетью, и программы с
+        // «только по Wi-Fi» (автозагрузка фото, обновления) ждут вечно. Теперь
+        // лимитность берётся у сети под туннелем: Wi-Fi - нет, мобильная - да.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+
         if (split) {
             builder.addRoute("198.18.0.0", 15)
             // DNS не объявляем — система спрашивает резолвер обычной сети.
