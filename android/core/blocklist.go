@@ -8,15 +8,15 @@ package core
 // список: никаких встроенных источников в коде нет.
 
 import (
-	"bufio"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"sshtunnel/internal/adlist"
 )
 
 // BlockList — списки блокировки и исключений. Проверка идёт не только по
@@ -38,15 +38,22 @@ func NewBlockList(blocked, allowed []string) *BlockList {
 	return b
 }
 
-// Set заменяет содержимое списков целиком.
+// Set заменяет содержимое списков целиком. Записи blocked разбираются заново
+// (adlist.Line): «@@имя» — исключение самого списка, а мусор, который прежние
+// версии сохраняли в файл (слова из описаний, правила «||имя^» как есть),
+// отсеивается и без нового скачивания.
 func (b *BlockList) Set(blocked, allowed []string) {
 	bm := make(map[string]struct{}, len(blocked))
-	for _, n := range blocked {
-		if n = normalizeBlockName(n); n != "" {
-			bm[n] = struct{}{}
+	am := make(map[string]struct{}, len(allowed))
+	for _, l := range blocked {
+		for _, n := range adlist.Line(l) {
+			if a, ok := strings.CutPrefix(n, adlist.AllowPrefix); ok {
+				am[a] = struct{}{}
+			} else {
+				bm[n] = struct{}{}
+			}
 		}
 	}
-	am := make(map[string]struct{}, len(allowed))
 	for _, n := range allowed {
 		if n = normalizeBlockName(n); n != "" {
 			am[n] = struct{}{}
@@ -104,32 +111,9 @@ func normalizeBlockName(s string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
 }
 
-// ParseBlockListText разбирает список в формате hosts ("0.0.0.0 имя ...",
-// "127.0.0.1 имя") и в формате "одно имя в строке" — они неотличимы построчно
-// без анализа содержимого, поэтому разбираются одним проходом: если первое
-// поле строки похоже на IP-адрес, именами считаются остальные поля, иначе —
-// все поля строки. Комментарии после "#" и пустые строки пропускаются.
-func ParseBlockListText(r io.Reader) []string {
-	var out []string
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		if net.ParseIP(fields[0]) != nil {
-			out = append(out, fields[1:]...)
-			continue
-		}
-		out = append(out, fields...)
-	}
-	return out
-}
+// ParseBlockListText разбирает список: hosts, имя в строке, простые правила
+// adblock (см. adlist). Исключения списка — «@@имя».
+func ParseBlockListText(r io.Reader) ([]string, error) { return adlist.Parse(r) }
 
 // blockListHTTPClient — короткий срок нарочно: список может быть большим, а
 // вешать обновление по кнопке на минуты незачем — лучше явно сказать, что не
@@ -150,7 +134,7 @@ func FetchBlockListSource(source string) ([]string, error) {
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("сервер ответил %s", resp.Status)
 		}
-		return ParseBlockListText(resp.Body), nil
+		return ParseBlockListText(resp.Body)
 	}
 
 	path := strings.TrimPrefix(source, "file://")
@@ -159,12 +143,12 @@ func FetchBlockListSource(source string) ([]string, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return ParseBlockListText(f), nil
+	return ParseBlockListText(f)
 }
 
 // UpdateBlockListFile загружает все списки из sources, объединяет их без
 // повторов и сохраняет в cachePath — чтобы дальше блокировка работала и без
-// сети. Возвращает число имён. Недоступный список пропускается; ошибка — только
+// сети. Возвращает число блокируемых имён (без исключений). Недоступный список пропускается; ошибка — только
 // если не загрузился ни один или файл не записался. Общая для телефона и ПК.
 func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
 	if len(sources) == 0 {
@@ -172,6 +156,7 @@ func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
 	}
 	seen := make(map[string]struct{})
 	var names []string
+	blocked := 0
 	var lastErr error
 	fetchedAny := false
 	for _, src := range sources {
@@ -182,15 +167,14 @@ func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
 		}
 		fetchedAny = true
 		for _, n := range list {
-			n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
-			if n == "" {
-				continue
-			}
 			if _, dup := seen[n]; dup {
 				continue
 			}
 			seen[n] = struct{}{}
 			names = append(names, n)
+			if !strings.HasPrefix(n, adlist.AllowPrefix) {
+				blocked++
+			}
 		}
 	}
 	if !fetchedAny {
@@ -199,7 +183,7 @@ func UpdateBlockListFile(sources []string, cachePath string) (int, error) {
 	if err := os.WriteFile(cachePath, []byte(strings.Join(names, "\n")), 0o600); err != nil {
 		return 0, fmt.Errorf("не удалось сохранить список: %w", err)
 	}
-	return len(names), nil
+	return blocked, nil
 }
 
 // LoadBlockListFile читает список, сохранённый UpdateBlockListFile. Нет файла —
