@@ -445,8 +445,10 @@ object ButtonsAct {
         }
     }
 
+    // CLEAR_TOP: поверх главного экрана мог остаться открытый плагин.
     private fun home(a: Activity) =
-        a.startActivity(Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        a.startActivity(Intent(a, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
 
     private fun vpn(a: Activity) {
         val st = TunnelService.state
