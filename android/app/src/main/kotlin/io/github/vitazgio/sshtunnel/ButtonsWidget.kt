@@ -450,13 +450,15 @@ object ButtonsAct {
         a.startActivity(Intent(a, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
 
+    // Как большая кнопка приложения: переключает только VPN. Сеть устройств
+    // остаётся как была; если её нет, служба остановится сама.
     private fun vpn(a: Activity) {
         val st = TunnelService.state
-        if ((st == "connected" || st == "connecting" || st == "reconnecting") && !TunnelService.bypassOn) {
-            // Работает только сеть устройств: добавляем обход, её не трогаем.
-            Settings(a).lastRunning = true
+        if (st == "connected" || st == "connecting" || st == "reconnecting") {
+            val on = !TunnelService.bypassOn
+            Settings(a).lastRunning = on
             a.startService(Intent(a, TunnelService::class.java).setAction(TunnelService.ACTION_MODES)
-                .putExtra(TunnelService.EXTRA_BYPASS, true).putExtra(TunnelService.EXTRA_MESH, TunnelService.meshOn))
+                .putExtra(TunnelService.EXTRA_BYPASS, on).putExtra(TunnelService.EXTRA_MESH, TunnelService.meshOn))
             return
         }
         if (!VpnSwitch.toggle(a)) home(a)
