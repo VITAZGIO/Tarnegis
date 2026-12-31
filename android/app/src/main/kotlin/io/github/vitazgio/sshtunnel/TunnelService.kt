@@ -121,6 +121,19 @@ class TunnelService : VpnService(), Callbacks {
             }.start()
         }
 
+        /**
+         * Блокировка рекламы поменялась (галка, списки, «пропускать») — сразу
+         * в работающее ядро, без переподключения. Ждём: ответ «Готово» значит,
+         * что список уже действует.
+         */
+        fun adBlockChanged(s: Settings) {
+            val svc = current ?: return
+            try {
+                svc.tunnel.setAdBlock(s.adBlockEnabled, s.adBlockListFile.absolutePath, s.adBlockAllowlist)
+            } catch (_: Exception) {
+            }
+        }
+
         /** Сеть устройств одной строкой (mobile.MeshSummary). */
         @Volatile var meshSummary: String = """{"state":"off"}"""
         @Volatile var statsJson: String = "{}"

@@ -93,6 +93,7 @@ type Tunnel struct {
 	// записи групп синхронизации (ТЗ 68, этап 3).
 	directOwn []string
 	block     *core.BlockList
+	blockMu   sync.Mutex // очередь SetAdBlock
 	// tunneled — «всегда через сервер» (см. SetTunnelHosts).
 	tunneled *routing.DirectList
 
@@ -217,14 +218,7 @@ func (t *Tunnel) Configure(
 	if adBlockListPath != "" {
 		core.SetAdStatsFile(filepath.Join(filepath.Dir(adBlockListPath), "adstats.json"))
 	}
-	var block *core.BlockList
-	if adBlockEnabled {
-		var blocked []string
-		if data, err := os.ReadFile(adBlockListPath); err == nil {
-			blocked = strings.Split(strings.TrimSpace(string(data)), "\n")
-		}
-		block = core.NewBlockList(blocked, routing.SplitEntries(adBlockAllowlist))
-	}
+	t.SetAdBlock(adBlockEnabled, adBlockListPath, adBlockAllowlist)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -237,7 +231,6 @@ func (t *Tunnel) Configure(
 	}
 	t.directOwn = routing.SplitEntries(directHosts)
 	t.direct.Set(withShared(t.directOwn))
-	t.block = block
 	t.cfg = tunnel.Config{
 		Host:            host,
 		SSHPort:         sshPort,
@@ -261,6 +254,29 @@ func (t *Tunnel) Configure(
 		HTTPAddr:  "",
 	}
 	return nil
+}
+
+// SetAdBlock применяет настройки блокировки рекламы. Действует сразу, и на
+// поднятом туннеле тоже: новые запросы имён проходят через новый список.
+// Смысл параметров — как у Configure.
+func (t *Tunnel) SetAdBlock(enabled bool, listPath string, allowlist string) {
+	// Чтение файла и замена списка — вместе: из двух вызовов подряд
+	// последним останется тот, что прочитал файл позже.
+	t.blockMu.Lock()
+	defer t.blockMu.Unlock()
+	var blocked, allowed []string
+	if enabled {
+		blocked, allowed = core.LoadBlockListFile(listPath), routing.SplitEntries(allowlist)
+	}
+	t.mu.Lock()
+	// Список один на всё время жизни, как и direct: его держит DNS уже
+	// поднятого стека, новый объект он бы не увидел.
+	if t.block == nil {
+		t.block = core.NewBlockList(nil, nil)
+	}
+	block := t.block
+	t.mu.Unlock()
+	block.Set(blocked, allowed)
 }
 
 // ConfigureMesh задаёт сеть устройств (см. sshtunnel/internal/mesh).

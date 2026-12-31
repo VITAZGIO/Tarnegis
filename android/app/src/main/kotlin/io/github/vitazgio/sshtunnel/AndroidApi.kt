@@ -162,6 +162,7 @@ object AndroidApi : mobile.API {
             }
             "/api/adblock/update" -> {
                 val r = mobile.Mobile.updateBlockLists(obj(body).optString("sources"), s.adBlockListFile.absolutePath)
+                TunnelService.adBlockChanged(s)
                 pushState()
                 r
             }
@@ -557,12 +558,16 @@ object AndroidApi : mobile.API {
         if (doc.has("adBlockEnabled")) s.adBlockEnabled = doc.optBoolean("adBlockEnabled")
         if (doc.has("adBlockSources")) s.adBlockSources = doc.optString("adBlockSources")
         if (doc.has("adBlockAllowlist")) s.adBlockAllowlist = doc.optString("adBlockAllowlist")
+        // Блокировка рекламы — тоже сразу. Переподключаться ради неё незачем.
+        val adKeys = setOf("adBlockEnabled", "adBlockSources", "adBlockAllowlist")
+        if (doc.has("adBlockEnabled") || doc.has("adBlockAllowlist")) TunnelService.adBlockChanged(s)
+        val onlyAds = doc.length() > 0 && doc.keys().asSequence().all { it in adKeys }
         // Дополнительные серверы сети устройств меняются сразу (цепочка — со
         // следующим подключением).
         TunnelService.profilesChanged(s)
         pushState()
         val r = JSONObject().put("ok", true).put("config", config(s))
-        if (running()) r.put("note", Lang.wrap(app).getString(R.string.applies_on_reconnect))
+        if (running() && !onlyAds) r.put("note", Lang.wrap(app).getString(R.string.applies_on_reconnect))
         return r.toString()
     }
 

@@ -1,6 +1,10 @@
 package mobile
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // ParseConfig — то, что вызывает Android при вставке из буфера или сканировании
 // QR: тот же разбор, что у экспорта/импорта на компьютере (internal/share),
@@ -101,5 +105,43 @@ func TestUpdateRoutingМеняетТотЖеСписок(t *testing.T) {
 	}
 	if !tun.cfg.LocalViaTunnel {
 		t.Error("галочка «локальную сеть через сервер» не обновилась")
+	}
+}
+
+// Списки рекламы скачали или имя «пропустили» при включённом VPN: DNS
+// поднятого стека держит прежний объект — меняться должен он сам.
+func TestSetAdBlockДействуетНаПоднятомТуннеле(t *testing.T) {
+	list := filepath.Join(t.TempDir(), "adblock.list")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(list, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("old.example.com")
+	tun := NewTunnel()
+	if err := tun.Configure("h", 22, "u", "k", "kh", 1, "", false, true, list, "", false); err != nil {
+		t.Fatal(err)
+	}
+	live := tun.block // его получил стек в StartStack
+	if !live.Match("old.example.com") {
+		t.Fatal("список из файла не действует")
+	}
+	write("new.example.com")
+	tun.SetAdBlock(true, list, "")
+	if live.Match("old.example.com") || !live.Match("new.example.com") {
+		t.Fatal("новый список не применился на ходу")
+	}
+	tun.SetAdBlock(true, list, "new.example.com")
+	if live.Match("new.example.com") {
+		t.Fatal("«пропускать» не применилось на ходу")
+	}
+	tun.SetAdBlock(false, list, "")
+	if live.Match("new.example.com") {
+		t.Fatal("выключенная блокировка продолжает блокировать")
+	}
+	tun.SetAdBlock(true, list, "")
+	if !live.Match("new.example.com") {
+		t.Fatal("включённая на ходу блокировка не действует")
 	}
 }
