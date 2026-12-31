@@ -258,6 +258,37 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/calendar_month_widget_info" />
         </receiver>
+        <!-- Виджет с кнопками (ТЗ 82): сам виджет, экран настройки (его открывает
+             рабочий стол) и прозрачное окно, которое отличает нажатие от двойного. -->
+        <receiver
+            android:name=".ButtonsWidget"
+            android:exported="false"
+            android:label="@string/buttons_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/buttons_widget_info" />
+        </receiver>
+        <activity
+            android:name=".ButtonsSetupActivity"
+            android:exported="true"
+            android:label="@string/buttons_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".ButtonsTapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Общий буфер (ТЗ 5): «Поделиться → Tarnegis», плитка в шторке и
              прозрачное окно, которое читает буфер (в фоне Android не даёт). -->
         <activity

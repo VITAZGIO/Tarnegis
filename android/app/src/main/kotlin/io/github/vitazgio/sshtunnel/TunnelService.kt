@@ -1539,6 +1539,7 @@ class TunnelService : VpnService(), Callbacks {
     private fun fireUpdate() {
         onUpdate?.invoke()
         onApiUpdate?.invoke()
+        Buttons.tunnelChanged(this)
     }
 
     private fun report(newState: String, newDetail: String) {

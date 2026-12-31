@@ -86,6 +86,9 @@ func (h *Host) URL() string { return "http://" + h.ln.Addr().String() }
 // Token — ключ, без которого API не отвечает.
 func (h *Host) Token() string { return h.token }
 
+// ActiveApps — включённые плагины (виджет телефона).
+func (h *Host) ActiveApps(lang string) []addons.ActiveApp { return h.svc.ActiveApps(lang) }
+
 // SetAPI — обработчик остального API (на телефоне — приложение). Пока его
 // нет, такие адреса отвечают ошибкой, а страницы и Книга работают.
 func (h *Host) SetAPI(api http.Handler) {

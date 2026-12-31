@@ -95,3 +95,22 @@ behaviour: every name gets a made-up `198.18.x.x` address. Names in the
 **"Always real address"** list get the real address even then. Switching needs
 no reboot: the app resets its tables, connections and the system DNS cache
 itself.
+
+## Buttons widget on the phone
+
+Long-press the home screen → "Widgets" → Tarnegis → "Tarnegis buttons".
+Choose the grid first, up to 4 rows and 5 columns, then tap each place and put
+a button there. You can have several widgets, each with its own set.
+
+- **VPN** - a tap turns it on or off. A coloured shield means sites go through
+  the server, filling from below means connecting, an empty one means off.
+- **Latency** - milliseconds to the server, its flag and a graph of recent
+  measurements. A tap shows the latency of all servers for 5 seconds.
+- **Traffic** - how much went through the app today, below it how much of that
+  used mobile data, with the last 7 days in the background. Needs the "Data
+  usage" plugin turned on; without it the button shows a dash.
+- **Plugin** - opens right away. You can pick the ones you have turned on.
+
+**A double tap** on VPN, traffic or a plugin opens the main screen of the app.
+Holding belongs to the home screen: that is how a widget is moved, and the
+settings button where you change the grid is there too.

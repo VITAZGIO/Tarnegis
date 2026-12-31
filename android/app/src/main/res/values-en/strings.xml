@@ -147,4 +147,18 @@
     <string name="upd_dl_channel">Update download</string>
     <string name="upd_dl_title">Downloading Tarnegis %1$s</string>
     <string name="upd_dl_failed">The update did not download</string>
+    <!-- Виджет с кнопками (ТЗ 82). -->
+    <string name="buttons_widget_label">Tarnegis buttons</string>
+    <string name="buttons_widget_desc">VPN, latency, traffic and plugins: you choose the grid and the buttons</string>
+    <string name="buttons_setup_title">Buttons widget</string>
+    <string name="buttons_rows">Rows</string>
+    <string name="buttons_cols">Columns</string>
+    <string name="buttons_place_hint">Tap a place and choose what goes there</string>
+    <string name="buttons_tap_hint">On the home screen: one tap runs the button, a double tap opens the main Tarnegis screen. Tapping latency shows all servers for 5 seconds.</string>
+    <string name="buttons_choose">What to put here</string>
+    <string name="buttons_empty">Empty</string>
+    <string name="buttons_vpn">VPN</string>
+    <string name="buttons_ping">Latency</string>
+    <string name="buttons_traffic">Traffic today</string>
+    <string name="buttons_save">Done</string>
 </resources>
