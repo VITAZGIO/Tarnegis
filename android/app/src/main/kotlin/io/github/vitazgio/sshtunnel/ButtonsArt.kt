@@ -170,7 +170,8 @@ class ButtonsArt(private val ctx: Context) {
         fun servers(rows: List<PingRow>, d: ButtonsData) {
             val unit = if (d.english) " ms" else " мс"
             val list = rows.take(4)
-            val step = 20
+            // В низкой кнопке строки ближе, чтобы крайние не обрезались.
+            val step = min(20, (h - 8) / max(1, list.size))
             var y = 48 - list.size * step / 2
             for (r in list) {
                 flag(r.flag, 20, y + 4, 18, 12)
