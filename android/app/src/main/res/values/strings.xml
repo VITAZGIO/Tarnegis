@@ -149,4 +149,18 @@
     <string name="upd_dl_channel">Скачивание обновления</string>
     <string name="upd_dl_title">Скачиваю Tarnegis %1$s</string>
     <string name="upd_dl_failed">Обновление не скачалось</string>
+    <!-- Виджет с кнопками (ТЗ 82). -->
+    <string name="buttons_widget_label">Кнопки Tarnegis</string>
+    <string name="buttons_widget_desc">VPN, задержка, трафик и плагины: сетку и кнопки выбираешь сам</string>
+    <string name="buttons_setup_title">Виджет с кнопками</string>
+    <string name="buttons_rows">Строк</string>
+    <string name="buttons_cols">Столбцов</string>
+    <string name="buttons_place_hint">Нажми на место и выбери, что в нём будет</string>
+    <string name="buttons_tap_hint">На рабочем столе: одно нажатие - действие кнопки, двойное - главный экран Tarnegis. Нажатие на задержку показывает все серверы на 5 секунд.</string>
+    <string name="buttons_choose">Что поставить</string>
+    <string name="buttons_empty">Пусто</string>
+    <string name="buttons_vpn">VPN</string>
+    <string name="buttons_ping">Задержка</string>
+    <string name="buttons_traffic">Трафик за сегодня</string>
+    <string name="buttons_save">Готово</string>
 </resources>

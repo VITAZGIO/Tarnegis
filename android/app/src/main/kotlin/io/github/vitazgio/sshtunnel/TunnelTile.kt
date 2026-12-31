@@ -2,7 +2,6 @@ package io.github.vitazgio.sshtunnel
 
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.net.VpnService
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
@@ -39,27 +38,7 @@ class TunnelTile : TileService() {
     override fun onClick() {
         super.onClick()
 
-        // Включение и выключение плиткой — тоже «руками»: запоминается для
-        // режима «как при закрытии».
-        if (TunnelService.state != "stopped") {
-            Settings(this).lastRunning = false
-            startService(
-                Intent(this, TunnelService::class.java).setAction(TunnelService.ACTION_STOP)
-            )
-            sync()
-            return
-        }
-
-        if (!Settings(this).ready() || VpnService.prepare(this) != null) {
-            openApp()
-            return
-        }
-
-        Settings(this).lastRunning = true
-        startService(
-            Intent(this, TunnelService::class.java).setAction(TunnelService.ACTION_START)
-        )
-        sync()
+        if (VpnSwitch.toggle(this)) sync() else openApp()
     }
 
     private fun openApp() {
