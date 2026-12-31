@@ -1059,6 +1059,12 @@
         <span class="v" data-i18n="book_sub">Справка: с чего начать, режимы, частые проблемы</span></span><span class="arr">›</span></button>
     </div>
 
+    <!-- Телефон: чужие рабочие столы, которым разрешены кнопки. -->
+    <div class="android-only" id="launchersBox" hidden>
+      <div class="hint" data-i18n="launchers_title" style="margin:14px 0 6px">Кнопки Tarnegis разрешены</div>
+      <div id="launchersList"></div>
+    </div>
+
     <div class="xfer">
       <div class="xh"><span data-i18n="xfer_title">Перенос настроек</span>
         <span class="infoq" onclick="event.preventDefault();event.stopPropagation();toggleInfoq(this)">?<span class="tip" data-i18n="all_settings_note">Все серверы с ключами, выбор программ и галочки — одной строкой через буфер обмена. Списки блокировки рекламы не переносятся. Этот текст — такой же секрет, как ключ.</span></span>
@@ -7891,7 +7897,27 @@ window.addEventListener('message', ev => {
   if(ev.origin === location.origin && ev.data && ev.data.sshtunnel === 'mouseback') backStep();
 });
 
+Object.assign(I18N.ru, {launchers_title:'Кнопки Tarnegis разрешены', launchers_forget:'Забрать'});
+Object.assign(I18N.en, {launchers_title:'Tarnegis buttons are allowed for', launchers_forget:'Take back'});
+// Разрешают в окне на экране телефона, здесь - только посмотреть и забрать.
+function renderLaunchers(){
+  let list = [];
+  try { list = JSON.parse(SSHTunnelAndroid.launchers()); } catch(e) {}
+  $('launchersBox').hidden = !list.length;
+  $('launchersList').replaceChildren(...list.map(a => {
+    const row = document.createElement('div'), name = document.createElement('span'), b = document.createElement('button');
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:6px';
+    name.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+    name.textContent = a.name; name.title = a.pkg;
+    b.type = 'button'; b.className = 'btn'; b.dataset.i18n = 'launchers_forget'; b.textContent = tr('launchers_forget');
+    b.onclick = () => { SSHTunnelAndroid.forgetLauncher(a.pkg); renderLaunchers(); };
+    row.append(name, b);
+    return row;
+  }));
+}
 if(ANDROID){
+  renderLaunchers();
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) renderLaunchers(); });
   $('updateDownloadBtn').dataset.i18n = 'update_download_android';
   $('scanQrBtn').onclick = () => SSHTunnelAndroid.scanQR();
   $('keyPasteBtn').onclick = async () => {

@@ -931,3 +931,23 @@ ssh_tunnel_linux docker                                 # список (GET /api
 ssh_tunnel_linux docker set container=web route=tunnel  # через сервер
 ssh_tunnel_linux docker set project=shop route=direct   # весь проект напрямую
 ```
+
+## Кнопки для своего рабочего стола (Android)
+
+Не HTTP: `ContentProvider` с адресом `io.github.vitazgio.sshtunnel.launcher`,
+метод `call(method, null, extras)`. Картинки и действия готовые, рабочему столу
+остаётся их показать. Без разрешения человека ответ всегда `ok=false`.
+
+Попросить доступ: `startActivityForResult` с действием
+`io.github.vitazgio.sshtunnel.LAUNCHER_ACCESS` и пакетом Tarnegis. `RESULT_OK` -
+разрешено.
+
+| Метод | Вход | Ответ |
+|---|---|---|
+| `state` | `w`, `h` в пикселях, `kinds` (`String[]`: `vpn`, `ping`, `traffic`, `app:<id плагина>`) | `ok`, `vpn` (`on`, `busy`, `off`), `traffic` (включён ли плагин), наборы по видам кнопок: `img` (PNG), `label` (текст для TalkBack), `do` (`PendingIntent`; ещё `home` - главный экран, у `ping` действия нет) |
+| `servers` | `w`, `h` | `ok`, `img` - список серверов без цифр |
+| `measure` | `w`, `h` | то же с задержками, занимает до 3,5 с |
+
+Состояние сменилось - уведомление на
+`content://io.github.vitazgio.sshtunnel.launcher/state`. Задержка и трафик
+уведомлений не шлют: их перечитывают сами, раз в 15 секунд достаточно.

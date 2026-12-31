@@ -131,12 +131,12 @@ object Buttons {
     val exec = Executors.newSingleThreadExecutor()
 
     private const val TICK_MS = 15_000L
+    private const val SAMPLE_MS = 10_000L
     private const val SHOW_MS = 5_000L
-    /** Вместе с SHOW_MS — меньше 10 с, больше приёмнику система не даёт. */
-    private const val MEASURE_MS = 3_500L
 
     private val main = Handler(Looper.getMainLooper())
     private val history = ArrayDeque<Long>()
+    private var sampled = 0L
     private val showing = AtomicBoolean(false)
     /** Задержки всех серверов, пока они на экране. */
     @Volatile private var servers: List<PingRow>? = null
@@ -155,6 +155,7 @@ object Buttons {
         lastKey = key
         val app = ctx.applicationContext
         redraw(app)
+        LauncherProvider.changed(app)
         if (TunnelService.state != "stopped") startTicks(app)
     }
 
@@ -219,8 +220,14 @@ object Buttons {
         val ms = try { JSONObject(TunnelService.statsJson).optLong("pingMs") } catch (_: Exception) { 0L }
         val vpn = vpnState()
         synchronized(history) {
-            if (vpn != "on") history.clear()
-            else if (ms > 0) {
+            // Виджет и чужой рабочий стол спрашивают независимо: замер на графике
+            // один, сколько бы их ни было.
+            val now = SystemClock.elapsedRealtime()
+            if (vpn != "on") {
+                history.clear()
+                sampled = 0L
+            } else if (ms > 0 && (sampled == 0L || now - sampled >= SAMPLE_MS)) {
+                sampled = now
                 history.addLast(ms)
                 while (history.size > ButtonsArt.GRAPH) history.removeFirst()
             }
@@ -323,7 +330,7 @@ object Buttons {
     }
 
     /** Для TalkBack: на самих кнопках слов нет. */
-    private fun describe(ctx: Context, kind: String, apps: List<ButtonsApp>, d: ButtonsData): String {
+    fun describe(ctx: Context, kind: String, apps: List<ButtonsApp>, d: ButtonsData): String {
         val t = title(ctx, kind, apps)
         return when (kind) {
             ButtonsArt.VPN -> t + ", " + ctx.getString(
@@ -369,27 +376,11 @@ object Buttons {
         if (!showing.compareAndSet(false, true)) return
         try {
             buzz(ctx)
-            val s = Settings(ctx)
-            val mine = s.active().id
-            val list = s.profiles.filter { it.host.isNotBlank() && !it.hidden }.sortedByDescending { it.id == mine }.take(4)
-            val ms = LongArray(list.size)
-            fun rows() = synchronized(ms) { list.mapIndexed { i, p -> PingRow(p.flag, ms[i]) } }
-            servers = rows()
+            val s = ServerPings(ctx)
+            servers = s.rows()
             redrawNow(ctx)
-            val left = CountDownLatch(list.size)
-            list.forEachIndexed { i, p ->
-                Thread {
-                    try {
-                        val v = mobile.Mobile.latency(p.host, p.sshPort.toLong())
-                        synchronized(ms) { ms[i] = v }
-                    } catch (_: Exception) {
-                    } finally {
-                        left.countDown()
-                    }
-                }.start()
-            }
-            left.await(MEASURE_MS, TimeUnit.MILLISECONDS)
-            servers = rows()
+            s.measure()
+            servers = s.rows()
             redrawNow(ctx)
             SystemClock.sleep(SHOW_MS)
         } finally {
@@ -406,6 +397,76 @@ object Buttons {
         v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
     }
+}
+
+/** Задержка до своих серверов, до четырёх; первый - тот, что выбран. */
+class ServerPings(ctx: Context) {
+    private val list = Settings(ctx).let { s ->
+        val mine = s.active().id
+        s.profiles.filter { it.host.isNotBlank() && !it.hidden }.sortedByDescending { it.id == mine }.take(4)
+    }
+    private val ms = LongArray(list.size)
+
+    fun rows(): List<PingRow> = synchronized(ms) { list.mapIndexed { i, p -> PingRow(p.flag, ms[i]) } }
+
+    /** Меряет все сразу. Занимает поток, пока не ответят, но не дольше MEASURE_MS. */
+    fun measure() {
+        val left = CountDownLatch(list.size)
+        list.forEachIndexed { i, p ->
+            Thread {
+                try {
+                    val v = mobile.Mobile.latency(p.host, p.sshPort.toLong())
+                    synchronized(ms) { ms[i] = v }
+                } catch (_: Exception) {
+                } finally {
+                    left.countDown()
+                }
+            }.start()
+        }
+        left.await(MEASURE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private companion object {
+        /** Вместе с показом на виджете (5 с) — меньше 10 с, больше приёмнику система не даёт. */
+        const val MEASURE_MS = 3_500L
+    }
+}
+
+/** Что делают кнопки: одно и то же с виджета и с чужого рабочего стола. */
+object ButtonsAct {
+    const val HOME = "home"
+
+    fun run(a: Activity, kind: String) {
+        when {
+            kind == HOME -> home(a)
+            kind == ButtonsArt.VPN -> vpn(a)
+            kind == ButtonsArt.TRAFFIC -> open(a, "traffic")
+            kind.startsWith(ButtonsArt.APP) -> open(a, kind.removePrefix(ButtonsArt.APP))
+        }
+    }
+
+    // CLEAR_TOP: поверх главного экрана мог остаться открытый плагин.
+    private fun home(a: Activity) =
+        a.startActivity(Intent(a, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+
+    private fun vpn(a: Activity) {
+        val st = TunnelService.state
+        if ((st == "connected" || st == "connecting" || st == "reconnecting") && !TunnelService.bypassOn) {
+            // Работает только сеть устройств: добавляем обход, её не трогаем.
+            Settings(a).lastRunning = true
+            a.startService(Intent(a, TunnelService::class.java).setAction(TunnelService.ACTION_MODES)
+                .putExtra(TunnelService.EXTRA_BYPASS, true).putExtra(TunnelService.EXTRA_MESH, TunnelService.meshOn))
+            return
+        }
+        if (!VpnSwitch.toggle(a)) home(a)
+    }
+
+    private fun open(a: Activity, id: String) =
+        a.startActivity(Intent(a, WebPageActivity::class.java)
+            .putExtra(WebPageActivity.EXTRA_PAGE, WebPageActivity.PAGE_APPS)
+            .putExtra(WebPageActivity.EXTRA_OPEN, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /**
@@ -445,46 +506,20 @@ class ButtonsTapActivity : Activity() {
         if (done) return
         close()
         Buttons.buzz(this)
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ButtonsAct.run(this, ButtonsAct.HOME)
         finish()
     }
 
     private fun act() {
         if (done) return
         close()
-        val kind = intent.data?.schemeSpecificPart ?: ""
-        when {
-            kind == ButtonsArt.VPN -> vpn()
-            kind == ButtonsArt.TRAFFIC -> open("traffic")
-            kind.startsWith(ButtonsArt.APP) -> open(kind.removePrefix(ButtonsArt.APP))
-        }
+        ButtonsAct.run(this, intent.data?.schemeSpecificPart ?: "")
         finish()
     }
 
     private fun close() {
         done = true
         timer.removeCallbacks(single)
-    }
-
-    private fun vpn() {
-        val st = TunnelService.state
-        if ((st == "connected" || st == "connecting" || st == "reconnecting") && !TunnelService.bypassOn) {
-            // Работает только сеть устройств: добавляем обход, её не трогаем.
-            Settings(this).lastRunning = true
-            startService(Intent(this, TunnelService::class.java).setAction(TunnelService.ACTION_MODES)
-                .putExtra(TunnelService.EXTRA_BYPASS, true).putExtra(TunnelService.EXTRA_MESH, TunnelService.meshOn))
-            return
-        }
-        if (!VpnSwitch.toggle(this)) {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-
-    private fun open(id: String) {
-        startActivity(Intent(this, WebPageActivity::class.java)
-            .putExtra(WebPageActivity.EXTRA_PAGE, WebPageActivity.PAGE_APPS)
-            .putExtra(WebPageActivity.EXTRA_OPEN, id)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onDestroy() {
