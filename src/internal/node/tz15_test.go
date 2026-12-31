@@ -252,7 +252,7 @@ func getList(t *testing.T, url, etag string) (int, string, string) {
 func TestБлокировкаОбщийСписок(t *testing.T) {
 	src := &fakeSources{data: map[string]string{
 		"https://a.example/hosts": "# комментарий\n0.0.0.0 ads.example.com\n0.0.0.0 tracker.net  # x\n127.0.0.1 localhost\n",
-		"https://b.example/list":  "||doubleclick.net^\n! adblock\n@@||good.doubleclick.net^\nmetrics.example.org\n",
+		"https://b.example/list":  "||doubleclick.net^\n! Mobile app ads\n||link^\n@@||good.doubleclick.net^\nmetrics.example.org\n",
 	}}
 	h := newHost15(t, Options{AdFetch: src.fetch})
 	if _, err := h.SetAdblock(nodeapi.AdblockConf{Sources: []string{"file:///etc/passwd"}}); err == nil {
@@ -283,13 +283,16 @@ func TestБлокировкаОбщийСписок(t *testing.T) {
 	if code != 200 || etag == "" {
 		t.Fatalf("список: %d %q", code, etag)
 	}
-	for _, want := range []string{"\nads.example.com\n", "\nmy.own.ads\n", "@@safe.doubleclick.net\n", "@@tracker.net\n"} {
+	for _, want := range []string{"\nads.example.com\n", "\nmy.own.ads\n", "@@safe.doubleclick.net\n", "@@tracker.net\n", "@@good.doubleclick.net\n"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("в списке нет %q:\n%s", want, body)
 		}
 	}
 	if strings.Contains(body, "\ntracker.net\n") || strings.Contains(body, "localhost") {
 		t.Fatalf("исключение или localhost в списке:\n%s", body)
+	}
+	if strings.Contains(body, "\napp\n") || strings.Contains(body, "\nlink\n") {
+		t.Fatalf("в списке имя без точки — закрылась бы вся зона:\n%s", body)
 	}
 	if code, _, _ := getList(t, srv.URL, etag); code != http.StatusNotModified {
 		t.Fatalf("тот же список — 304, а не %d", code)
@@ -310,10 +313,10 @@ func TestБлокировкаОбщийСписок(t *testing.T) {
 		t.Fatalf("после неудачи раздаётся прежний: %d %q", code, e2)
 	}
 	// Свои записи применяются сразу, без скачивания.
-	if _, err := h.SetAdblock(nodeapi.AdblockConf{Sources: st.Sources, Deny: []string{"more.ads"}}); err != nil {
+	if _, err := h.SetAdblock(nodeapi.AdblockConf{Sources: st.Sources, Deny: []string{"more.ads", "good.doubleclick.net"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, e3, body := getList(t, srv.URL, ""); e3 == etag || !strings.Contains(body, "\nmore.ads\n") {
+	if _, e3, body := getList(t, srv.URL, ""); e3 == etag || !strings.Contains(body, "\nmore.ads\n") || strings.Contains(body, "@@good.doubleclick.net") {
 		t.Fatalf("свои записи не применились: %q", body)
 	}
 	// Перезапуск хоста — список и метка на месте.

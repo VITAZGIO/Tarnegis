@@ -14,7 +14,6 @@ package node
 // «@@»: исключение действует и на поддомены заблокированного родителя.
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"sshtunnel/internal/adlist"
 	"sshtunnel/internal/nodeapi"
 )
 
@@ -74,53 +74,6 @@ func normAdName(s string) string {
 		}
 	}
 	return s
-}
-
-// parseAdList — формат hosts («0.0.0.0 имя»), имя в строке и простые
-// правила adblock («||имя^»). Комментарии «#» и «!» пропускаются.
-func parseAdList(r io.Reader) []string {
-	var out []string
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '!' || line[0] == '[' || strings.HasPrefix(line, "@@") {
-			continue
-		}
-		if strings.HasPrefix(line, "||") {
-			line = strings.TrimSuffix(strings.TrimPrefix(line, "||"), "^")
-			if n := normAdName(line); n != "" {
-				out = append(out, n)
-			}
-			continue
-		}
-		f := strings.Fields(line)
-		if looksIP(f[0]) {
-			f = f[1:]
-		}
-		for _, x := range f {
-			if n := normAdName(x); n != "" && n != "localhost" && n != "localhost.localdomain" && n != "broadcasthost" {
-				out = append(out, n)
-			}
-		}
-	}
-	return out
-}
-
-func looksIP(s string) bool {
-	if strings.Count(s, ".") == 3 || strings.Contains(s, ":") {
-		for _, c := range s {
-			if !(c >= '0' && c <= '9' || c == '.' || c == ':' || c >= 'a' && c <= 'f') {
-				return false
-			}
-		}
-		return true
-	}
-	return false
 }
 
 // underAllow — имя или его родитель в исключениях.
@@ -235,7 +188,7 @@ func (h *Host) startAdUpdate() bool {
 	return true
 }
 
-// fetchAd — скачать один источник.
+// fetchAd — скачать один источник (разбор — adlist, исключения «@@имя»).
 func (h *Host) fetchAd(ctx context.Context, url string) ([]string, error) {
 	if h.opt.AdFetch != nil {
 		rc, err := h.opt.AdFetch(ctx, url)
@@ -243,7 +196,7 @@ func (h *Host) fetchAd(ctx context.Context, url string) ([]string, error) {
 			return nil, err
 		}
 		defer rc.Close()
-		return parseAdList(io.LimitReader(rc, maxAdSourceBytes)), nil
+		return adlist.Parse(io.LimitReader(rc, maxAdSourceBytes))
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -259,7 +212,7 @@ func (h *Host) fetchAd(ctx context.Context, url string) ([]string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("ответил %s", resp.Status)
 	}
-	return parseAdList(io.LimitReader(resp.Body, maxAdSourceBytes)), nil
+	return adlist.Parse(io.LimitReader(resp.Body, maxAdSourceBytes))
 }
 
 // updateAd — скачать все источники; не скачался ни один — список прежний.
@@ -280,7 +233,7 @@ func (h *Host) updateAd(ctx context.Context) {
 	okAny := false
 	for _, u := range src {
 		list, err := h.fetchAd(ctx, u)
-		s := nodeapi.AdblockSource{URL: u, Names: len(list)}
+		s := nodeapi.AdblockSource{URL: u, Names: countNames(list)}
 		if err != nil {
 			s.Error = shortText(err.Error())
 		} else {
@@ -319,6 +272,16 @@ func (h *Host) updateAd(ctx context.Context) {
 	h.event(nodeapi.Event{Plugin: nodeapi.PluginAdblock, Text: "список блокировки обновлён: имён — " + strconv.Itoa(n)})
 }
 
+// countNames — сколько имён источник блокирует (исключения не в счёт).
+func countNames(list []string) (n int) {
+	for _, l := range list {
+		if !strings.HasPrefix(l, adlist.AllowPrefix) {
+			n++
+		}
+	}
+	return n
+}
+
 func dedup(in []string) []string {
 	seen := make(map[string]bool, len(in))
 	out := make([]string, 0, len(in))
@@ -339,7 +302,8 @@ func shortText(s string) string {
 }
 
 // rebuildAd — итоговый список: скачанное (names; nil — прочитать прежнее)
-// + свои «блокировать» − свои «не блокировать».
+// + свои «блокировать» − свои «не блокировать» и исключения самих источников.
+// Своё «блокировать» главнее исключения источника.
 func (h *Host) rebuildAd(names []string) error {
 	if names == nil {
 		if b, err := os.ReadFile(filepath.Join(h.adDir(), "sources.txt")); err == nil && len(b) > 0 {
@@ -353,8 +317,35 @@ func (h *Host) rebuildAd(names []string) error {
 	for _, a := range own.Allow {
 		allow[a] = true
 	}
+	// Имя и все его родители, для которых есть своё «блокировать» ниже.
+	denied := map[string]bool{}
+	for _, n := range own.Deny {
+		for {
+			denied[n] = true
+			i := strings.IndexByte(n, '.')
+			if i < 0 {
+				break
+			}
+			n = n[i+1:]
+		}
+	}
+	exc := append([]string(nil), own.Allow...)
+	var block []string
+	for _, l := range names {
+		// Разбор заново: в файле прежней версии могли остаться имена без точки.
+		for _, n := range adlist.Line(l) {
+			a, isAllow := strings.CutPrefix(n, adlist.AllowPrefix)
+			switch {
+			case !isAllow:
+				block = append(block, n)
+			case !denied[a] && !allow[a]:
+				allow[a] = true
+				exc = append(exc, a)
+			}
+		}
+	}
 	set := map[string]bool{}
-	for _, n := range append(names, own.Deny...) {
+	for _, n := range append(block, own.Deny...) {
 		if n != "" && !underAllow(allow, n) {
 			set[n] = true
 		}
@@ -366,8 +357,8 @@ func (h *Host) rebuildAd(names []string) error {
 	sort.Strings(list)
 	var b strings.Builder
 	b.WriteString("# Tarnegis: общий список блокировки сервера\n")
-	for _, a := range own.Allow {
-		b.WriteString("@@" + a + "\n")
+	for _, a := range exc {
+		b.WriteString(adlist.AllowPrefix + a + "\n")
 	}
 	for _, n := range list {
 		b.WriteString(n + "\n")

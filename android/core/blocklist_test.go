@@ -1,6 +1,8 @@
 package core
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,10 @@ func TestParseBlockListTextФорматыHostsИОдноИмяВСтроке(t *
 
    plain.example.org
 `
-	got := ParseBlockListText(strings.NewReader(text))
+	got, err := ParseBlockListText(strings.NewReader(text))
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []string{
 		"ads.example.com",
 		"tracker.example.net", "another.example.net",
@@ -92,4 +97,36 @@ func TestBlockListSetЗаменяетСписокЦеликом(t *testing.T) {
 	if !b.Match("new.example.com") {
 		t.Error("новая запись не применилась")
 	}
+}
+
+// Шапка списка AdGuard разбиралась на слова: «app» закрывало всю зону .app, а
+// правила «||имя^» не действовали вовсе.
+func TestСписокAdGuardНеЗакрываетЗоны(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "adguard.txt")
+	text := "! Description: Mobile ads filter, app link site shop\n||ads.example.app^\n@@||ok.ads.example.app^\n0.0.0.0 tracker.example.net\n"
+	if err := os.WriteFile(src, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(dir, "adblock.list")
+	n, err := UpdateBlockListFile([]string{src}, cache)
+	if err != nil || n != 2 {
+		t.Fatalf("имён %d, ошибка %v; ожидалось 2", n, err)
+	}
+	check := func(b *BlockList) {
+		t.Helper()
+		for name, want := range map[string]bool{
+			"ads.example.app": true, "x.ads.example.app": true, "tracker.example.net": true,
+			"ok.ads.example.app": false, "example.app": false, "web.app": false,
+			"example.link": false, "example.site": false, "example.shop": false,
+		} {
+			if got := b.Match(name); got != want {
+				t.Errorf("%s: заблокировано %v, ожидалось %v", name, got, want)
+			}
+		}
+	}
+	check(NewBlockList(LoadBlockListFile(cache), nil))
+	// Файл, сохранённый прежней версией, исправляется при чтении.
+	check(NewBlockList([]string{"!", "mobile", "app", "link", "site", "shop",
+		"||ads.example.app^", "@@||ok.ads.example.app^", "tracker.example.net"}, nil))
 }
